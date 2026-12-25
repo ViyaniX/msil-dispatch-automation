@@ -376,6 +376,27 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
     log.unmatched=log.total-log.matched;
     log.updated=jobs.filter(j=>JSON.stringify(j)!==JSON.stringify(state.jobs[businessKey(j.trip,j.code)])).length;
     if(jobs.some(j=>j.issues.length))log.status="Review";
+  }else if(cmd.op==="reprocessFreight"){
+    requireValid(r.role==="Admin"||r.role==="Operations"&&r.update,"Access denied.");
+    const calculated=structuredClone(s);
+    prepare(calculated,at,history);
+    for(const [key,j] of Object.entries(s.jobs)){
+      if(!j.active)continue;
+      const next=calculated.jobs[key];
+      if(!next?.active||next.origin!==j.origin)continue;
+      log.total++;
+      const before=JSON.stringify(j);
+      const freightIssue=(issue:string)=>/^(Freight pending|Conflict · (tripFreight|primaryFreight|primaryGrossFreight|secondFreight|secondaryGrossFreight))$/i.test(issue);
+      j.amount=next.amount;
+      j.freightSource=next.freightSource;
+      j.issues=[...new Set([...j.issues.filter(issue=>!freightIssue(issue)),...next.issues.filter(freightIssue)])];
+      if(j.amount===null&&!j.issues.some(freightIssue))j.issues.push("Freight pending");
+      if(!j.eligible&&!j.issues.length&&!next.issues.length)j.eligible=at;
+      j.status=status(j);
+      if(JSON.stringify(j)!==before)log.updated++;
+    }
+    log.source="Freight reprocessing";
+    log.reason="Recalculated existing requirements from retained freight evidence without changing CNS entries or trip keys.";
   }else if(cmd.op==="directDealers"){
     requireValid(r.role==="Admin"||r.role==="Operations"&&r.update,"Access denied.");
     const trips=pendingDirectTrips(s);

@@ -247,6 +247,7 @@ export default function CnsManagement(session:SessionProps){
     search("");setRange({from:"",to:""});filter({});focus(undefined);go(0);
   }
   function navigate(i:number){
+    if(i===3)i=4;
     setStaging(null);setDispatchView(8);
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
     if(i===5){choose(exceptions?13:reportOptions[0]);scope("Filtered");}
@@ -376,7 +377,7 @@ export default function CnsManagement(session:SessionProps){
         if(Object.keys(drafts).length&&!confirm("Discard unsaved entries and reload?"))return;
         edit({});fail("");set(undefined);reload(n=>n+1);
       }}><RefreshCw size={15}/></button>
-      {(erpTab||exceptions)&&verifyAllowed&&<button className="primary" disabled={busy} onClick={async()=>{
+      {(tab===1||erpTab||exceptions)&&verifyAllowed&&<button className="primary" disabled={busy} onClick={async()=>{
         if(!confirm("Recheck saved CNS against stored ERP data? Enabled Outlook automation may submit newly matched records."))return;
         wait(true);fail("");try{await save({op:"verify"});}catch(e){fail(message(e));}finally{wait(false);}
       }}>Re-run reconciliation</button>}

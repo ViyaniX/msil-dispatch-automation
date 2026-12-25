@@ -13,7 +13,7 @@ export const tabs=["CNS Productivity Dashboard","CNS Data Import","CNS Created D
 const icons=[LayoutDashboard,FileUp,ClipboardCheck,ClipboardList,TriangleAlert,FileDown,Table2];
 export type SessionProps={user:User;logout:()=>Promise<void>};
 export function CnsShell({user,logout,page,navigate,actions,children}:SessionProps&{page:number;navigate:(page:number)=>void;actions?:ReactNode;children:ReactNode}){
-  const menuOrder=[0,2,3,4,5,1,6];
+  const menuOrder=[0,2,4,5,1,6];
   const identity=user.username || user.email;
   const [logoutError, setLogoutError] = useState("");
   async function signOut() {

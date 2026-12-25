@@ -8,7 +8,7 @@ export const outlookSchema=`
 create table if not exists outlook_config(id integer primary key, payload text not null, status text not null);
 create table if not exists outlook_items(item text primary key, batch text not null, status text not null, at integer not null);
 `;
-const defaults={enabled:false,to:"",cc:"",subject:"TLI MSIL | ERP matched CNS",version:0,since:0,sender:""};
+const defaults={enabled:false,to:"",cc:"",subject:"TLI – MSIL | Daily CNS Creation Report",version:0,since:0,sender:""};
 function read(db:DatabaseSync){
   const row=db.prepare("select * from outlook_config where id=1").get();
   return {config:row?JSON.parse(String(row.payload)) as typeof defaults:defaults,status:String(row?.status||"No submissions yet")};
@@ -22,7 +22,7 @@ function credentials(){
 const addresses=(s:string)=>[...new Set(s.split(/[,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
 export function outlookSettings(db:DatabaseSync,input:Record<string,unknown>,actor:string,now:number){
   const {config,status}=read(db),auth=credentials();
-  const view=(c:typeof defaults)=>({status:200,body:{...c,status,ready:!!auth,sender:auth?.sender||""}});
+  const view=(c:typeof defaults)=>({status:200,body:{...c,subject:defaults.subject,status,ready:!!auth,sender:auth?.sender||""}});
   if(input.op==="outlookRead")return view(config);
   if(input.op==="outlookSend"){
     if(input.version!==config.version||!auth||auth.sender!==config.sender||!addresses(config.to).length)return {status:400,body:{error:"Save valid Outlook settings before sending."}};
@@ -31,10 +31,10 @@ export function outlookSettings(db:DatabaseSync,input:Record<string,unknown>,act
   if(input.version!==config.version)return {status:409,body:{error:"Settings changed. Reload before saving."}};
   const parsed=z.object({enabled:z.boolean(),to:z.string().max(1000),cc:z.string().max(1000),subject:z.string().trim().min(1).max(150).regex(/^[^\r\n]+$/)}).safeParse(input);
   if(!parsed.success)return {status:400,body:{error:"Check the subject and recipient fields."}};
-  const {enabled,subject}=parsed.data,to=addresses(parsed.data.to),cc=addresses(parsed.data.cc).filter(x=>!to.includes(x));
+  const {enabled}=parsed.data,to=addresses(parsed.data.to),cc=addresses(parsed.data.cc).filter(x=>!to.includes(x));
   if((enabled&&(!auth||!to.length||input.sender!==auth.sender))||!z.array(z.string().email()).max(30).safeParse([...to,...cc]).success)
     return {status:400,body:{error:"Check Outlook setup and enter valid billing addresses (up to 30)."}};
-  const next={enabled,subject,to:to.join(", "),cc:cc.join(", "),sender:auth?.sender||"",version:config.version+1,
+  const next={enabled,subject:defaults.subject,to:to.join(", "),cc:cc.join(", "),sender:auth?.sender||"",version:config.version+1,
     since:config.version?config.since:Number(db.prepare("select max(version) as v from cns_batches").get()?.v||0)};
   db.prepare("insert or replace into outlook_config values(1,?,?)").run(JSON.stringify(next),status);
   db.prepare("insert into events values(?,?,?,?)").run(now,actor,"Outlook configuration",enabled?"Enabled from revision "+next.since:"Disabled");
@@ -102,7 +102,7 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
       const value=token.ok&&(await token.json()).access_token;
       if(!value)throw new Error();
       const recipients=(s:string)=>addresses(s).map(address=>({emailAddress:{address}}));
-      const body=JSON.stringify({message:{subject:c.subject+" | "+displayDate(today)+" | "+jobs.length+" New CNS",toRecipients:recipients(c.to),ccRecipients:recipients(c.cc),
+      const body=JSON.stringify({message:{subject:"TLI – MSIL | Daily CNS Creation Report | "+displayDate(today)+" | "+jobs.length+" New CNS",toRecipients:recipients(c.to),ccRecipients:recipients(c.cc),
         body:{contentType:"HTML",content:reportHtml(jobs,monthly,today)},attachments}});
       if(read(db).config.version!==c.version)return finish("Outlook settings changed. Submission cancelled.",true);
       uncertain=true;

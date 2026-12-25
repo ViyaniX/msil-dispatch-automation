@@ -24,6 +24,10 @@ export function outlookSettings(db:DatabaseSync,input:Record<string,unknown>,act
   const {config,status}=read(db),auth=credentials();
   const view=(c:typeof defaults)=>({status:200,body:{...c,status,ready:!!auth,sender:auth?.sender||""}});
   if(input.op==="outlookRead")return view(config);
+  if(input.op==="outlookSend"){
+    if(input.version!==config.version||!auth||auth.sender!==config.sender||!addresses(config.to).length)return {status:400,body:{error:"Save valid Outlook settings before sending."}};
+    return {status:200,body:{manualMail:true,version:config.version}};
+  }
   if(input.version!==config.version)return {status:409,body:{error:"Settings changed. Reload before saving."}};
   const parsed=z.object({enabled:z.boolean(),to:z.string().max(1000),cc:z.string().max(1000),subject:z.string().trim().min(1).max(150).regex(/^[^\r\n]+$/)}).safeParse(input);
   if(!parsed.success)return {status:400,body:{error:"Check the subject and recipient fields."}};
@@ -31,7 +35,7 @@ export function outlookSettings(db:DatabaseSync,input:Record<string,unknown>,act
   if((enabled&&(!auth||!to.length||input.sender!==auth.sender))||!z.array(z.string().email()).max(30).safeParse([...to,...cc]).success)
     return {status:400,body:{error:"Check Outlook setup and enter valid billing addresses (up to 30)."}};
   const next={enabled,subject,to:to.join(", "),cc:cc.join(", "),sender:auth?.sender||"",version:config.version+1,
-    since:Number(db.prepare("select max(version) as v from cns_batches").get()?.v||0)};
+    since:config.version?config.since:Number(db.prepare("select max(version) as v from cns_batches").get()?.v||0)};
   db.prepare("insert or replace into outlook_config values(1,?,?)").run(JSON.stringify(next),status);
   db.prepare("insert into events values(?,?,?,?)").run(now,actor,"Outlook configuration",enabled?"Enabled from revision "+next.since:"Disabled");
   return view(next);
@@ -39,19 +43,24 @@ export function outlookSettings(db:DatabaseSync,input:Record<string,unknown>,act
 
 export async function afterCnsCommit(result:{status:number;body:Record<string,unknown>},input:unknown){
   const cmd=input as {action?:string;op?:string}|undefined;
+  if(cmd?.action==="cns"&&cmd.op==="outlookSend"&&result.status===200&&result.body.manualMail===true){
+    try{result.body.mailNotice=await deliverOutlook(join(process.cwd(),"data","access","accounts.sqlite"),fetch,true,Number(result.body.version));}catch{result.body.mailNotice="Check Outlook status before retrying.";}
+    delete result.body.manualMail;return;
+  }
   if(cmd?.action!=="cns"||cmd.op==="export"||cmd.op==="dispatchCns"||result.status!==200||!result.body.state||!result.body.log)return;
   try{result.body.mailNotice=await deliverOutlook(join(process.cwd(),"data","access","accounts.sqlite"));}
   catch{result.body.mailNotice="Check Outlook status before sending manually.";}
 }
 
-export async function deliverOutlook(path:string,send:typeof fetch=fetch){
+export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=false,version?:number){
   const db=new DatabaseSync(path);
   try{
     db.exec("pragma busy_timeout=5000; begin immediate");
     const {config:c}=read(db);
-    if(!c.enabled)return;
+    if(!manual&&!c.enabled)return;
+    if(manual&&version!==c.version)return "Settings changed. Reload before sending.";
     const auth=credentials();
-    if(!auth||auth.sender!==c.sender)return "Outlook paused. Check server credentials and confirm the sender.";
+    if(!auth||auth.sender!==c.sender||!addresses(c.to).length)return "Outlook paused. Check server credentials and confirm the sender.";
     // Only a transition from blank to issued after approval qualifies. Corrections alone never enroll old records.
     const created=new Set(db.prepare(`select distinct item from cns_changes where entity='job' and version>?
       and coalesce(json_extract(before_value,'$.cns'),'')='' and json_extract(after_value,'$.cns')<>''`).all(c.since).map(r=>String(r.item)));
@@ -62,7 +71,7 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch){
       if(matchedForBilling(j)&&created.has(businessKey(j.trip,j.code))&&
         claim.run(JSON.stringify([j.trip,j.code,j.cns]),batch,Date.now()).changes)jobs.push(j);
     }
-    if(!jobs.length)return;
+    if(!jobs.length)return manual?"No new eligible CNS to send.":undefined;
     const all:Job[]=db.prepare("select payload from cns_requirements where cns is not null").all().map(r=>JSON.parse(String(r.payload)) as Job).filter(matchedForBilling);
     const today=istDay(Date.now()),month=today.slice(0,7);
     const year=Number(today.slice(0,4))-(Number(today.slice(5,7))<4?1:0);

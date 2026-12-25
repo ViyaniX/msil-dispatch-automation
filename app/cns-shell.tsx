@@ -2,18 +2,18 @@ import {useEffect,useState,type ReactNode} from "react";
 import {ChevronRight,FileDown,FileUp,FolderKanban,LayoutDashboard,ClipboardCheck,ClipboardList,LogOut,Menu,Moon,PanelLeft,Sun,UserRound,TriangleAlert,X} from "lucide-react";
 
 import {CompanyLogo} from "./company-logo";
-import {ChartNoAxesCombined,Search,Table2} from "lucide-react";
+import {ChartNoAxesCombined,Search,Table2,Mail} from "lucide-react";
 import {Dialog} from "./ui";
 import {Accounts,PasswordSettings} from "./access";
 import type {User} from "../lib/permissions";
 
-export const tabs=["CNS Productivity Dashboard","CNS Data Import","CNS Created Data Update","ERP Query Reconciliation","Mismatch Report","Reports & Export","Dispatch Data"];
+export const tabs=["CNS Productivity Dashboard","CNS Data Import","CNS Created Data Update","ERP Query Reconciliation","Mismatch Report","Reports & Export","Dispatch Data","CNS Email Reporting"];
 // Menu order is independent of the page IDs used by navigation.
 
-const icons=[LayoutDashboard,FileUp,ClipboardCheck,ClipboardList,TriangleAlert,FileDown,Table2];
+const icons=[LayoutDashboard,FileUp,ClipboardCheck,ClipboardList,TriangleAlert,FileDown,Table2,Mail];
 export type SessionProps={user:User;logout:()=>Promise<void>};
 export function CnsShell({user,logout,page,navigate,actions,children}:SessionProps&{page:number;navigate:(page:number)=>void;actions?:ReactNode;children:ReactNode}){
-  const menuOrder=[0,2,4,5,1,6];
+  const menuOrder=[0,2,4,5,7,1,6];
   const identity=user.username || user.email;
   const [logoutError, setLogoutError] = useState("");
   async function signOut() {

@@ -5,7 +5,7 @@ import type {Action} from "./monthly.ts";
 import {limits,rowLimitMessage} from "./cns-limits.ts";
 import {correctionKey,equivalentField,amounts,businessKey,dates,dateValid,fields,id,mismatch,istDay,norm,normalized,primaryErpName,sourceNames,type Evidence,type Fields,type Input,type Log,type Settings,type Source,type State} from "./cns-model.ts";
 import {planErpEntries,queryKey,verify,type ErpProposal} from "./cns-verify.ts";
-import {canRecordCns,evidenceKey,pendingDirectTrips,prepare,status} from "./cns-engine.ts";
+import {canRecordCns,evidenceKey,pendingDirectTrips,prepare,status,optionalFreight,freightEligibilityIssue} from "./cns-engine.ts";
 import {transporterList,secondaryReasons,secondaryEvidence} from "./cns-secondary.ts";
 import type {DispatchRecord} from "./types.ts";
 
@@ -386,11 +386,12 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
       if(!next?.active||next.origin!==j.origin)continue;
       log.total++;
       const before=JSON.stringify(j);
-      const freightIssue=(issue:string)=>/^(Freight pending|Conflict · (tripFreight|primaryFreight|primaryGrossFreight|secondFreight|secondaryGrossFreight))$/i.test(issue);
+      const freightIssue=freightEligibilityIssue;
       j.amount=next.amount;
       j.freightSource=next.freightSource;
       j.issues=[...new Set([...j.issues.filter(issue=>!freightIssue(issue)),...next.issues.filter(freightIssue)])];
-      if(j.amount===null&&!j.issues.some(freightIssue))j.issues.push("Freight pending");
+      if(optionalFreight(j))j.issues=j.issues.filter(issue=>!freightIssue(issue));
+      else if(j.amount===null&&!j.issues.some(freightIssue))j.issues.push("Freight pending");
       if(!j.eligible&&!j.issues.length&&!next.issues.length)j.eligible=at;
       j.status=status(j);
       if(JSON.stringify(j)!==before)log.updated++;

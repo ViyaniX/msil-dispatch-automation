@@ -15,30 +15,34 @@ export function Outlook({revision,notify}:{revision:number;notify:(s:string)=>vo
     return ()=>{live=false;};
   },[revision]);
   if(hosted)return <p>Automatic Outlook delivery requires the local server.</p>;
-  return <details className="panel cn-stack">
-    <summary>Outlook auto-mail · {config?.enabled?"Enabled":"Off"}</summary>
+  return <section className="panel cn-stack">
+    <h3>Outlook email setup · Auto Mail {config?.enabled?"ON":"OFF"}</h3>
     {config&&<form className="cn-stack" onSubmit={async e=>{
       e.preventDefault();
       const data=new FormData(e.currentTarget);
-      const draft={...config,to:String(data.get("to")),cc:String(data.get("cc")),subject:String(data.get("subject")),enabled:data.has("enabled")};
-      if(!confirm(draft.enabled?"Allow automatic billing workbooks from "+config.sender+" to "+draft.to+(draft.cc?" and Cc "+draft.cc:"")+"? Only CNS created after this save qualify. Earlier pending items are excluded.":"Save settings with automatic sending OFF?"))return;
+      const draft={...config,to:String(data.get("to")),cc:String(data.get("cc")),subject:String(data.get("subject")),enabled:data.get("enabled")==="on"};
+      if(!confirm(draft.enabled?"Allow automatic billing workbooks from "+config.sender+" to "+draft.to+(draft.cc?" and Cc "+draft.cc:"")+"? Only CNS created after initial setup qualify. Unsent records remain pending when auto mail is off.":"Save settings with automatic sending OFF?"))return;
       wait(true);fail("");
       try{
         const result=await request<Settings>({...draft,op:"outlookSave"});
         set(result);notify("Outlook settings saved. Automatic sending is "+(result.enabled?"on.":"off."));
       }catch(e){fail(message(e));}finally{wait(false);}
     }} key={config.version}>
-      <p>One workbook per update for newly created CNS once ERP matches. Saving starts a new eligibility period. Earlier entries are excluded.</p>
+      <p>Automatic and manual delivery share the same pending CNS list and duplicate protection. Only CNS created after initial setup qualify.</p>
       <p>{config.ready?"Sender · "+config.sender:"Server setup required. Configure Microsoft Graph credentials and the Outlook sender in .env.local."}</p>
       <div className="cn-tools">
         <label>Billing recipients<input name="to" defaultValue={config.to} placeholder="Separate with commas" maxLength={1000}/></label>
         <label>Cc<input name="cc" defaultValue={config.cc} maxLength={1000}/></label>
         <label>Subject<input required name="subject" maxLength={150} defaultValue={config.subject}/></label>
-        <label className="cn-check"><input type="checkbox" name="enabled" disabled={!config.ready} defaultChecked={config.enabled&&config.ready}/>Enable automatic sending</label>
+        <label>Auto Mail<select name="enabled" defaultValue={config.enabled?"on":"off"}><option value="off">OFF</option><option value="on" disabled={!config.ready}>ON</option></select></label>
         <button disabled={busy} className="primary">Save Outlook settings</button>
       </div>
       <p>Last submission · {config.status}</p>
+      <div className="cn-tools"><button type="button" className="outline" disabled={busy||!config.ready||!config.to} onClick={async()=>{
+        if(!confirm("Send newly reportable CNS to saved recipients "+config.to+(config.cc?" (Cc "+config.cc+")":"")+"? Unsaved settings will not be used."))return;
+        wait(true);fail("");try{const result=await request<{mailNotice?:string}>({op:"outlookSend",version:config.version});notify(result.mailNotice||"Check Outlook submission status.");set(await request<Settings>({op:"outlookRead"}));}catch(e){fail(message(e));}finally{wait(false);}
+      }}>Send Mail Now</button><small>Manual sending works even when Auto Mail is OFF. Save recipient settings first.</small></div>
     </form>}
     {error&&<p role="alert" className="error">{error}</p>}
-  </details>;
+  </section>;
 }

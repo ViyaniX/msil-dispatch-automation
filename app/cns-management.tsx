@@ -143,6 +143,7 @@ export default function CnsManagement(session:SessionProps){
   const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
   const [now,clock]=useState(()=>Date.now()),[refresh,reload]=useState(0),[busy,wait]=useState(false);
   const [q,search]=useState(""),[range,setRange]=useState<{from:string;to:string}>(),[chosenBasis,date]=useState(heads.indexOf("Dispatch Date"));
+  const [searchTerms,setSearchTerms]=useState<string[]>([]),[searchOpen,setSearchOpen]=useState(false);
   const [secondaryBasis,setSecondaryBasis]=useState(4);
   const {from,to}=range??currentMonthIST(now);
   const [active,filter]=useState<Filters>({}),[regularCols,setRegularCols]=useState(cols),[page,go]=useState(0);
@@ -218,11 +219,14 @@ export default function CnsManagement(session:SessionProps){
   const month=selected&&!years.includes(fiscal(selected))?"custom":selected;
   const [field,setField]=useState("ERP Reconciliation");
   const controls=useMemo(()=>filterData(data?.state,index,headings,active,field,extra),[data,index,headings,active,field,extra]);
+  const searchOptions=useMemo(()=>Array.from(new Set(list.flatMap(j=>[j.trip,j.cns,...[13,15,17].map(i=>String(index.get(j)?.[i]??""))]).filter(Boolean))).sort(),[list,index]);
+  const suggestions=searchOptions.filter(v=>!searchTerms.includes(v)&&v.toLowerCase().includes(q.trim().toLowerCase())).slice(0,30);
+  function addSearch(value:string){const terms=value.split(/[,;\n]+/).map(v=>v.trim()).filter(Boolean);setSearchTerms(old=>Array.from(new Set([...old,...terms])));search("");go(0);}
   const filtered=useMemo(()=>list.filter(j=>{
     const row=index.get(j)!,day=String(row[basis]).slice(0,10);
-    return (!from||day>=from)&&(!to||!!day&&day<=to)&&(!q||row.join(" ").toLowerCase().includes(q.toLowerCase()))&&
+    return (!from||day>=from)&&(!to||!!day&&day<=to)&&(searchTerms.length?searchTerms.some(term=>row.join(" ").toLowerCase().includes(term.toLowerCase())):!q||row.join(" ").toLowerCase().includes(q.toLowerCase()))&&
       controls.matches(j);
-  }),[q,from,to,basis,index,list,controls]);
+  }),[q,searchTerms,from,to,basis,index,list,controls]);
   if(!data)return <CnsShell {...session} page={tab} navigate={view}>{error?<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>:<div className="loading" role="status"><div/><div/></div>}</CnsShell>;
   const {state,rights}=data,s=state.settings;
   const save=async(cmd:Command)=>{
@@ -244,7 +248,7 @@ export default function CnsManagement(session:SessionProps){
   const verifyAllowed=canImport(rights,"IMP-06")&&(rights.role!=="Operations"||rights.update);
   const canWrite=canEdit(rights);
   function clearFilters(){
-    search("");setRange({from:"",to:""});filter({});focus(undefined);go(0);
+    search("");setSearchTerms([]);setSearchOpen(false);setRange({from:"",to:""});filter({});focus(undefined);go(0);
   }
   function navigate(i:number){
     if(i===3)i=4;
@@ -406,7 +410,12 @@ export default function CnsManagement(session:SessionProps){
       </div>}
       {secondaryView&&<SecondaryTools compact {...data} save={save} locked={busy||!!Object.keys(drafts).length}/>}
       <section className="cn-filterbar" aria-label="CNS filters">
-        <div className="cn-search"><Search size={15}/><input aria-label="Search CNS" title="Trip, load, carrier, CNS or dealer" placeholder="Search records" type="search" value={q} onChange={e=>{search(e.target.value);go(0);}}/></div>
+        <div className="cn-search cn-multi-search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setSearchOpen(false);}}>
+          <div className="cn-search-chips"><Search size={15}/>{searchTerms.map(term=><span className="cn-search-chip" key={term}>{term}<button type="button" aria-label={"Remove "+term} onClick={()=>{setSearchTerms(old=>old.filter(v=>v!==term));go(0);}}>×</button></span>)}
+          <input aria-label="Search CNS" title="Select multiple trip, load, carrier, CNS or dealer values" placeholder={searchTerms.length?"Add another…":"Search records"} type="search" value={q} onFocus={()=>setSearchOpen(true)} onChange={e=>{search(e.target.value);setSearchOpen(true);go(0);}} onKeyDown={e=>{if(e.key==="Enter"&&q.trim()){e.preventDefault();addSearch(q);}if(e.key==="Escape")setSearchOpen(false);}} onPaste={e=>{const value=e.clipboardData.getData("text");if(/[,;\n]/.test(value)){e.preventDefault();addSearch(value);}}}/>
+          {!!searchTerms.length&&<button type="button" className="link" aria-label="Clear search selections" onClick={()=>{setSearchTerms([]);search("");go(0);}}>×</button>}<button type="button" className="link" aria-label="Toggle search options" aria-expanded={searchOpen} onClick={()=>setSearchOpen(v=>!v)}>⌄</button></div>
+          {searchOpen&&<div className="cn-search-options" aria-label="Search suggestions">{suggestions.map(v=><button type="button" key={v} onClick={()=>addSearch(v)}>{v}</button>)}{q.trim()&&!suggestions.includes(q.trim())&&<button type="button" onClick={()=>addSearch(q)}>Search for “{q.trim()}”</button>}{!suggestions.length&&!q.trim()&&<span>No more suggestions</span>}</div>}
+        </div>
         {update&&<select aria-label="CNS status" value={stage} onChange={e=>{showStage(e.target.value);go(0);}}><option>Pending CNS</option><option>CNS Created</option><option>All statuses</option></select>}
         <select aria-label="CNS date basis" value={basis} onChange={e=>{(secondaryView?setSecondaryBasis:podView?setOnwardBasis:date)(+e.target.value);go(0);}}>{[3,4,cnsDate,24].map(k=><option key={k} value={k}>{headings[k]}</option>)}</select>
         {tab===0&&<select aria-label="Dashboard month" title="Filter by month" value={month} onChange={e=>{

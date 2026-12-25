@@ -1,15 +1,15 @@
 import type {Job} from "../lib/cns-model";
 import {groupBy} from "../lib/cns-engine";
 import {mismatch} from "../lib/cns-reports";
-import {ArrowUpRight,FileCheck2,Clock3,ClipboardCheck,ShieldCheck,TriangleAlert,Hourglass,ChartColumn} from "lucide-react";
+import {ArrowUpRight,FileCheck2,Clock3,ClipboardCheck,ShieldCheck,TriangleAlert,ChartColumn} from "lucide-react";
 
-const icons=[ClipboardCheck,FileCheck2,Clock3,ShieldCheck,TriangleAlert,Hourglass];
+const icons=[ClipboardCheck,FileCheck2,Clock3,ShieldCheck,TriangleAlert];
 
 export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,items:Job[])=>void}){
   const metrics:(readonly [string,(j:Job)=>boolean])[]=[
     ["Total CNS Requirements",()=>true],["Eligible CNS",j=>!!j.eligible],["CNS Created",j=>!!j.cns&&!!j.created],
     ["Pending CNS",j=>!j.cns||!j.created],["ERP Matched",j=>j.erp==="Matched"],
-    ["ERP Mismatch",mismatch],["ERP Verification Pending",j=>j.erp==="Verification Pending"],
+    ["ERP Mismatch",mismatch],
   ];
   const primary=jobs.filter(j=>j.origin==="BID"),secondary=jobs.filter(j=>j.origin==="TVPB");
   const created=jobs.filter(metrics[2][1]).length;

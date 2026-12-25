@@ -1,8 +1,8 @@
 import {useEffect,useState,type ReactNode} from "react";
-import {ChevronRight,FileDown,FileUp,LayoutDashboard,ClipboardCheck,ClipboardList,LogOut,Menu,Moon,PanelLeft,Sun,UserRound,TriangleAlert,X} from "lucide-react";
+import {ChevronRight,FileDown,FileUp,FolderKanban,LayoutDashboard,ClipboardCheck,ClipboardList,LogOut,Menu,Moon,PanelLeft,Sun,UserRound,TriangleAlert,X} from "lucide-react";
 
 import {CompanyLogo} from "./company-logo";
-import {Search,Table2} from "lucide-react";
+import {ChartNoAxesCombined,Search,Table2} from "lucide-react";
 import {Dialog} from "./ui";
 import {Accounts,PasswordSettings} from "./access";
 import type {User} from "../lib/permissions";
@@ -22,6 +22,8 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   }
   const [dark, setDark] = useState(false);
   const [compact, collapse] = useState(false);
+  const [productivity,setProductivity]=useState(true);
+  const [expanded,setExpanded] = useState(true);
   const [drawer, toggle] = useState(false);
   const [profile, setProfile] = useState(false);
   const [finder,setFinder]=useState(false);
@@ -63,6 +65,18 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
         <Search size={16}/><span>Find a page</span><kbd>Ctrl K</kbd>
       </button>
       <nav aria-label="Main navigation">
+        <button className="cns-menu-button" id="productivity-menu" title="Productivity" aria-label="Productivity"
+          aria-controls="productivity-options" aria-expanded={productivity} onClick={()=>setProductivity(!productivity)}>
+          <ChartNoAxesCombined size={19}/><span>Productivity</span><ChevronRight className="cns-chevron" size={15}/>
+        </button>
+        <div id="productivity-options" role="group" aria-labelledby="productivity-menu" hidden={!productivity}>
+        <button type="button" id="cns-menu-button" className="cns-menu-button"
+          aria-label="CNS Management" title="CNS Management" aria-expanded={expanded}
+          aria-controls="cns-options" onClick={()=>setExpanded(open=>!open)}>
+          <FolderKanban size={19}/><span>CNS Management</span>
+          <ChevronRight className="cns-chevron" size={15}/>
+        </button>
+        <div id="cns-options" role="group" aria-labelledby="cns-menu-button" hidden={!expanded}>
           {menuOrder.map(key=>{
             const label=tabs[key];
             const Icon=icons[key];
@@ -71,6 +85,8 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
               <Icon size={17}/><span>{label}</span>
             </button></div>;
           })}
+        </div>
+        </div>
       </nav>
       <div className="side-bottom">
         <div className="fleet" aria-hidden="true"><span>Transport code <b>T335</b></span></div>
@@ -90,7 +106,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           <button className="icon mobile" aria-label="Open navigation" onClick={() => toggle(true)}><Menu size={21}/></button>
           <span className="divider"/>
           <div className="portal-heading">
-            <small>Workspace <ChevronRight size={12}/> MSIL Operations</small>
+            <small>Productivity <ChevronRight size={12}/> CNS Management</small>
             <h1>{tabs[page]}</h1>
           </div>
         </div>

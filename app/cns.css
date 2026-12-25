@@ -347,3 +347,9 @@
 @media(min-width:741px){.shell .cn-header{height:64px}}
 @media(max-width:900px){.control-grid{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.shell button,.shell a{transition:none}}
+
+.control-nav-label{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:12px 12px 3px;color:inherit;opacity:.72}
+.compact .control-nav-label{display:none}
+.shell aside{background:#0f2038;color:#d2deed}
+.shell aside .control-nav-entry button[aria-current=page]{background:#2563eb;color:white}
+.shell aside .control-nav-entry button:hover:not([aria-current=page]){background:#233b59;color:white}

@@ -395,6 +395,7 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
       j.status=status(j);
       if(JSON.stringify(j)!==before)log.updated++;
     }
+    if(Object.values(s.rows).some(e=>e.source==="IMP-06"))verify(s,j=>!!j.cns&&!!j.created);
     log.source="Freight reprocessing";
     log.reason="Recalculated existing requirements from retained freight evidence without changing CNS entries or trip keys.";
   }else if(cmd.op==="directDealers"){

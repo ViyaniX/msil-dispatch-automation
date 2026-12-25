@@ -24,7 +24,7 @@ import {currentMonthIST,displayCell,displayDate,enteredDate,istDay,monthRange,mo
 import {fiscal,fyMonths,fyName} from "../lib/monthly";
 import {CnsDate} from "./cns-date";
 import {Outlook} from "./cns-outlook";
-import {billingSheets,matchedForBilling} from "../lib/cns-reports";
+import {billingSheets,matchedForBilling,sharedCnsSheets} from "../lib/cns-reports";
 import "./cns.css";
 
 import {CnsShell,type SessionProps} from "./cns-shell";
@@ -394,7 +394,20 @@ export default function CnsManagement(session:SessionProps){
     </div>}
     {notice&&!error&&<div className="prod-saved cn-popup" role="status">{notice}<button className="icon" aria-label="Dismiss notification" onClick={()=>notify("")}><X size={16}/></button></div>}
     {error&&<p role="alert" className="error">{error}</p>}
-    {tab===6?<>{dispatchView!==8&&<div className="cn-tools"><button className="link" onClick={()=>{setStaging(null);setDispatchView(8);}}>Back to Dispatch Data</button></div>}
+    {tab===7?<section className="cn-stack">
+      <div className="panel cn-stack"><h2>CNS Email Reporting</h2><p>Share only CNS Created and ERP Matched records with the billing team. New CNS appear in the email body; monthly and FY reports contain consolidated matched records. No freight amounts are included.</p>
+      <div className="cn-tools"><strong>{list.filter(matchedForBilling).length} ERP-matched CNS</strong></div>
+      <div className="cn-tools">{["Monthly","Financial Year"].map(period=><button key={period} className="outline" disabled={busy} onClick={async()=>{
+        wait(true);fail("");try{
+          const month=istDay(now).slice(0,7),year=fiscal(month);
+          const items=list.filter(j=>matchedForBilling(j)&&(period==="Monthly"?j.created.startsWith(month):fiscal(j.created.slice(0,7))===year));
+          const {workbook,download}=await import("../lib/cns-export");
+          const file=await (await workbook(sharedCnsSheets(items),now,true)).xlsx.writeBuffer();
+          download(new Blob([file],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"MSIL_CNS_"+(period==="Monthly"?month:"FY_"+fyName(year))+".xlsx");
+        }catch(e){fail(message(e));}finally{wait(false);}
+      }}><FileSpreadsheet size={16}/>Download {period} Excel</button>)}</div></div>
+      {rights.role==="Admin"?<Outlook revision={state.version} notify={notify}/>:<p>Only administrators can configure Outlook delivery.</p>}
+    </section>:tab===6?<>{dispatchView!==8&&<div className="cn-tools"><button className="link" onClick={()=>{setStaging(null);setDispatchView(8);}}>Back to Dispatch Data</button></div>}
       {dispatchView===7?<>{!hosted&&rights.role==="Admin"&&<div className="cn-tools">
       {staging?<button className="outline" onClick={()=>setStaging(null)}>Return to monthly import</button>:<>
         <button className="outline" onClick={()=>setStaging("results")}>Reconcile staged files</button>
@@ -458,10 +471,6 @@ export default function CnsManagement(session:SessionProps){
               {["xlsx","csv","pdf"].map((f,i)=><button key={f} className={i?"outline":"primary"} disabled={busy||!exportList.length} onClick={()=>generate(f)}>{i===0?<FileSpreadsheet size={16}/>:i===2?<Printer size={16}/>:<Download size={16}/>}{["Download Excel","CSV · first sheet","Print / save PDF"][i]}</button>)}
             <strong>{exportList.length} records</strong></div>
           </section>
-          <div className="cn-tools"><button className="outline" disabled={busy||!filtered.some(matchedForBilling)}
-            onClick={()=>generate("xlsx",-1,filtered.filter(matchedForBilling),"Filtered")}>Download matched billing workbook</button>
-            <small>Filtered matches · 1068, 1070, 1069 and Secondary TVPB to Dealer</small></div>
-          {rights.role==="Admin"&&<Outlook revision={state.version} notify={notify}/>}
           <details><summary>Source exports</summary>
             <select aria-label="Export source" value={source} onChange={e=>pickSource(e.target.value as Source)}>{Object.entries(sourceNames).filter(([k])=>k!=="BULK").map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
             <SourceData key={source} source={source} state={state} save={save}/></details>

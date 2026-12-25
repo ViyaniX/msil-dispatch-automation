@@ -23,6 +23,7 @@ export const reportNames:Record<number,string>={
   17:"TVPB Dispatch Register",
   18:"ERP Verification Pending",
   19:"Consolidated CNS Management",
+  20:"Non Eligible CNS",
 };
 export const freight=(jobs:Job[])=>jobs.reduce((n,j)=>n+(j.amount??0),0)/100;
 export const inr=(n:number)=>"₹"+n.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -42,6 +43,7 @@ export function pick(report:number,jobs:Job[],s:Settings){
       case 13:return mismatch(j);
       case 14:return billPending(j,s);
       case 16:case 17:return j.origin===(report===16?"BID":"TVPB")&&j.code!=="1069";
+      case 20:return !j.eligible;
       case 18:return j.erp==="Verification Pending";
       default:return true;
     }
@@ -145,6 +147,7 @@ export function billingSheets(jobs:Job[],branch:string):Sheet[]{
   }));
 }
 export function exportSheets(report:number,jobs:Job[],state:State,allEvidence=false):Sheet[]{
+  if(report===20)return [{name:reportNames[20],header:["Trip No","ERP Customer Code","CNS Concern","Dispatch Date","CNS Number","CNS Date","CNS Status","Freight Amount","Freight Source","Non Eligibility Reason"],rows:jobs.filter(j=>!j.eligible).map(j=>[j.trip,j.code,j.concern,j.dispatch,j.cns,j.created,j.status,j.amount===null?"":j.amount/100,values(j,state.settings)[41],j.issues.join(" · ")||"Eligibility not recorded"])}];
   if(report===7){
     const suggest=cnsDateDefaults(state);
     return [{name:reportNames[7],header:[...preparationHeader,"Carrier No"],rows:jobs.filter(j=>j.active&&!j.cns)

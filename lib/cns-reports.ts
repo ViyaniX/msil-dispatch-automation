@@ -161,16 +161,10 @@ export function exportSheets(report:number,jobs:Job[],state:State,allEvidence=fa
 }
 
 /** Explicit allowlist: no financial values or unrestricted remarks in shared reports. */
-export function sharedCnsSheets(jobs:Job[],months?:string[]):Sheet[]{
+export function sharedCnsSheets(jobs:Job[],_months?:string[]):Sheet[]{
   const items=jobs.filter(matchedForBilling).sort((a,b)=>a.created.localeCompare(b.created)||a.trip.localeCompare(b.trip));
-  const count=(name:string,list:Job[])=>[name,...["1068","1070","1069"].map(code=>list.filter(j=>j.origin==="BID"&&j.code===code).length),list.filter(j=>j.origin==="BID").length,list.filter(j=>j.origin==="TVPB").length,list.length];
-  const summaryHeader=["1068","1070","1069","Primary Total","Secondary","Total CNS"];
-  const byMonth=groupBy(items,j=>j.created.slice(0,7));
-  const periods=months??[...byMonth.keys()].sort();
   const header=["Movement","Trip No","ERP Customer Code","Consignor Name","CNS Number","CNS Date","Invoice Date","Dispatch Date","Carrier No","CBU Quantity","ERP Reconciliation"];
   const detail=(name:string,list:Job[]):Sheet=>({name,header,rows:list.map(j=>[j.concern,j.trip,j.code,expectedConsignor(j),j.cns,j.created,j.invoice,j.dispatch,challanMovement(j).vehicle,j.quantity,"Matched"])});
-  return [{name:"Dashboard",header:["Scope",...summaryHeader],rows:[count("All matched CNS",items)]},
-    {name:"Monthly Summary",header:["CNS Month",...summaryHeader],rows:[...periods.map(month=>count(month,byMonth.get(month)??[])),count("Grand Total",items)]},
-    {name:"Customer Summary",header:["ERP Customer Code","Consignor Name","Movement","Total CNS"],rows:[...groupBy(items,j=>JSON.stringify([j.code,expectedConsignor(j),j.concern])).values()].map(list=>[list[0].code,expectedConsignor(list[0]),list[0].concern,list.length])},
+  return [{name:"Customer Summary",header:["ERP Customer Code","Consignor Name","Movement","Total CNS"],rows:[...groupBy(items,j=>JSON.stringify([j.code,expectedConsignor(j),j.concern])).values()].map(list=>[list[0].code,expectedConsignor(list[0]),list[0].concern,list.length])},
     detail("Consolidated Data",items),...["1068","1070","1069","Secondary"].map(code=>detail(code,items.filter(j=>code==="Secondary"?j.origin==="TVPB":j.origin==="BID"&&j.code===code)))];
 }

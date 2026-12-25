@@ -88,7 +88,7 @@ function history(db:DatabaseSync,root:string,python:boolean){
 export function cnsAction(db:DatabaseSync,user:User,input:Record<string,unknown>,now:number,root:string,python:boolean){
   if(["historyRead","historyFile","historyAdd","historyRemove"].includes(String(input.op)))return historyAction(db,user,input,root,now);
   const grants=db.prepare("select can_create,can_update from msil_grants where email=?").get(user.email);
-  if(input.op==="outlookRead"||input.op==="outlookSave"){
+  if(input.op==="outlookRead"||input.op==="outlookSave"||input.op==="outlookSend"){
     if(user.role!=="Admin")return {status:403,body:{error:"Administrator access required."}};
     return outlookSettings(db,input,user.email,now);
   }

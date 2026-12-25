@@ -8,7 +8,7 @@ export function csv(sheet:Sheet){
     return '"'+value.replace(/"/g,'""')+'"';
   }).join(",")).join("\r\n");
 }
-export async function workbook(sheets:Sheet[],time:number){
+export async function workbook(sheets:Sheet[],time:number,branded=false){
   const Excel=await import("exceljs");
   const Workbook=Excel.Workbook??Excel.default.Workbook;
   const book=new Workbook();
@@ -20,7 +20,7 @@ export async function workbook(sheets:Sheet[],time:number){
     ws.columns=header.map((h,i)=>({header:h,width:Math.min(48,Math.max(15,h.length+6,...rows.slice(0,150).map(row=>String(row[i]).length+3)))}));
     const head=ws.getRow(1);
     head.height=26;head.font={bold:true,color:{argb:"FFFFFFFF"}};
-    head.eachCell(c=>{c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF173B71"}};c.alignment={vertical:"middle"};});
+    head.eachCell(c=>{c.fill={type:"pattern",pattern:"solid",fgColor:{argb:branded?(name==="Secondary"?"FFA6CE39":"FF0086AE"):"FF173B71"}};c.alignment={vertical:"middle"};});
     ws.getCell("A1").note=stamp;
     const totals:Cell[]=header.map(()=>"");
     for(const row of rows){
@@ -39,8 +39,16 @@ export async function workbook(sheets:Sheet[],time:number){
         const h=header[i-1];
         if(cell.value instanceof Date)cell.numFmt=!raw&&String(row[i-1]).length>10?"dd-mmm-yyyy hh:mm:ss":"dd-mmm-yyyy";
         else if(typeof cell.value==="string")cell.numFmt="@";
-        if(r.number%2===0)cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF0F6FC"}};
+        if(r.number%2===0)cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:branded?"FFF1F8F9":"FFF0F6FC"}};
       });
+    }
+    if(branded){
+      ws.properties.tabColor={argb:name==="Secondary"?"FFA6CE39":"FF00ACD8"};
+      if(name==="Dashboard"||name==="Monthly Summary"){
+        for(let col=2;col<=4;col++){
+          ws.addConditionalFormatting({ref:ws.getColumn(col).letter+"2:"+ws.getColumn(col).letter+Math.max(2,rows.length+1),rules:[{type:"dataBar",minLength:0,maxLength:100,cfvo:[{type:"num",value:0},{type:"max"}],color:{argb:col===3?"FFA6CE39":"FF00ACD8"}}]});
+        }
+      }
     }
     ws.autoFilter={from:{row:1,column:1},to:{row:rows.length+1,column:header.length}};
     if(!header.includes("Freight Amt")&&totals.some(x=>typeof x==="number")){

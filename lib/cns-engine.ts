@@ -34,6 +34,9 @@ export function cnsDateDefaults(state:State){
   };
 }
 
+// Primary stockyard and second-leg freight is informational, not an eligibility gate.
+export const optionalFreight=(j:Pick<Job,"origin"|"code">)=>j.origin==="BID"&&["1070","1069"].includes(j.code);
+export const freightEligibilityIssue=(issue:string)=>/^(Freight pending|Conflict · (tripFreight|primaryFreight|primaryGrossFreight|secondFreight|secondaryGrossFreight))$/i.test(issue);
 // Recording an existing ERP consignment is independent of eligibility.
 export function canRecordCns(j:Job){
   if(!j.active||j.cns||j.created)return false;
@@ -66,7 +69,7 @@ export function status(j:Job){
   if(j.issues.some(s=>/Conflict|Mismatch|Duplicate|review/i.test(s)))return "Validation Pending";
   if(j.issues.includes("Primary transporter mapping"))return "Customer Mapping Pending";
   if(j.issues.includes("Second leg details"))return "Awaiting Second Leg";
-  if(j.amount===null&&j.code)return "Freight Pending";
+  if(j.amount===null&&j.code&&!optionalFreight(j))return "Freight Pending";
   return j.issues.length?"Validation Pending":"Ready for CNS Creation";
 }
 // Previously imported Primary reports projected only the net amount for 1070.
@@ -263,6 +266,9 @@ export function prepare(s:State,at:string,history:DispatchRecord[]=[],directOnly
       if(!code&&primary)issues.push("Customer code");
       // Historical CNS numbers are evidence for manual review, never creation input.
       const consignor=one(base,"consignor",issues);
+      if(optionalFreight({origin,code})){
+        for(let i=issues.length-1;i>=0;i--)if(freightEligibilityIssue(issues[i]))issues.splice(i,1);
+      }
       const eligible=previous?.eligible||(!issues.length?at:"");
       // IMP-05 supplies the customer name independently of the ERP code master.
       const customer=primary?primaryErpName(code):tpt;

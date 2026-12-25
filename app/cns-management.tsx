@@ -30,7 +30,7 @@ import "./cns.css";
 import {CnsShell,type SessionProps} from "./cns-shell";
 import {logoPath} from "./company-logo";
 const auditValue=(v:unknown)=>v&&typeof v==="object"?JSON.stringify(v):String(v??"-");
-const reportOptions=[3,4,5,6,7,9,12,13,18,15];
+const reportOptions=[3,4,5,6,7,9,12,13,18,15,20];
 const erpColumn=heads.indexOf("ERP Reconciliation"),dependenciesColumn=heads.indexOf("Dependencies");
 const cnsStatus=heads.indexOf("CNS Status"),cnsNumber=heads.indexOf("CNS Number"),cnsDate=heads.indexOf("CNS Date");
 const cols=[0,3,4,14,13,15,8,9,11,12,16,23,cnsDate,cnsNumber,cnsStatus];
@@ -316,7 +316,7 @@ export default function CnsManagement(session:SessionProps){
   const pageSize=30,max=Math.max(0,Math.ceil(ordered.length/pageSize)-1),p=Math.min(page,max),chunk=ordered.slice(p*pageSize,(p+1)*pageSize);
   const visible=secondaryView?secondaryCols:regularCols,columns=secondaryView?setSecondaryCols:setRegularCols;
   const priority=update?[14,15,cnsDate,cnsNumber,cnsStatus].filter(k=>visible.includes(k)):[14,8,cnsNumber,cnsDate,erpColumn];
-  const displayed=[...new Set([...priority,...visible])];
+  const displayed=[...new Set([...priority,...visible,...(drill?.name==="Non Eligible CNS"?[dependenciesColumn,heads.indexOf("Freight Source")]:[])])];
   const count=Object.values(active).flat().length;
   const {labels,source:rawData}=controls;
   function cell(j:Job,k:number,i:number){
@@ -432,13 +432,13 @@ export default function CnsManagement(session:SessionProps){
         <button key={JSON.stringify([key,value])} aria-label={"Remove "+key+" "+value}
           onClick={()=>{filter({...active,[key]:values.filter(v=>v!==value)});go(0);}}>
           {key} · {value||"Blank"}<X size={13}/></button>))}</div>}
-      {drill&&<div className="cn-tools"><strong>{drill.name}</strong><button className="link" onClick={()=>focus(undefined)}>Remove selection</button></div>}
+      {drill&&<div className="cn-tools"><strong>{drill.name}</strong>{drill.name==="Non Eligible CNS"&&<button className="outline" disabled={busy||!ordered.length} onClick={()=>generate("xlsx",20,ordered,"Filtered")}>Download non-eligible Excel</button>}<button className="link" onClick={()=>focus(undefined)}>Remove selection</button></div>}
       {tab===0?<>{!list.length?<section className="panel cn-start"><FileUp size={24}/><div><h3>No CNS requirements yet</h3>
         <p>Import monthly trips first, then add the corresponding TVPFret report.</p></div>
         <button className="primary" onClick={()=>navigate(1)}>Open CNS Data Import <ChevronRight size={15}/></button></section>
         :!filtered.length&&<section className="panel cn-start"><Search size={20}/><div><h3>No trips match these filters</h3><p>Check the date range or show all {list.length.toLocaleString("en-IN")} requirements.</p></div>
           <button className="outline" onClick={clearFilters}>Show all dates and trips</button></section>}
-        <Dashboard jobs={filtered} open={(name,items)=>{navigate(5);choose(15);focus({name,keys:new Set(items.map(keyOf))});}}/>
+        <Dashboard jobs={filtered} open={(name,items)=>{navigate(5);choose(name==="Non Eligible CNS"?20:15);focus({name,keys:new Set(items.map(keyOf))});}}/>
       </>:<>
         {tab===5&&<>
           <section className="panel cn-stack cn-export">

@@ -305,3 +305,12 @@
 .cn label.cn-drop:focus-within{outline:3px solid var(--cyan);outline-offset:2px}
 .cn .cn-drop .history-picker{position:absolute;width:1px;height:1px;min-height:0;padding:0;opacity:0}
 @media(max-width:620px){.cn label.cn-drop{flex-direction:column}}
+
+/* Multi-value CNS search; scoped to the existing search control. */
+.cn .cn-multi-search .cn-search-chips{display:flex;align-items:center;flex-wrap:wrap;gap:5px;width:100%;min-height:40px;padding:4px 8px 4px 32px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
+.cn .cn-multi-search .cn-search-chips input[type=search]{flex:1 1 100px;width:auto;min-width:80px;border:0;padding:4px;background:transparent;box-shadow:none}
+.cn-search-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 7px;border-radius:5px;background:var(--tint);color:var(--ink);overflow-wrap:anywhere}
+.cn-search-chip button{border:0;background:transparent;color:inherit;cursor:pointer;padding:0 3px}
+.cn-search-options{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:30;max-height:240px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 5px 18px #0002;padding:4px}
+.cn-search-options button,.cn-search-options span{display:block;width:100%;text-align:left;padding:8px;border:0;background:transparent;color:var(--ink)}
+.cn-search-options button:hover,.cn-search-options button:focus-visible{background:var(--soft)}

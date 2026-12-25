@@ -10,7 +10,7 @@ export function csv(sheet:Sheet){
 }
 export async function workbook(sheets:Sheet[],time:number,branded=false){
   const Excel=await import("exceljs");
-  const Workbook=Excel.Workbook??Excel.default.Workbook;
+  const Workbook=Excel.Workbook??Excel.default?.Workbook;
   const book=new Workbook();
   book.created=new Date(time);
   for(const {name,header,rows,raw} of sheets){
@@ -45,8 +45,14 @@ export async function workbook(sheets:Sheet[],time:number,branded=false){
     if(branded){
       ws.properties.tabColor={argb:name==="Secondary"?"FFA6CE39":"FF00ACD8"};
       if(name==="Dashboard"||name==="Monthly Summary"){
-        for(let col=2;col<=4;col++){
-          ws.addConditionalFormatting({ref:ws.getColumn(col).letter+"2:"+ws.getColumn(col).letter+Math.max(2,rows.length+1),rules:[{type:"dataBar",minLength:0,maxLength:100,cfvo:[{type:"num",value:0},{type:"max"}],color:{argb:col===3?"FFA6CE39":"FF00ACD8"}}]});
+        ws.views=[{state:"frozen",ySplit:1}];
+        for(let i=2;i<=rows.length+1;i++){
+          const r=ws.getRow(i);r.height=23;
+          r.eachCell((cell,col)=>{
+            cell.font={bold:col===header.length||name==="Dashboard",color:{argb:"FF263238"}};
+            if(typeof cell.value==="number")cell.numFmt="#,##0";
+            if(col===header.length)cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFE3F2C8"}};
+          });
         }
       }
     }

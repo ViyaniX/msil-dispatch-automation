@@ -33,7 +33,7 @@ export function Outlook({revision,notify}:{revision:number;notify:(s:string)=>vo
       <div className="cn-tools">
         <label>Billing recipients<input name="to" defaultValue={config.to} placeholder="Separate with commas" maxLength={1000}/></label>
         <label>Cc<input name="cc" defaultValue={config.cc} maxLength={1000}/></label>
-        <label>Subject<input required name="subject" maxLength={150} defaultValue={config.subject}/></label>
+        <label>Email subject<input name="subject" readOnly value={config.subject}/><small>Report date and new CNS count are appended automatically.</small></label>
         <label>Auto Mail<select name="enabled" defaultValue={config.enabled?"on":"off"}><option value="off">OFF</option><option value="on" disabled={!config.ready}>ON</option></select></label>
         <button disabled={busy} className="primary">Save Outlook settings</button>
       </div>

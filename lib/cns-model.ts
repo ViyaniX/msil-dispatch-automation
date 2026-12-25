@@ -25,7 +25,7 @@ const monthly:Fields={trip:"Trip No",load:"Load No",vin:"VIN Number",vehicle:"Re
   route:"ROUTE",mode:"MODE",destination:"Destination Type",dispatch:"Dispatch Date",engine:"Engine No",model:"Sales Model",
   production:"Production Model",consignee:"Consignee",remarks:"Remarks",delivery:"Delivery Date",exception:"Exception",secondaryFreight:"SEC_TPT_FRET",sourceOrigin:"Dispatched From",cns:"CNS Number",created:"CNS Date",consignor:"Consignor Name",onward:"Second Leg Transporter"};
 const tvp:Fields={trip:"TRIP NO",load:"LOAD_NO",trtr:"TRTR",trans:"TRANS_NAME",vehicle:"REGN_NO",
-  primaryGrossFreight:"PRIM_FRET_AMT",secondLoad:"SEC_LOAD_NO",secondVehicle:"SEC_REG_NO",secondFreight:"SEC_FRET_AMT",
+  primaryFreight:"NET_PRIM_FRET_AMT",primaryGrossFreight:"PRIM_FRET_AMT",secondLoad:"SEC_LOAD_NO",secondVehicle:"SEC_REG_NO",secondFreight:"SEC_FRET_AMT",
   pod:"POD_DATE",city:"CITY",dealer:"Dealer Name",handoff:"CONSIGNEE",invoice:"INV_DATE",qty:"QTY",forCode:"FOR_CD",onward:"Second Leg Transporter",vin:"VIN Number"};
 export const fields:Record<Source,Fields>={
   "IMP-01":monthly,"IMP-02":monthly,"IMP-03":tvp,"IMP-04":tvp,
@@ -131,7 +131,7 @@ export function displayCell(header:string,value:string){
   const time=/time/i.test(header)&&/^\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d)$/.exec(value);
   return displayDate(date)+(time?" "+time[1]:"");
 }
-export const amounts=["tripFreight","primaryGrossFreight","secondFreight","secondaryGrossFreight","secondaryFreight"];
+export const amounts=["tripFreight","primaryFreight","primaryGrossFreight","secondFreight","secondaryGrossFreight","secondaryFreight"];
 export const dates=["invoice","dispatch","pod","secondDate","created","sheetDate"];
 export function normalized(source:Source,input:Fields){
   const f:Fields={};

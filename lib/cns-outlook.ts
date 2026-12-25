@@ -78,7 +78,7 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
     const monthly=all.filter(j=>j.created.startsWith(month));
     const fiscal=all.filter(j=>j.created>=year+"-04-01"&&j.created<(year+1)+"-04-01");
     db.exec("commit");
-    let uncertain=false;
+    let uncertain=false,stage="Excel attachment generation";
     function finish(status:string,retry=false){
       db.exec("begin immediate");
       if(retry)db.prepare("delete from outlook_items where batch=?").run(batch);
@@ -92,15 +92,18 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
       const scopes=[...new Set([month,...jobs.map(j=>j.created.slice(0,7))])];
       const reports=[...scopes.map(m=>({name:"MSIL_CNS_"+m+".xlsx",items:all.filter(j=>j.created.startsWith(m))})),{name:"MSIL_CNS_FY_"+year+"-"+(year+1)+".xlsx",items:fiscal}];
       const attachments=await Promise.all(reports.map(async report=>{
-        const file=await (await workbook(sharedCnsSheets(report.items),Date.now(),true)).xlsx.writeBuffer();
+        const file=await (await workbook(sharedCnsSheets(report.items,report.name.includes("_FY_")?Array.from({length:12},(_,i)=>new Date(Date.UTC(year,3+i,1)).toISOString().slice(0,7)):[report.name.slice(9,16)]),Date.now(),true)).xlsx.writeBuffer();
         return {"@odata.type":"#microsoft.graph.fileAttachment",name:report.name,contentType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",contentBytes:Buffer.from(file).toString("base64")};
       }));
       if(attachments.reduce((n,a)=>n+a.contentBytes.length,0)>3700000)return finish("Reports too large for Outlook. Review and export manually.",true);
+      stage="Microsoft Graph authentication";
       const token=await send("https://login.microsoftonline.com/"+auth.tenant+"/oauth2/v2.0/token",{
         method:"POST",redirect:"error",signal:AbortSignal.timeout(12000),
         body:new URLSearchParams({client_id:auth.client,client_secret:auth.secret,grant_type:"client_credentials",scope:"https://graph.microsoft.com/.default"})});
-      const value=token.ok&&(await token.json()).access_token;
-      if(!value)throw new Error();
+      const tokenData=await token.json().catch(()=>({}));
+      const value=token.ok&&tokenData.access_token;
+      if(!value){const code=String(tokenData.error_codes?.[0]??tokenData.error??"unknown").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,80);return finish("Microsoft Graph authentication failed (HTTP "+token.status+", "+code+"). Check tenant, client ID and secret VALUE.",true);}
+      stage="Email body preparation";
       const recipients=(s:string)=>addresses(s).map(address=>({emailAddress:{address}}));
       const body=JSON.stringify({message:{subject:"TLI – MSIL | Daily CNS Creation Report | "+displayDate(today)+" | "+jobs.length+" New CNS",toRecipients:recipients(c.to),ccRecipients:recipients(c.cc),
         body:{contentType:"HTML",content:reportHtml(jobs,monthly,today)},attachments}});
@@ -109,10 +112,10 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
       const response=await send("https://graph.microsoft.com/v1.0/users/"+encodeURIComponent(c.sender)+"/sendMail",{
         method:"POST",redirect:"error",signal:AbortSignal.timeout(20000),headers:{Authorization:"Bearer "+value,"Content-Type":"application/json"},body});
       if(response.status===202)return finish("Outlook accepted "+jobs.length+" CNS records for sending.");
-      if(response.status>=400&&response.status<500&&response.status!==408)return finish("Outlook rejected the request ("+response.status+"). Check setup and reconcile again.",true);
+      if(response.status>=400&&response.status<500&&response.status!==408){const detail=await response.json().catch(()=>({}));const code=String(detail.error?.code??"unknown").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,80);return finish("Outlook rejected submission (HTTP "+response.status+", "+code+"). Check Mail.Send application permission, admin consent and sender mailbox.",true);}
       throw new Error();
     }catch{
-      return uncertain?finish("Outlook submission uncertain. Check Sent Items before manual delivery."):finish("Outlook preparation failed. Check configuration and reconcile again.",true);
+      return uncertain?finish("Outlook submission uncertain. Check Sent Items before manual delivery."):finish(stage+" failed. "+(stage==="Excel attachment generation"?"Check server ExcelJS installation and report generation.":stage==="Microsoft Graph authentication"?"Check network connectivity and Microsoft Graph credentials.":"Check report data.")+" Retry using Send Mail Now.",true);
     }
   }finally{db.close();}
 }

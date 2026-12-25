@@ -312,3 +312,51 @@
 .cn label.cn-drop:focus-within{outline:3px solid var(--cyan);outline-offset:2px}
 .cn .cn-drop .history-picker{position:absolute;width:1px;height:1px;min-height:0;padding:0;opacity:0}
 @media(max-width:620px){.cn label.cn-drop{flex-direction:column}}
+
+
+/* Minimal Enterprise: presentation only; preserve all workflow controls. */
+@media screen {
+  .shell[data-theme=light] {
+    --bg:#f7f8fa; --panel:#fff; --ink:#17252e; --text:#344550;
+    --muted:#52636e; --quiet:#637480; --line:#dfe5e9; --rule:#edf0f2;
+    --soft:#f6f8fa; --hover:#f0f7f9; --tint:#e5f6fb;
+    --shadow:0 1px 2px #17252e08;
+  }
+  .shell .cn-header {box-shadow:none}
+  .shell .cn-header h1 {font-weight:650;letter-spacing:-.035em}
+  .shell .cn-header .avatar {border-radius:50%}
+  .shell .panel,.shell .cn-filterbar {border-radius:10px;box-shadow:none}
+  .shell .cn-filterbar {padding:12px}
+  .shell .cn-filterbar :is(input,select,button.outline) {border-radius:6px}
+  .shell .cn-scoreboard {gap:12px}
+  .shell .cn-completion {background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:20px;min-height:168px}
+  .shell .cn-completion::before {display:none}
+  .shell .cn-completion button {color:var(--muted)}
+  .shell .cn-completion button svg {color:var(--blue)}
+  .shell .cn-completion strong {color:var(--ink);font-size:clamp(32px,3vw,48px)}
+  .shell .cn-completion button:hover:enabled strong {color:var(--blue)}
+  .shell .cn-progress svg {color:var(--lime)}
+  .shell .cn-progress circle:first-child {stroke:var(--line)}
+  .shell .cn-progress span {color:var(--muted)}
+  .shell .cn-metrics {border-radius:10px;box-shadow:none}
+  .shell .cn-score {padding:15px;gap:5px 10px}
+  .shell .cn-score svg {border-radius:7px;width:32px;height:32px;padding:7px}
+  .shell .cn-score strong {font-weight:650}
+  .shell .cn-summary>.cn-tools {padding:14px 16px}
+  .shell .cn-summary .cn-table :is(td,th) {padding-block:9px}
+  .shell .cn-table th {letter-spacing:.01em}
+  .shell .cn-table tr:hover td {background:var(--hover)}
+  .shell .cn-summary .link {border-radius:4px}
+  .shell .cn-drop {background:var(--soft);border-radius:10px}
+  .shell .cn-drop-icon {border-radius:8px;box-shadow:none}
+  .shell .cn-movements {border-radius:8px}
+  .shell .cn-movements button {border-radius:5px}
+  .shell .cn-stack .primary,.shell .cn-stack .outline {border-radius:6px;box-shadow:none}
+  @media(min-width:741px) {
+    .shell .cn-header {height:68px}
+  }
+  @media(max-width:740px) {
+    .shell .cn-completion {min-height:140px;padding:16px}
+    .shell .cn-score {padding:11px}
+  }
+}

@@ -1,4 +1,5 @@
 import {join} from "node:path";
+import {existsSync,statSync,writeFileSync,renameSync,unlinkSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
 import {z} from "zod";
 import {businessKey,expectedConsignor,istDay,displayDate,type Job} from "./cns-model.ts";
@@ -14,10 +15,12 @@ function read(db:DatabaseSync){
   return {config:row?JSON.parse(String(row.payload)) as typeof defaults:defaults,status:String(row?.status||"No submissions yet")};
 }
 function credentials(){
+  const folder=process.env.TLI_MAIL_QUEUE_DIR,senderAddress=process.env.TLI_OUTLOOK_SENDER;
+  if(folder){if(senderAddress&&z.string().email().safeParse(senderAddress).success&&["Pending","Sent","Failed"].every(n=>{try{return statSync(join(folder,n)).isDirectory();}catch{return false;}}))return {folder,sender:senderAddress,tenant:"",client:"",secret:""};return;}
   const {TLI_GRAPH_TENANT_ID:tenant,TLI_GRAPH_CLIENT_ID:client,TLI_GRAPH_CLIENT_SECRET:secret,TLI_OUTLOOK_SENDER:sender}=process.env;
   const guid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
   if(tenant&&client&&secret&&sender&&guid.test(tenant)&&guid.test(client)&&z.string().email().safeParse(sender).success)
-    return {tenant,client,secret,sender};
+    return {tenant,client,secret,sender,folder:undefined};
 }
 const addresses=(s:string)=>[...new Set(s.split(/[,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
 export function outlookSettings(db:DatabaseSync,input:Record<string,unknown>,actor:string,now:number){
@@ -61,6 +64,13 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
     if(manual&&version!==c.version)return "Settings changed. Reload before sending.";
     const auth=credentials();
     if(!auth||auth.sender!==c.sender||!addresses(c.to).length)return "Outlook paused. Check server credentials and confirm the sender.";
+    if(auth.folder){
+      for(const row of db.prepare("select distinct batch from outlook_items where status in (\'Queued\',\'Reserved\')").all()){
+        const id=String(row.batch),name="MSIL_CNS_"+id+".json";
+        if(existsSync(join(auth.folder,"Sent",name)))db.prepare("update outlook_items set status=\'Sent\' where batch=?").run(id);
+        else if(existsSync(join(auth.folder,"Failed",name)))db.prepare("update outlook_items set status=\'Review required\' where batch=?").run(id);
+      }
+    }
     // Only a transition from blank to issued after approval qualifies. Corrections alone never enroll old records.
     const created=new Set(db.prepare(`select distinct item from cns_changes where entity='job' and version>?
       and coalesce(json_extract(before_value,'$.cns'),'')='' and json_extract(after_value,'$.cns')<>''`).all(c.since).map(r=>String(r.item)));
@@ -95,6 +105,17 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
         const file=await (await workbook(sharedCnsSheets(report.items,report.name.includes("_FY_")?Array.from({length:12},(_,i)=>new Date(Date.UTC(year,3+i,1)).toISOString().slice(0,7)):[report.name.slice(9,16)]),Date.now(),true)).xlsx.writeBuffer();
         return {"@odata.type":"#microsoft.graph.fileAttachment",name:report.name,contentType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",contentBytes:Buffer.from(file).toString("base64")};
       }));
+      if(auth.folder){
+        stage="OneDrive queue preparation";
+        const subject="TLI – MSIL | Daily CNS Creation Report | "+displayDate(today)+" | "+jobs.length+" New CNS",html=reportHtml(jobs,monthly,today);
+        const payload=JSON.stringify({batchId:batch,to:addresses(c.to).join(";"),cc:addresses(c.cc).join(";"),subject,body:html,bodyHtml:html,htmlBody:html,attachments:attachments.map(a=>({Name:a.name,ContentBytes:a.contentBytes}))});
+        if(Buffer.byteLength(payload)>45000000)return finish("Queue file too large. Export manually.",true);
+        if(read(db).config.version!==c.version)return finish("Settings changed. Submission cancelled.",true);
+        const name="MSIL_CNS_"+batch+".json",temp=join(auth.folder,name+".tmp");
+        try{writeFileSync(temp,payload,{flag:"wx"});renameSync(temp,join(auth.folder,"Pending",name));uncertain=true;}catch(e){try{unlinkSync(temp);}catch{}throw e;}
+        finish("Queued",false);
+        return "Queued "+jobs.length+" CNS records for Power Automate. Check flow history for delivery.";
+      }
       if(attachments.reduce((n,a)=>n+a.contentBytes.length,0)>3700000)return finish("Reports too large for Outlook. Review and export manually.",true);
       stage="Microsoft Graph authentication";
       const token=await send("https://login.microsoftonline.com/"+auth.tenant+"/oauth2/v2.0/token",{

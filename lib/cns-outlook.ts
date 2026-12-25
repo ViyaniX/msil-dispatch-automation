@@ -9,7 +9,7 @@ export const outlookSchema=`
 create table if not exists outlook_config(id integer primary key, payload text not null, status text not null);
 create table if not exists outlook_items(item text primary key, batch text not null, status text not null, at integer not null);
 `;
-const defaults={enabled:false,to:"",cc:"",subject:"TLI – MSIL | Daily CNS Creation Report",version:0,since:0,sender:""};
+const defaults={enabled:false,to:"",cc:"",subject:"TLI – MSIL | CNS Creation Report",version:0,since:0,sender:""};
 function read(db:DatabaseSync){
   const row=db.prepare("select * from outlook_config where id=1").get();
   return {config:row?JSON.parse(String(row.payload)) as typeof defaults:defaults,status:String(row?.status||"No submissions yet")};
@@ -107,7 +107,7 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
       }));
       if(auth.folder){
         stage="OneDrive queue preparation";
-        const subject="TLI – MSIL | Daily CNS Creation Report | "+displayDate(today)+" | "+jobs.length+" New CNS",html=reportHtml(jobs,monthly,today);
+        const subject="TLI – MSIL | CNS Creation Report | "+displayDate(today)+" | "+jobs.length+" New CNS",html=reportHtml(jobs,monthly,fiscal,today);
         const payload=JSON.stringify({batchId:batch,to:addresses(c.to).join(";"),cc:addresses(c.cc).join(";"),subject,body:html,bodyHtml:html,htmlBody:html,attachments:attachments.map(a=>({Name:a.name,ContentBytes:a.contentBytes}))});
         if(Buffer.byteLength(payload)>45000000)return finish("Queue file too large. Export manually.",true);
         if(read(db).config.version!==c.version)return finish("Settings changed. Submission cancelled.",true);
@@ -126,8 +126,8 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
       if(!value){const code=String(tokenData.error_codes?.[0]??tokenData.error??"unknown").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,80);return finish("Microsoft Graph authentication failed (HTTP "+token.status+", "+code+"). Check tenant, client ID and secret VALUE.",true);}
       stage="Email body preparation";
       const recipients=(s:string)=>addresses(s).map(address=>({emailAddress:{address}}));
-      const body=JSON.stringify({message:{subject:"TLI – MSIL | Daily CNS Creation Report | "+displayDate(today)+" | "+jobs.length+" New CNS",toRecipients:recipients(c.to),ccRecipients:recipients(c.cc),
-        body:{contentType:"HTML",content:reportHtml(jobs,monthly,today)},attachments}});
+      const body=JSON.stringify({message:{subject:"TLI – MSIL | CNS Creation Report | "+displayDate(today)+" | "+jobs.length+" New CNS",toRecipients:recipients(c.to),ccRecipients:recipients(c.cc),
+        body:{contentType:"HTML",content:reportHtml(jobs,monthly,fiscal,today)},attachments}});
       if(read(db).config.version!==c.version)return finish("Outlook settings changed. Submission cancelled.",true);
       uncertain=true;
       const response=await send("https://graph.microsoft.com/v1.0/users/"+encodeURIComponent(c.sender)+"/sendMail",{
@@ -141,14 +141,19 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
   }finally{db.close();}
 }
 
-function reportHtml(jobs:Job[],monthly:Job[],today:string){
+function reportHtml(jobs:Job[],monthly:Job[],fiscal:Job[],today:string){
   const esc=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]??c));
   const primary=jobs.filter(j=>j.origin==="BID"),secondary=jobs.filter(j=>j.origin==="TVPB");
+  const cell=(v:unknown,bg="",fg="#243746",bold=false)=>'<td style="border:1px solid #dce5e8;padding:9px;color:'+fg+';'+(bg?'background-color:'+bg+';':'')+(bold?'font-weight:bold;':'')+'">'+esc(v)+'</td>';
+  const grid=(rows:string)=>'<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:12px">'+rows+'</table>';
   const table=(items:Job[],sec:boolean)=>{
     if(!items.length)return "";
     const headers=["Trip No.","ERP Code",...(sec?["Consignor Name"]:[]),"CNS Number","CNS Date"];
-    const cell=(v:unknown,tag="td")=>"<"+tag+' style="border:1px solid #dce5e8;padding:7px;text-align:left;">'+esc(v)+"</"+tag+">";
-    return '<h3 style="font-size:15px;color:'+(sec?"#648c18":"#0086ae")+'">'+(sec?"Secondary Movement — TVPB":"Primary Movement — BID")+'</h3><table style="border-collapse:collapse;font-size:12px;"><tr style="background:#f2f6f8">'+headers.map(h=>cell(h,"th")).join("")+"</tr>"+items.map(j=>"<tr>"+[j.trip,j.code,...(sec?[expectedConsignor(j)]:[]),j.cns,displayDate(j.created)].map(v=>cell(v)).join("")+"</tr>").join("")+"</table>";
+    return '<h3 style="font-size:15px;color:'+(sec?"#648c18":"#0086ae")+'">'+(sec?"Secondary Movement — TVPB":"Primary Movement — BID")+'</h3>'+grid("<tr>"+headers.map(h=>cell(h,sec?"#a6ce39":"#008fb8",sec?"#304517":"#ffffff",true)).join("")+"</tr>"+items.map((j,i)=>"<tr>"+[j.trip,j.code,...(sec?[expectedConsignor(j)]:[]),j.cns,displayDate(j.created)].map(v=>cell(v,i%2?"#f5f8fa":"#ffffff")).join("")+"</tr>").join(""));
   };
-  return '<div style="font-family:Arial,sans-serif;color:#263238;font-size:14px;border-top:4px solid #00ACD8;padding:16px;max-width:850px"><h2 style="color:#0086ae;font-size:20px">Daily CNS Creation Report</h2><p>'+esc(displayDate(today))+'</p><p>Dear Team,</p><p>Please find below the newly created and ERP-matched CNS details for billing processing.</p><p style="background:#f4f8fa;padding:12px"><b>New CNS: '+jobs.length+' &nbsp; | &nbsp; Primary: '+primary.length+' &nbsp; | &nbsp; Secondary: '+secondary.length+'</b></p>'+table(primary,false)+table(secondary,true)+'<p><b>Month-to-date CNS:</b> '+monthly.length+' (Primary: '+monthly.filter(j=>j.origin==="BID").length+' | Secondary: '+monthly.filter(j=>j.origin==="TVPB").length+')</p><p>Please find attached the updated monthly and FY consolidated CNS reports for your reference.</p><p>Regards,<br><b>TLI MSIL Operations</b></p><p style="font-size:11px;color:#64748b;border-bottom:3px solid #A6CE39;padding-bottom:8px">System-generated email | TLI MSIL Digital</p></div>';
+  const summary=(label:string,items:Job[])=>"<tr>"+cell(label)+cell(items.filter(j=>j.origin==="BID").length)+cell(items.filter(j=>j.origin==="TVPB").length)+cell(items.length,"","#0086ae",true)+"</tr>";
+  const year=Number(today.slice(0,4))-(Number(today.slice(5,7))<4?1:0);
+  const month=new Date(today+"T12:00:00Z").toLocaleDateString("en-GB",{month:"short",year:"numeric",timeZone:"UTC"});
+  const metrics=[["New CNS",jobs.length,"#008fb8"],["Primary",primary.length,"#243746"],["Secondary",secondary.length,"#648c18"]].map(([label,count,color])=>'<td width="33%" align="center" style="border:1px solid #dce5e8;padding:14px;color:#64748b;font-size:12px">'+label+'<br><b style="font-size:24px;color:'+color+'">'+String(count).padStart(2,"0")+'</b></td>').join("");
+  return '<div style="font-family:Segoe UI,Arial,sans-serif;color:#243746;font-size:14px;max-width:850px"><table width="100%" cellspacing="0" cellpadding="0" style="background-color:#008fb8;border-bottom:4px solid #a6ce39"><tr><td style="padding:18px;color:white;font-size:22px;font-weight:bold">CNS Creation Report</td><td align="right" style="padding:18px;color:white;font-size:12px">'+esc(displayDate(today))+'</td></tr></table><p>Dear Team,</p><p>Please find the newly created and ERP-matched CNS details for billing processing.</p>'+grid("<tr>"+metrics+"</tr>")+table(primary,false)+table(secondary,true)+'<h3 style="font-size:15px">Cumulative CNS Summary</h3>'+grid("<tr>"+["Period","Primary","Secondary","Total"].map(h=>cell(h,"#edf2f5","#243746",true)).join("")+"</tr>"+summary(month,monthly)+summary("FY "+year+"–"+String(year+1).slice(-2),fiscal))+'<p>Please refer to the attached monthly and FY consolidated reports for complete CNS details.</p><p style="text-align:center;font-size:11px;color:#64748b;border-top:1px solid #dce5e8;border-bottom:3px solid #a6ce39;padding:12px">TLI MSIL Digital | System-generated report</p></div>';
 }

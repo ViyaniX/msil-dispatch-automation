@@ -37,6 +37,7 @@ export function cnsDateDefaults(state:State){
 // Primary stockyard and second-leg freight is informational, not an eligibility gate.
 export const optionalFreight=(j:Pick<Job,"origin"|"code">)=>j.origin==="BID"&&["1070","1069"].includes(j.code);
 export const freightEligibilityIssue=(issue:string)=>/^(Freight pending|Conflict · (tripFreight|primaryFreight|primaryGrossFreight|secondFreight|secondaryGrossFreight))$/i.test(issue);
+export const isCnsEligible=(j:Job)=>!!j.eligible||(optionalFreight(j)&&j.issues.every(freightEligibilityIssue));
 // Recording an existing ERP consignment is independent of eligibility.
 export function canRecordCns(j:Job){
   if(!j.active||j.cns||j.created)return false;

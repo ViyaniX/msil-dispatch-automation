@@ -383,16 +383,19 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
     for(const [key,j] of Object.entries(s.jobs)){
       if(!j.active)continue;
       const next=calculated.jobs[key];
-      if(!next?.active||next.origin!==j.origin)continue;
+      const matched=!!next?.active&&next.origin===j.origin;
+      if(!matched&&!optionalFreight(j))continue;
       log.total++;
       const before=JSON.stringify(j);
       const freightIssue=freightEligibilityIssue;
-      j.amount=next.amount;
-      j.freightSource=next.freightSource;
-      j.issues=[...new Set([...j.issues.filter(issue=>!freightIssue(issue)),...next.issues.filter(freightIssue)])];
+      if(matched&&next){
+        j.amount=next.amount;
+        j.freightSource=next.freightSource;
+        j.issues=[...new Set([...j.issues.filter(issue=>!freightIssue(issue)),...next.issues.filter(freightIssue)])];
+      }
       if(optionalFreight(j))j.issues=j.issues.filter(issue=>!freightIssue(issue));
       else if(j.amount===null&&!j.issues.some(freightIssue))j.issues.push("Freight pending");
-      if(!j.eligible&&!j.issues.length&&!next.issues.length)j.eligible=at;
+      if(!j.eligible&&!j.issues.length&&(optionalFreight(j)||!next?.issues.length))j.eligible=at;
       j.status=status(j);
       if(JSON.stringify(j)!==before)log.updated++;
     }

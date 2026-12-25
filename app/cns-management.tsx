@@ -402,7 +402,7 @@ export default function CnsManagement(session:SessionProps){
           const month=istDay(now).slice(0,7),year=fiscal(month);
           const items=list.filter(j=>matchedForBilling(j)&&(period==="Monthly"?j.created.startsWith(month):fiscal(j.created.slice(0,7))===year));
           const {workbook,download}=await import("../lib/cns-export");
-          const file=await (await workbook(sharedCnsSheets(items),now,true)).xlsx.writeBuffer();
+          const file=await (await workbook(sharedCnsSheets(items,period==="Monthly"?[month]:fyMonths(year)),now,true)).xlsx.writeBuffer();
           download(new Blob([file],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"MSIL_CNS_"+(period==="Monthly"?month:"FY_"+fyName(year))+".xlsx");
         }catch(e){fail(message(e));}finally{wait(false);}
       }}><FileSpreadsheet size={16}/>Download {period} Excel</button>)}</div></div>

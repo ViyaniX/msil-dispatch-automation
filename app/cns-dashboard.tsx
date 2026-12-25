@@ -22,7 +22,20 @@ export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,ite
     })}<td><div className="movement-rate">{rate===null?"—":<><progress aria-label={label+" CNS creation rate"} value={rate} max={100}/>{rate}%</>}</div></td></tr>;
   }
   const unknown=primary.filter(j=>!j.code);
+  const actions: [string, Job[], string][]=[
+    ["Eligible CNS pending",jobs.filter(j=>j.eligible&&(!j.cns||!j.created)),"warning"],
+    ["ERP mismatch",jobs.filter(mismatch),"danger"],
+    ["Freight pending",jobs.filter(j=>j.amount===null),"warning"],
+    ["ERP verification pending",jobs.filter(j=>j.erp==="Verification Pending"),"neutral"],
+  ];
+  const movementGroups:[string,Job[]][]=[
+    ["1068 · Dealer",primary.filter(j=>j.code==="1068")],
+    ["1070 · Stockyard",primary.filter(j=>j.code==="1070")],
+    ["1069 · Second leg",primary.filter(j=>j.code==="1069")],
+    ["Secondary · TVPB",secondary],
+  ];
   return <>
+    <div className="control-heading"><div><small>OPERATIONS CONTROL TOWER</small><h2>CNS performance overview</h2><p>Consignment requirements and ERP status for the selected filters.</p></div><span className="control-scope">{jobs.length.toLocaleString("en-IN")} requirements</span></div>
     <section className="cn-scoreboard" aria-label="CNS performance">
       <div className="cn-completion">
         <button disabled={!jobs.length} onClick={()=>open(metrics[0][0],jobs)}>
@@ -44,6 +57,22 @@ export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,ite
         <Icon size={20}/><span>{title}</span><strong>{items.length.toLocaleString("en-IN")}</strong>
       </button>;
     })}</div></section>
+    <div className="control-grid">
+      <section className="panel control-movements">
+        <h3>Movement completion</h3><p>Created CNS / total requirements</p>
+        {movementGroups.map(([label,items])=>{
+          const done=items.filter(metrics[2][1]).length;
+          return <button className="control-movement" key={label} disabled={!items.length} onClick={()=>open(label,items)}>
+            <span>{label}</span><strong>{done} / {items.length}</strong>
+            <progress aria-label={label+" completion"} max={Math.max(1,items.length)} value={done}/>
+          </button>;
+        })}
+      </section>
+      <section className="panel control-actions">
+        <h3>Action centre</h3><p>Review outstanding operational requirements</p>
+        {actions.map(([label,items,tone])=><button key={label} data-tone={tone} disabled={!items.length} onClick={()=>open(label,items)}><span>{label}</span><strong>{items.length.toLocaleString("en-IN")}</strong><ArrowUpRight size={15}/></button>)}
+      </section>
+    </div>
     <section className="panel flush cn-summary">
       <div className="between cn-tools"><h3><ChartColumn size={19}/>Productivity by movement</h3><small>Select a count to view records</small></div>
       <div className="scroll cn-table"><table aria-label="CNS productivity summary">

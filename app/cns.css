@@ -201,7 +201,7 @@
 .cn-score:nth-child(2),.cn-score:nth-child(4){--accent:var(--good)}
 .cn-score:nth-child(3){--accent:var(--amber)}
 .cn-score:nth-child(5){--accent:var(--bad)}
-.cn-score:nth-child(6){--accent:var(--muted)}
+.cn-score:nth-child(5){grid-column:span 2}
 .cn-score svg{grid-row:span 2;padding:9px;width:38px;height:38px;border-radius:12px;background:color-mix(in srgb,var(--accent) 10%,var(--panel));color:var(--accent)}
 .cn-score span{font-size:12px;font-weight:560;color:var(--muted);line-height:1.35}
 .cn-score strong{font-size:clamp(22px,1.75vw,30px);color:var(--ink);letter-spacing:-.035em;line-height:1.1}

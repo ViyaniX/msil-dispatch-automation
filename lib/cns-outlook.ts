@@ -1,8 +1,8 @@
 import {join} from "node:path";
 import {DatabaseSync} from "node:sqlite";
 import {z} from "zod";
-import {initial,businessKey,type Job} from "./cns-model.ts";
-import {billingSheets,matchedForBilling} from "./cns-reports.ts";
+import {businessKey,expectedConsignor,istDay,displayDate,type Job} from "./cns-model.ts";
+import {sharedCnsSheets,matchedForBilling} from "./cns-reports.ts";
 
 export const outlookSchema=`
 create table if not exists outlook_config(id integer primary key, payload text not null, status text not null);
@@ -63,8 +63,11 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch){
         claim.run(JSON.stringify([j.trip,j.code,j.cns]),batch,Date.now()).changes)jobs.push(j);
     }
     if(!jobs.length)return;
-    const settings=db.prepare("select after_value from cns_changes where entity='settings' order by version desc limit 1").get();
-    const branch=settings?JSON.parse(String(settings.after_value)).branch:initial().settings.branch;
+    const all:Job[]=db.prepare("select payload from cns_requirements where cns is not null").all().map(r=>JSON.parse(String(r.payload)) as Job).filter(matchedForBilling);
+    const today=istDay(Date.now()),month=today.slice(0,7);
+    const year=Number(today.slice(0,4))-(Number(today.slice(5,7))<4?1:0);
+    const monthly=all.filter(j=>j.created.startsWith(month));
+    const fiscal=all.filter(j=>j.created>=year+"-04-01"&&j.created<(year+1)+"-04-01");
     db.exec("commit");
     let uncertain=false;
     function finish(status:string,retry=false){
@@ -77,18 +80,21 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch){
     }
     try{
       const {workbook}=await import("./cns-export.ts");
-      const file=await (await workbook(billingSheets(jobs,branch),Date.now())).xlsx.writeBuffer();
-      if(file.byteLength>2800000)return finish("Workbook too large for Outlook. Review and export manually.",true);
+      const scopes=[...new Set([month,...jobs.map(j=>j.created.slice(0,7))])];
+      const reports=[...scopes.map(m=>({name:"MSIL_CNS_"+m+".xlsx",items:all.filter(j=>j.created.startsWith(m))})),{name:"MSIL_CNS_FY_"+year+"-"+(year+1)+".xlsx",items:fiscal}];
+      const attachments=await Promise.all(reports.map(async report=>{
+        const file=await (await workbook(sharedCnsSheets(report.items),Date.now(),true)).xlsx.writeBuffer();
+        return {"@odata.type":"#microsoft.graph.fileAttachment",name:report.name,contentType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",contentBytes:Buffer.from(file).toString("base64")};
+      }));
+      if(attachments.reduce((n,a)=>n+a.contentBytes.length,0)>3700000)return finish("Reports too large for Outlook. Review and export manually.",true);
       const token=await send("https://login.microsoftonline.com/"+auth.tenant+"/oauth2/v2.0/token",{
         method:"POST",redirect:"error",signal:AbortSignal.timeout(12000),
         body:new URLSearchParams({client_id:auth.client,client_secret:auth.secret,grant_type:"client_credentials",scope:"https://graph.microsoft.com/.default"})});
       const value=token.ok&&(await token.json()).access_token;
       if(!value)throw new Error();
       const recipients=(s:string)=>addresses(s).map(address=>({emailAddress:{address}}));
-      const body=JSON.stringify({message:{subject:c.subject,toRecipients:recipients(c.to),ccRecipients:recipients(c.cc),
-        body:{contentType:"Text",content:"Attached are "+jobs.length+" newly created ERP-matched CNS records for billing."},
-        attachments:[{"@odata.type":"#microsoft.graph.fileAttachment",name:"CNS-"+batch+".xlsx",
-          contentType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",contentBytes:Buffer.from(file).toString("base64")}]}});
+      const body=JSON.stringify({message:{subject:c.subject+" | "+displayDate(today)+" | "+jobs.length+" New CNS",toRecipients:recipients(c.to),ccRecipients:recipients(c.cc),
+        body:{contentType:"HTML",content:reportHtml(jobs,monthly,today)},attachments}});
       if(read(db).config.version!==c.version)return finish("Outlook settings changed. Submission cancelled.",true);
       uncertain=true;
       const response=await send("https://graph.microsoft.com/v1.0/users/"+encodeURIComponent(c.sender)+"/sendMail",{
@@ -100,4 +106,16 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch){
       return uncertain?finish("Outlook submission uncertain. Check Sent Items before manual delivery."):finish("Outlook preparation failed. Check configuration and reconcile again.",true);
     }
   }finally{db.close();}
+}
+
+function reportHtml(jobs:Job[],monthly:Job[],today:string){
+  const esc=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]??c));
+  const primary=jobs.filter(j=>j.origin==="BID"),secondary=jobs.filter(j=>j.origin==="TVPB");
+  const table=(items:Job[],sec:boolean)=>{
+    if(!items.length)return "";
+    const headers=["Trip No.","ERP Code",...(sec?["Consignor Name"]:[]),"CNS Number","CNS Date"];
+    const cell=(v:unknown,tag="td")=>"<"+tag+' style="border:1px solid #dce5e8;padding:7px;text-align:left;">'+esc(v)+"</"+tag+">";
+    return '<h3 style="font-size:15px;color:'+(sec?"#648c18":"#0086ae")+'">'+(sec?"Secondary Movement — TVPB":"Primary Movement — BID")+'</h3><table style="border-collapse:collapse;font-size:12px;"><tr style="background:#f2f6f8">'+headers.map(h=>cell(h,"th")).join("")+"</tr>"+items.map(j=>"<tr>"+[j.trip,j.code,...(sec?[expectedConsignor(j)]:[]),j.cns,displayDate(j.created)].map(v=>cell(v)).join("")+"</tr>").join("")+"</table>";
+  };
+  return '<div style="font-family:Arial,sans-serif;color:#263238;font-size:14px;border-top:4px solid #00ACD8;padding:16px;max-width:850px"><h2 style="color:#0086ae;font-size:20px">Daily CNS Creation Report</h2><p>'+esc(displayDate(today))+'</p><p>Dear Team,</p><p>Please find below the newly created and ERP-matched CNS details for billing processing.</p><p style="background:#f4f8fa;padding:12px"><b>New CNS: '+jobs.length+' &nbsp; | &nbsp; Primary: '+primary.length+' &nbsp; | &nbsp; Secondary: '+secondary.length+'</b></p>'+table(primary,false)+table(secondary,true)+'<p><b>Month-to-date CNS:</b> '+monthly.length+' (Primary: '+monthly.filter(j=>j.origin==="BID").length+' | Secondary: '+monthly.filter(j=>j.origin==="TVPB").length+')</p><p>Please find attached the updated monthly and FY consolidated CNS reports for your reference.</p><p>Regards,<br><b>TLI MSIL Operations</b></p><p style="font-size:11px;color:#64748b;border-bottom:3px solid #A6CE39;padding-bottom:8px">System-generated email | TLI MSIL Digital</p></div>';
 }

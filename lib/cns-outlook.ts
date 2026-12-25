@@ -50,9 +50,7 @@ export async function afterCnsCommit(result:{status:number;body:Record<string,un
     try{result.body.mailNotice=await deliverOutlook(join(process.cwd(),"data","access","accounts.sqlite"),fetch,true,Number(result.body.version));}catch{result.body.mailNotice="Check Outlook status before retrying.";}
     delete result.body.manualMail;return;
   }
-  if(cmd?.action!=="cns"||cmd.op==="export"||cmd.op==="dispatchCns"||result.status!==200||!result.body.state||!result.body.log)return;
-  try{result.body.mailNotice=await deliverOutlook(join(process.cwd(),"data","access","accounts.sqlite"));}
-  catch{result.body.mailNotice="Check Outlook status before sending manually.";}
+  // Automatic delivery is invoked by the external scheduled task, never by a data edit.
 }
 
 export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=false,version?:number){
@@ -60,7 +58,13 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
   try{
     db.exec("pragma busy_timeout=5000; begin immediate");
     const {config:c}=read(db);
-    if(!manual&&!c.enabled)return;
+    if(!manual){
+      if(!c.enabled)return;
+      const now=Date.now(),day=istDay(now),ist=new Date(now+19800000),minutes=ist.getUTCHours()*60+ist.getUTCMinutes();
+      if(minutes<1050||minutes>=1080)return;
+      const start=Date.parse(day+"T00:00:00+05:30");
+      if(db.prepare("select 1 from outlook_items where at>=? and status not in ('Review required') limit 1").get(start))return;
+    }
     if(manual&&version!==c.version)return "Settings changed. Reload before sending.";
     const auth=credentials();
     if(!auth||auth.sender!==c.sender||!addresses(c.to).length)return "Outlook paused. Check server credentials and confirm the sender.";
@@ -81,7 +85,7 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
       if(matchedForBilling(j)&&created.has(businessKey(j.trip,j.code))&&
         claim.run(JSON.stringify([j.trip,j.code,j.cns]),batch,Date.now()).changes)jobs.push(j);
     }
-    if(!jobs.length)return manual?"No new eligible CNS to send.":undefined;
+    if(!jobs.length){db.exec("commit");return manual?"No new eligible CNS to send.":undefined;}
     const all:Job[]=db.prepare("select payload from cns_requirements where cns is not null").all().map(r=>JSON.parse(String(r.payload)) as Job).filter(matchedForBilling);
     const today=istDay(Date.now()),month=today.slice(0,7);
     const year=Number(today.slice(0,4))-(Number(today.slice(5,7))<4?1:0);

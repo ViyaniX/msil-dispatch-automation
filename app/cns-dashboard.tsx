@@ -1,5 +1,5 @@
 import type {Job} from "../lib/cns-model";
-import {groupBy} from "../lib/cns-engine";
+import {groupBy,isCnsEligible} from "../lib/cns-engine";
 import {mismatch} from "../lib/cns-reports";
 import {ArrowUpRight,FileCheck2,Clock3,ClipboardCheck,ShieldCheck,TriangleAlert,ChartColumn,ClipboardX} from "lucide-react";
 
@@ -7,7 +7,7 @@ const icons=[ClipboardCheck,ClipboardX,FileCheck2,Clock3,ShieldCheck,TriangleAle
 
 export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,items:Job[])=>void}){
   const metrics:(readonly [string,(j:Job)=>boolean])[]=[
-    ["Total CNS Requirements",()=>true],["Eligible CNS",j=>!!j.eligible],["CNS Created",j=>!!j.cns&&!!j.created],
+    ["Total CNS Requirements",()=>true],["Eligible CNS",isCnsEligible],["CNS Created",j=>!!j.cns&&!!j.created],
     ["Pending CNS",j=>!j.cns||!j.created],["ERP Matched",j=>j.erp==="Matched"],
     ["ERP Mismatch",mismatch],
   ];
@@ -37,7 +37,7 @@ export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,ite
           <b>{jobs.length?progress.toLocaleString("en-IN",{maximumFractionDigits:1})+"%":"—"}</b><span>Created</span>
         </div>
       </div>
-      <div className="cn-metrics">{[metrics[1], ["Non Eligible CNS", (j:Job)=>!j.eligible] as const, ...metrics.slice(2)].map(([title,test],i)=>{
+      <div className="cn-metrics">{[metrics[1], ["Non Eligible CNS", (j:Job)=>!isCnsEligible(j)] as const, ...metrics.slice(2)].map(([title,test],i)=>{
       const items=jobs.filter(test);
       const Icon=icons[i];
       return <button key={title} disabled={!items.length} className="cn-score" onClick={()=>open(title,items)}>

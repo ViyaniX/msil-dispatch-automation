@@ -83,10 +83,11 @@ function primaryAmounts(items:Evidence[]){
     }
     const fields={...e.fields};
     const amounts=normalized(e.source,{
+      primaryFreight:e.raw.values[columns.primaryFreight],
       primaryGrossFreight:e.raw.values[columns.primaryGrossFreight],
       secondFreight:e.raw.values[columns.secondFreight]
     });
-    for(const key of ["primaryGrossFreight","secondFreight"]){
+    for(const key of ["primaryFreight","primaryGrossFreight","secondFreight"]){
       if(paise(amounts[key])===null)delete fields[key];
       else fields[key]=amounts[key];
     }
@@ -232,8 +233,8 @@ export function prepare(s:State,at:string,history:DispatchRecord[]=[],directOnly
         if(secondaryOnly)throw new TypeError("Trip and customer already belong to a Primary requirement.");
         previous.issues=["Conflict · trip and customer reused across origins"];previous.status=status(previous);continue;
       }
-      const amountKey=extra?"secondFreight":yardJob?"primaryGrossFreight":primary?"tripFreight":"secondaryGrossFreight";
-      const freight=primary?one(code==="1068"?base:match,amountKey,issues):"";
+      const amountKey=extra?"secondFreight":yardJob?(match.some(r=>paise(r.primaryFreight)!==null)?"primaryFreight":"primaryGrossFreight"):primary?"tripFreight":"secondaryGrossFreight";
+      const freight=primary?one((code==="1068"?base:match).filter(r=>paise(r[amountKey])!==null),amountKey,issues):"";
       const amount=secondaryAmount?secondaryAmount.amount:freight?Math.round(Number(freight)*100):null;
       if(amount===null&&(primary||linkedSecondary?.matched&&!secondaryAmount?.conflict))issues.push(primary?"Freight pending":reason.freight);
       if(extra){

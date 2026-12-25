@@ -1,5 +1,5 @@
 import {billing,businessKey,challanMovement,displayDate,istTimestamp,customerName,expectedConsignor,mismatch,type Job,type State,type Settings,type Evidence} from "./cns-model.ts";
-import {cnsDateDefaults,groupBy,primaryPodDates} from "./cns-engine.ts";
+import {cnsDateDefaults,groupBy,primaryPodDates,isCnsEligible} from "./cns-engine.ts";
 export const keyOf=(j:Job)=>businessKey(j.trip,j.code);
 export const heads=["Sl.No","Month","Year","Invoice Date","Dispatch Date","CNS Concern","Dispatched From","Movement Category","ERP Customer Code","Customer Name","Consignor Name","Consignee Name","Consignee Address","Load No","Trip No","Carrier No","CBU Quantity","Dealer Name","Destination City","Exclusive Group","Primary TPT","Second Leg Origin","Secondary TPT","Freight Amount","CNS Eligibility Date & Time","CNS Status","CNS Number","CNS Date","CNS Update Date & Time","Bill Status","Remarks","CNS Time","POD Status","Dependencies","ERP Reconciliation","Updated By","TVP","Second Load","Second Vehicle","Dispatch Confirmation","Financial Year","Freight Source","ERP Bill Flag"];
 export const podHeads=heads.map(h=>h==="Dispatch Date"?"POD Date":h);
@@ -43,7 +43,7 @@ export function pick(report:number,jobs:Job[],s:Settings){
       case 13:return mismatch(j);
       case 14:return billPending(j,s);
       case 16:case 17:return j.origin===(report===16?"BID":"TVPB")&&j.code!=="1069";
-      case 20:return !j.eligible;
+      case 20:return !isCnsEligible(j);
       case 18:return j.erp==="Verification Pending";
       default:return true;
     }
@@ -94,7 +94,7 @@ export function sheets(report:number,jobs:Job[],state:State,allEvidence=false):S
   const summary=(name:string)=>({name,header:["CNS Concern","ERP Customer Code","Consignor Name","Required","Created","Pending","Eligible","Freight Amount","Pending Freight","ERP Matched","ERP Mismatch","ERP Verification Pending","CBU Quantity"],
     rows:[...groupBy(jobs,j=>JSON.stringify([j.concern,j.code,j.primary])).values()].map(list=>{
       const name=[...new Set(list.map(expectedConsignor).filter(Boolean))].join(" · ");
-      return [list[0].concern,list[0].code,name,list.length,list.filter(j=>j.cns).length,list.filter(j=>!j.cns).length,list.filter(j=>j.eligible).length,freight(list),freight(list.filter(j=>!j.cns)),list.filter(j=>j.erp==="Matched").length,list.filter(mismatch).length,list.filter(j=>j.erp==="Verification Pending").length,list.reduce((n,j)=>n+j.quantity,0)];
+      return [list[0].concern,list[0].code,name,list.length,list.filter(j=>j.cns).length,list.filter(j=>!j.cns).length,list.filter(isCnsEligible).length,freight(list),freight(list.filter(j=>!j.cns)),list.filter(j=>j.erp==="Matched").length,list.filter(mismatch).length,list.filter(j=>j.erp==="Verification Pending").length,list.reduce((n,j)=>n+j.quantity,0)];
     })});
   const trips=new Set(jobs.map(j=>j.trip));
   const dispatch=(origin:string)=>{
@@ -147,7 +147,7 @@ export function billingSheets(jobs:Job[],branch:string):Sheet[]{
   }));
 }
 export function exportSheets(report:number,jobs:Job[],state:State,allEvidence=false):Sheet[]{
-  if(report===20)return [{name:reportNames[20],header:["Trip No","ERP Customer Code","CNS Concern","Dispatch Date","CNS Number","CNS Date","CNS Status","Freight Amount","Freight Source","Non Eligibility Reason"],rows:jobs.filter(j=>!j.eligible).map(j=>[j.trip,j.code,j.concern,j.dispatch,j.cns,j.created,j.status,j.amount===null?"":j.amount/100,values(j,state.settings)[41],j.issues.join(" · ")||"Eligibility not recorded"])}];
+  if(report===20)return [{name:reportNames[20],header:["Trip No","ERP Customer Code","CNS Concern","Dispatch Date","CNS Number","CNS Date","CNS Status","Freight Amount","Freight Source","Non Eligibility Reason"],rows:jobs.filter(j=>!isCnsEligible(j)).map(j=>[j.trip,j.code,j.concern,j.dispatch,j.cns,j.created,j.status,j.amount===null?"":j.amount/100,values(j,state.settings)[41],j.issues.join(" · ")||"Eligibility not recorded"])}];
   if(report===7){
     const suggest=cnsDateDefaults(state);
     return [{name:reportNames[7],header:[...preparationHeader,"Carrier No"],rows:jobs.filter(j=>j.active&&!j.cns)

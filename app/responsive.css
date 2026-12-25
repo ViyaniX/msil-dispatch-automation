@@ -1,0 +1,55 @@
+@media (min-width:1500px) {
+  .shell { --nav:274px; --gap:24px }
+}
+@media (max-height:710px) { .fleet { display:none } }
+@media (max-width:1240px) {
+  .shell { --gap:15px; --nav:240px; --pad:22px }
+  .brand { padding:24px 16px }
+  nav { padding-inline:12px }
+}
+@media (min-width:1001px) {
+  .shell.compact { --nav:76px }
+  .compact .brand div,.compact nav button span,.compact .workspace div,.compact .fleet { display:none }
+  .compact .brand,.compact nav button,.compact .workspace,.compact .help { justify-content:center; padding-inline:0 }
+  .compact nav { padding-inline:14px }
+}
+@media (max-width:1000px) {
+  .stage { margin-left:0 }
+  .mobile { display:inline-flex }
+  .desktop { display:none }
+  aside { display:none; width:238px }
+  .drawer aside { display:flex }
+  .scrim { position:fixed; inset:0; z-index:9; width:100% }
+  .brand .mobile { margin-left:auto; color:white }
+  .shell { --pad:18px }
+  main { padding-top:21px }
+}
+@media (max-width:720px) {
+  .shell { --gap:12px; --pad:14px }
+  header { height:56px }
+  .tools { gap:3px }
+  .parent,.crumb > svg,.crumb .divider { display:none }
+  .crumb { gap:6px }
+  .avatar { width:30px; height:30px; font-size:12px }
+  .panel { border-radius:13px }
+  .toolbar { padding:14px; gap:12px }
+  .toolbar > .flex { gap:10px }
+  .dialog-content { padding:18px }
+  .fields { grid-template-columns:minmax(0,1fr) }
+  h2 { font-size:16px }
+  th,td { padding-inline:12px; font-size:12px }
+}
+@media (max-width:380px) { .crumb b { font-size:12px } }
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { transition:none!important; animation:none!important }
+}
+@page { size:A4 landscape; margin:12mm }
+@media print {
+  aside,header,.toolbar button,.scrim,.toast { display:none!important }
+  .stage { margin:0 }
+  main { padding:0 }
+  .shell[data-theme] { color-scheme:light; --bg:white; --panel:white; --ink:#111; --text:#222; --muted:#444; --soft:#f6f6f6; --line:#ccc; --rule:#ddd }
+  .panel,.scroll { overflow:visible; max-height:none; box-shadow:none }
+  th,td { font-size:10pt; padding:6px }
+  tr { break-inside:avoid }
+}

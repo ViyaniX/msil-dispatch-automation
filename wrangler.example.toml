@@ -1,0 +1,5 @@
+# Optional CLI template. The documented Git integration uses dashboard settings.
+name = "tli-msil-digital-operations"
+compatibility_date = "2026-12-16"
+
+pages_build_output_dir = "./out"

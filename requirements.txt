@@ -1,0 +1,33 @@
+1. Once Download Pending CNS Excel Need to field like in following order.
+
+-CNS Date
+-Customer Name
+-CBU Quantity
+-Branch Code - CBBN
+-Consignee Name
+-Consignee Address
+-Invoice Date
+- Trip No
+-Freight Amt in a numeric value in excel after export(ex:75306.04) in portal should be in this format(₹4,480.96)
+
+
+-------------------------------------------------------------------------------------------------------------------
+
+2. POP system message for all changed commited, warning message, whetever required, implement in the project for transparency & double check.
+
+
+--------------------------------------------------------------------------------------------------------------------
+
+3. Setup Outlook Automail configuration system for newly created CNS That matched against ERP Query data.
+TYPE OF CNS WISE - 1068,1070,1069 and Secondary TVPB-> Dealer in one workbook 4 sheets in excel.
+
+--------------------------------------------------------------------------------------------------------------------
+
+4. There is a updated row in a query Data mention the field below that mandatory for reconciliation.
+
+BRANCH_BRANCH_CODE(add to our report a new row for check)
+CUSTOMER_CUST_CODE
+CONSIGNOR_NAME
+CNEE_NAME(CONSIGNEE NAME)
+
+

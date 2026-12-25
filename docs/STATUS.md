@@ -1,0 +1,411 @@
+# TLI MSIL Digital · 24 December 2026
+
+## Bulk mismatch approval
+
+Added an administrator-only bulk action on the mismatch report. Selection approves all equivalent consignee name and address differences in the chosen trips in one revision; CNS, ERP customer-code and carrier mismatches remain open. The action requires a review reason and is blocked by stale or ineligible selections. Bulk approval has a 500-trip request limit and refreshes ERP reconciliation for each approved trip.
+
+## CNS dashboard month filter
+
+The CNS Productivity Dashboard month dropdown starts at April 2026 (FY 2026–27) and adds each new April–March financial year when it begins in India. Earlier records cannot add older years to the dropdown. A manually entered earlier month displays as Custom dates. It starts on the current month in India and uses Dispatch Date by default. Choosing a month updates both date fields and the filtered totals. All months removes the date limits and retains other filters. Manual date ranges remain available. Only saved CNS requirements appear. No changes were made to import settings or live data.
+
+Lint, TypeScript, 101 unit tests, four Playwright tests and the static build passed. Browser checks covered April boundaries, custom dates, an empty month, a populated month, trip drill-down and mobile layout. The local portal returned HTTP 200. Historical reporting still depends on reviewed imports being committed.
+
+## Imported reports spanning multiple months
+
+Removed manual month selection from CNS Data Import and Dispatch Data source files. Preview import is available below a loaded monthly file. Commit remains explicit. Server-side import identifies each row’s period independently, using matched historical dispatch evidence before an invoice fallback. Unconfirmed dates remain provisional. A unique archive reference lets the register show a held import and its matching historical row once without dropping review flags. Selection of Primary or Secondary remains required because their column headers are identical.
+
+Reproduced the previous rejection on a file with no month. A read-only snapshot and an isolated in-memory SQLite transaction then exercised preview, commit, reload and repeat preview for both April–November reports. The historical total remained 4,675 and both repeated previews returned zero changes. Three Primary and 26 Secondary entries need review, including a repeated VIN. No live commit, mail or deployment took place. Lint, TypeScript, 101 Vitest tests and the three-page static build passed. The local URL returned HTTP 200.
+
+Four Playwright tests passed against the static build, including file selection, drag-and-drop, import review and commit without a month picker.
+
+## Consolidated Monthly Trip Details and CNS review
+
+The private April–November 2026 workbook uses separate Primary and Secondary sheets with the 22 Monthly Trip Details fields in order. Both worksheets were read back and compared with the reconstructed rows. All identifier tuples for the original in-period rows were accounted for. The seven extra freight-only trips remain provisional. Unsupported fields are blank. The file is outside the application bundle and Git.
+
+Dispatch Data includes individual CNS review for historical rows and live requirements. The workspace journal retains the original, decision, reason, actor and timestamp. Server checks cover Admin approval, invalid or stale targets and unchanged proposals. Pending and rejected updates do not replace operational values. The workspace applies approved live changes to the selected requirement and retains historical approvals separately from the workbook. No customer entries were approved during testing. Hosted rollout requires migration 20261224090000 and the updated service.
+
+Verification passed lint, typecheck, 99 Vitest checks, all four Playwright tests and the three-page static build. The first approval browser check identified an absent versus empty CNS comparison in legacy rows. The fixed version passed the submit, admin approval and Approved filter sequence. Local HTTP returned 200. Workbook style, formula, worksheet order, ZIP integrity and full cell readback checks passed. Native desktop Excel was not used. No Git metadata or hosted deployment.
+
+## Dispatch Data · 24 December 2026
+
+The original six CNS screens have one additional sidebar entry, Dispatch Data. Removed the dispatch banner and reporting shortcut from the existing CNS screens. The existing register opens directly on the current Indian financial year through today. Monthly reports, source comparison, file import and field review are available under Dispatch tools. The live workspace refreshes on entry and once a minute while visible without unsaved CNS drafts. Reopen or refresh to reload the local archive.
+
+A permission-checked local read combines the staged workbook and TVPFret evidence with monthly workspace records. The archive response contains projected fields only. The hosted view uses its own organization data. No archive was transferred, committed or rewritten. Existing linked CNS legs do not create extra dispatch rows. Matching origin, VIN and trip can combine history with a current record. Ambiguous and blank VINs stay visible for review. Workbook dates, unconfirmed primary invoice defaults and secondary trips awaiting exit are labeled separately. A secondary attachment can place an undated trip in a provisional month but cannot establish dispatch.
+
+Read-only local verification found nonempty BID and TVPB results for every month from April through December. The primary monthly counts agree with the supplied MSIL report through November. The secondary total agrees only with seven provisional TVPFret trips included. TVPB monthly differences against MSIL are +27 in May, −27 in June, +6 in August and −6 in September. The October and November exit files verified 760 distinct trips with no date conflicts, excluding 29 overlapping records. Missing gate data prevents final certification of the monthly split. No customer identifiers, credentials or original workbooks are included in this change.
+
+Verification on 24 December passed lint, TypeScript, 97 Vitest checks in eight files, the Next.js static build with three pages and all four Playwright tests. The browser suite checks April with BID selected, one additional navigation item, source comparison, changes, dispatch confirmation, Excel and mobile support using synthetic accounts and fixtures. The local portal returned HTTP 200. A read-only check of the current workspace verified the date and origin breakdown separately. Git metadata was unavailable. No production deployment or historical database migration took place.
+
+## Previous monthly dispatch and CNS workflow
+
+The previous navigation included Dispatch & CNS Report, Monthly Trip Import, Dispatch Register and Mismatch Review. Existing CNS screens keep their page identifiers. Staged comparison and exit tools moved inside local admin monthly import. The former navigation entries are gone. No customer files or records were committed, deleted, transferred or migrated.
+
+Monthly evidence is the shared source for the register and CNS preparation. Existing December evidence is projected without rewriting history. Preview and commit use the same period, source, SHA-256 fingerprint, VIN checks and server validation. BID starts provisional. TVPB waits for confirmation. Source cells, original row numbers, merged field flags, proposed values, revision history and manual changes remain separate. A decision changes the approved field, and a separate action resolves the mismatch. Only confirmed eligible VIN rows count as actual CBUs. The former CNS dashboard continues counting requirements, including onward legs.
+
+Both the SQLite transaction and the hosted workspace RPC append changes under one expected revision. Hosted migration 20261224060000 adds a private RLS projection and a current VIN constraint. Rollback is restricted to administrators and archives batch-owned rows only when no later dependent data is found. The reporting view includes fiscal and calendar periods, group trends, distinct confirmed CBUs, separate approved SOB snapshots, Excel and print layouts. The UI uses the existing CSS and Lucide patterns. See [Monthly dispatch and CNS](MONTHLY-DISPATCH.md).
+
+Release checks and next steps
+
+- On 24 December, lint and strict TypeScript passed. The Next.js 16.5.2 build exported three static pages. All 93 Vitest tests passed in seven files with a single worker and 90-second timeout. Four Playwright tests passed against the static export, including monthly file upload, duplicate preview, review, resolution, dispatch confirmation, Excel reconciliation, mobile layout and existing CNS flows. The local development URL returned HTTP 200.
+- Initial retries addressed blocked Windows child processes, test timeouts, a missing destination in the synthetic billing fixture and a legacy browser expectation that equated secondary attachment with dispatch. The browser suite now checks a blank TVPB dispatch and the independent suggested CNS date.
+- Local synthetic checks include HTML-as-XLS, real XLS/XLSX merges, FY transitions, repeated and missing VINs, cross-origin detection, approval, correction, rejection, bulk confirmation, protected edits, conflict-safe rollback, SOB totals, RLS, stale revisions, authenticated import and workbook output.
+- No Git metadata is available for a commit. No live migration, hosting or production acceptance was performed. Apply the Supabase migration and updated backend together in a test organization before authorized rollout. Validate storage, full-workspace response sizes, backup and restore, and large-file performance with the operator. The 25 MB input cap and 40 MB mapped request cap both apply. Confirm missing VINs, historical exits and operator-approved source batches before including the backlog in actuals.
+
+## TVP exit dates and MSIL dispatch trend
+
+Historical Imports accepts TVP load exit reports separately from TVPFret. The historical monthly downloads and audit use the IST calendar date from LOAD_EXIT_DATE or SEC_LOAD_EXIT_DATE when trip, secondary load, carrier and available VIN agree. The original workbook date and attachment date remain visible. Missing or conflicting exits leave the workbook date provisional. TVPFret-only trips without exits stay in their provisional attachment month with a blank dispatch date. Primary and live CNS workflows are unchanged.
+
+Read-only checks against the staged workbook, four TVPFret reports, the MSIL Achievement rows and two local exit workbooks verified the draft total through November. The draft includes seven provisional trips. Gate records covered 760 unique trips after excluding 29 overlapping rows. All 760 dispatch dates agreed. Three workbook VINs were blank. Obtain the remaining exits, especially for May/June and August/September, before confirming the monthly split. No exit files were saved to the database. No live changes, deployment or Git metadata.
+
+Lint, typecheck, static build and all three Playwright tests passed. All 86 Vitest tests passed with two workers and a 60-second timeout after four default timeouts. Synthetic checks cover IST rollover, overlapping exit reports, conflicts, mismatched VINs, upload isolation and December cut-off.
+
+## April–November dispatch and CBU reconciliation
+
+Historical Dispatch now uses the main CNS classifier in isolation. Four saved TVPFret reports supplied 4,515 source rows. The export groups by Dispatch Date, moving 67 secondary rows to their actual dispatch month. Counts are checked against distinct VINs per trip and separately against the repeated workbook count per load. 1069 reuses the BID trip and date but shows the onward load and registration. Never add its volume to the 1070 count.
+
+The private workbook contains 4,668 dispatch rows and seven additional Secondary trips from a single 25 November load, each reporting one CBU. The November Secondary sheet contains 266 rows including those seven. The additions use load month provisionally and have no confirmed VIN or dispatch date. The 104 direct trips have no corresponding TVPFret rows. Primary TVPFret contains no independent dispatch date. Of the original Secondary trips, 693 dispatch dates agree with load dates, 2,378 differ and one lacks a TVPFret record. Review differences, quantity and linkage exceptions, and obtain monthly evidence for 1068. No live changes. Revision 115.
+
+Verified the 23-sheet export, all movement dates and quantities, and the seven unique additions after formatting. Style and formula checks passed. Static build, 84 Vitest tests and 3 Playwright tests passed. Local HTTP 200. No deployment or Git metadata.
+
+## Historical Imports and April–November Monthly Trip Details
+
+Local admins can now upload Monthly Trip Details and TVPFret separately in Historical Imports. The portal stores complete first-sheet tables privately, validates them again on save, skips identical files, and rechecks unmatched trips when more reports arrive. New uploads are isolated from the five earlier comparison files and current CNS data. Historical Dispatch provides individual month and combined Excel downloads for the two movements with a Review sheet.
+
+An offline draft used the staged workbook and eight verified TVPFret originals, without populating the new upload area. Readback after formatting confirmed all 16 data sheets have December's 22 headings in order, 4,668 dispatch rows, 1,059 numeric Primary freight cells, 4,075 reconstructed rows with matched freight and 593 rows flagged for review. Secondary trip freight remains empty without original monthly evidence. The Month column determines dispatch periods. Formula and style checks passed. No live import, deployment or email. CNS revision stayed at 115.
+
+Passed lint, typecheck, 82 Vitest tests in six files, static build and all three Playwright tests including the April download and full report search. Local HTTP 200. Next, load the operator's updated reports, check exceptions and missing monthly fields, then obtain review before live migration. No Git metadata available for a commit.
+
+## TVPFret comparison by Trip No
+
+Local admins can add multiple files of the same source through CNS Data Import, Historical dispatch (Mar-Nov 2026). The separate Historical Dispatch tab shows a monthly breakdown by invoice date, one result per movement, yard and trip, with source evidence and Monthly Trip Details fields. VIN checks remain separate from freight comparison.
+
+Replayed verified local reports into comparison only. The three latest reports provided 4,141 trip candidates and two earlier reports provided 21 additional candidates. Reopening the saved comparison confirmed 4,120 matched, 42 needing review and 148 waiting across 4,310 TVPFret trips. The 104 direct dealer trips require monthly reports. The live CNS revision remained 115. No external email, deployment or live promotion.
+
+Passed lint, typecheck, 80 Vitest tests, static build and all 3 Playwright tests. The local portal returned HTTP 200. Obtain the missing March, April, May and November coverage and review conflicts before any migration. No Git metadata for a commit.
+
+## Historical Dispatch
+
+Added a local admin-only staging tab for Primary BID and Secondary TVPB to Dealer. The private workbook snapshot is separate from the current register. The two-sheet reader resolves documented merges, identifies cached formula results and preserves the source row. Monthly files use a separate comparison table. No promotion, automatic CNS updates, billing or email. The static build and public directory contain no workbook, private snapshot or SQLite files.
+
+The default April-November workbook rows total 1,596 Primary and 3,072 Secondary. Seven December rows remain outside that default view. Fifteen March invoices are available under Invoice date. The current monthly evidence yielded 0 matched, 4,632 waiting and 36 VIN reviews. These are rows, not CBU totals. Supply historical monthly reports by movement, check exceptions and obtain migration approval before any transfer to live records.
+
+Passed lint, typecheck, the static build, 78 Vitest tests and 3 Playwright tests. Synthetic checks covered missing and repeated VIN, movement isolation, overlapping downloads, access denial, removal and browser persistence across tab changes. The local portal returned HTTP 200. The staging helper was tested on the supplied workbook. Git metadata remains unavailable.
+
+## CNS import file selection
+
+All six permitted report types share one branded drag-and-drop and Browse files control. A selected report shows the name, row count and column count with Replace file and Clear report. The native file input stays hidden. Validation and the explicit preview and commit process are unchanged.
+
+Passed lint, typecheck, static build, 75 Vitest tests and 3 Playwright tests. Verified both panel states in Chrome screenshots, including a valid CSV drop, invalid extension and multiple-file rejection, clearing, reselecting and the original XLS picker workflow. Tests used synthetic records. No live data changes, deployment or Git commit. Git metadata is unavailable.
+
+## CNS field filters, pending carriers and mismatch review
+
+Pending preparation includes Carrier No after freight, using the second-leg registration for 1069. Field filters cover business columns, imported fields by trip and individual mismatch comparisons. Filtered mismatch exports retain only selected differences. Admin decisions apply to the reviewed consignee name or address pair. Rejected fields remain open. Changes to evidence reopen the affected comparison. Admins can correct consignee, address, invoice date and carrier at CNS level with source preservation and an audit reason. Customer identity, VIN quantities, duplicate records and flags require source or master reconciliation.
+
+Passed npm run lint, npm run typecheck, npm test -- --no-file-parallelism --testTimeout=60000 (75 tests across five files), npm run build and three Playwright tests covering mobile views, rejection, field correction, approval and filtered download. The local portal returned HTTP 200. A read-only in-memory approval simulation for 35 existing name/address cases moved all 35 to Matched after another reconciliation. No real verdicts were saved. Operator review and hosted deployment remain outstanding. No Git metadata is available for commits.
+
+## 22 December 2026
+
+## Pending 1070 freight review
+
+Applied the requested local first-leg freight update in a single audited transaction. Verified trip, yard, load, carrier, invoice, transporter, destination, quantity and gross primary amount against available TVPFret evidence. Confirmed 12 numeric freight entries in the regenerated pending workbook and no changes to other requirements. No code change or external transfer. Another 48 pending trips need additional Primary Bangalore and Nagpur reports. The private follow-up list stays outside version control.
+
+## ERP query revision, billing handoff and operator feedback
+
+- Updated the pending workbook to the nine-column CBBN format with numeric freight. Every mismatch row includes the saved CNS number. Reconciliation requires twelve mapped columns and checks consignee, address and invoice date. Branch warnings identify skipped rows for known trips.
+- Added confirmation prompts and popup feedback for CNS changes, exports and review outcomes. Reports & Export offers a filtered four-tab workbook. Admins can opt into local Microsoft Graph delivery for newly recorded ERP matches. Delivery reservations prevent concurrent resubmission and hold uncertain requests for manual review.
+- Verification passed with npm run typecheck, npm run lint, npm run build, npm test -- --no-file-parallelism --testTimeout=60000 (73 tests, 5 files) and npm run test:e2e (3 browser tests). The local portal returned HTTP 200. Browser tests used a temporary database. Graph delivery used a mock, including attachment inspection and timeout handling.
+- Next steps are to re-upload the revised ERP report after operator review and obtain mailbox approval before enabling Outlook. No live customer data was reprocessed or transmitted. Hosted automatic delivery remains unavailable. This workspace has no Git metadata for a commit.
+
+## ERP customer codes and shared consignments
+
+Matching nonblank customer codes accept a local consignor alias. A shared CNS is valid for distinct trips with the same nonblank normalized ERP consignor. Each trip's CBU count is checked independently unless the ERP rows repeat an exact total for all linked trips. Conflicting names and other discrepancies remain visible. Preview and reconciliation use the same checks.
+
+Lint, typecheck, 71 Vitest tests, the static production build and three Playwright tests passed. The local saved revision 46 already reflected the new rules. Rechecking produced zero additional changes. The only remaining discrepancies were 1069 carrier numbers. SQLite integrity and foreign key checks passed. No hosted deployment was performed.
+
+## ERP Query Details automatic entry and reconciliation
+
+Committing IMP-06 now fills blank CNS records by configured branch, Trip No and ERP customer code, then runs reconciliation. The preview separates proposed updates from unresolved rows. ERP can explicitly report one number against multiple trips. The register highlights invalid shared numbers and field differences while preserving the reported values. Manual duplicate protection remains in place. The local SQLite index is active. Hosted instances require migration 20261222060000 before rollout.
+
+The read-only report replay populated matching movements across all four categories in memory and produced zero further changes on repeat. No live query file was committed. Lint, typecheck, 70 Vitest tests across five files, the static build and all three Playwright tests passed. Coverage includes SQLite upgrade, PostgreSQL migration and a 1069 entry recorded with a carrier mismatch highlighted in reconciliation. Hosted deployment and operator acceptance remain pending.
+
+## Update saved CNS entries
+
+Added an administrator **Update** action for saved rows in 1068, 1070, 1069, Secondary, ERP Query Reconciliation and Mismatch Report. The form starts with the recorded values and uses the existing correction reason, confirmation, audit and ERP checks. Pending entries retain their existing Save workflow. No operational records were edited during development.
+
+Lint, typecheck, all 66 Vitest tests, the static build and all three Playwright tests passed. Browser checks covered opening and cancelling updates, correcting a 1069 date and number, rejecting a duplicate on 1070, preserving the other leg, and reopening saved records after reload and Secondary mapping. The local portal returned HTTP 200. Git metadata is absent in this workspace. Hosted rollout and operator acceptance remain pending.
+
+## Primary TPT mapping import after fresh uploads
+
+Applied only Primary TPT mappings through the local mapping command in one transaction. Matched previous Secondary report details against the current trip, load, carrier and invoice date, and checked additional historical freight and ERP evidence by trip and carrier. The first pass restored 35 mappings from matching report exports and added one supported by ten historical trips. One transporter has two historical codes and remains pending review.
+
+Read-back at revision 42 confirmed 36 mapped transporters and 192 mapped Secondary requirements. Reprocessing in memory produced zero further changes. The mapping revisions changed no source rows or Primary requirements. SQLite integrity and foreign key checks passed. No source files were imported or modified during this operation.
+
+## Fresh local workspace
+
+Completed the operator-requested fresh setup. Cleared all six local import sources, linked CNS records, transporter mappings and batch history. Deleted the pre-reset backup at the operator's request and verified its removal. The CNS read path returned the initial empty workspace with default settings. SQLite integrity and foreign key checks passed after compaction. Accounts, permissions, security audit events and original files remain intact. No hosted data changed. Begin with a fresh monthly import and configure transporter mappings as needed.
+
+## Incremental CNS imports
+
+The monthly preview now blocks a new trip and VIN pair already recorded under the opposite movement. A different trip with a shared VIN still triggers review. Primary TVPFret checks the selected stockyard against the active 1070 and reports skipped rows for the other yard. Monthly and freight imports limit preparation to affected movements and related VIN or load checks. An unchanged file no longer refreshes unrelated CNS requirements. The update register shows pending validation reasons for 1068 and 1069 as well as 1070.
+
+An in-memory replay against read-only local history confirmed that the same Primary upload produced no changes, a repeated copy under Secondary was flagged, and a freight change affected only the two requirements on its trip. Existing source rows, saved CNS numbers and historical warnings were left untouched at the operator's request. Historical duplicate conflicts still require a separate operator decision. No database repair, deployment or external transfer was performed.
+
+Lint, typecheck, 66 Vitest tests across five files and the static production build passed. The CNS browser test passed both runs, including unchanged and wrong-source previews. An initial role confirmation timeout cleared on a full rerun with all three Playwright tests passing. The local portal returned HTTP 200. This workspace has no Git metadata for committing changes.
+
+## 20 December 2026
+
+## Transystem redesign and cloud staging
+
+Reworked sign-in, navigation, light and dark themes, dashboard, import review, registers and report controls with the Transystem cyan and lime palette. Added Ctrl+K page search, filter removal, movement completion rates, empty states, reversed date correction, visible unsaved edits and earlier placement of the editable CNS fields. Existing CNS rules and Dispatch Date defaults remain in place.
+
+Added the Cloudflare Pages Function for CNS commands, shared with the optional Supabase Edge Function. Runtime settings pin the authorized origin and organization. Server-side rights precede privileged data access. The hosted build checks public key settings and generates headers with static script hashes. Local session requests now have an 8 KiB ceiling. The new migration checks OTP and verified phone membership and accepts the current workflow without an automatic deadline.
+
+Lint, strict typecheck, the local static build and all three local Playwright workflows passed. All 62 synthetic tests passed, including PGlite authorization and deadline coverage. The hosted build passed a Chrome smoke test with simulated SMS, Auth and database responses under the generated content security policy. The backend bundled locally as a web ES module. Flask rejected an oversized session request with HTTP 413 and a disallowed host with 403. The build guard refused a synthetic privileged public setting. Local HTTP returned 200. The local build was restored for the workstation launcher.
+
+See [Cloudflare hosting](CLOUDFLARE.md). No cloud project was provisioned, no migration applied to a live database and no customer data transferred. Staging must still verify SMS delivery, live role enforcement, backup recovery, plan limits and realistic import sizes. Full workspace reads and comparisons may exceed free Worker CPU or memory. No Git metadata was available for commits.
+
+## Selective ERP and TVPFret imports
+
+The local workspace and Edge Function share the same import rules. Primary and Secondary TVPFret rows require a trip in the corresponding monthly source. ERP rows require a recorded CNS on an active trip in the configured branch. Existing and incoming exact numbers take priority. Same-trip alternatives remain available for mismatch review when an exact number is missing. Retained rows keep every original column. The preview counts skipped rows. Reupload after adding monthly trips or recording additional CNS numbers.
+
+Lint, typecheck, static build and all three Playwright tests passed. All 59 synthetic tests passed with a 30-second test timeout after a permissions test exceeded five seconds during parallel checks. A temporary SQLite database confirmed excluded values were absent from evidence, changes and batches. The browser workflow saved two matching trips out of 10,001 Secondary freight rows. Local HTTP returned 200.
+
+No existing customer records were removed. No deployment or database migration was performed. Git metadata was unavailable for a commit. Operator acceptance of representative ERP and freight uploads is pending.
+
+## Operations overview deleted
+
+Deleted the overview component, shortcuts, dedicated styles and navigation entry. Sign-in and reload now open CNS Productivity Dashboard under Productivity → CNS Management. Dispatch Date remains the default. A future overview will follow operator guidance.
+
+Lint, typecheck, 57 unit tests, static build and all three browser tests passed. Verified direct dashboard access and absence of the overview from the static output. Local HTTP returned 200. Git metadata was unavailable for a commit.
+
+## CNS workspace and default date
+
+Updated the CNS launch panel, shortcuts, dashboard counts and creation progress, movement table, filters and import setup. The shared CNS filter starts on Dispatch Date for the current month. Invoice Date remains available. The 1069 update view retains its separate Invoice Date and POD Date options. No stored data changed.
+
+Lint, typecheck, 57 unit tests, static build and three Playwright tests passed. Browser coverage includes the dispatch default after reload, manual invoice selection, completion percentage and report navigation. Reviewed light, dark and mobile layouts. Git metadata was unavailable for a commit.
+
+## Operations portal sign-in
+
+Replaced the split login layout with responsive car carrier artwork and a separate sign-in panel. The generated illustration uses the supplied Transystem and Maruti Suzuki references. Review the rendered decals against approved brand assets before external publication. Authentication and operational data are unchanged.
+
+Lint, typecheck, 57 unit tests, static build and all three browser tests passed. Reviewed synthetic password sign-in screenshots at 1920 × 945, 1280 × 720 and 390 × 844. Both truck logos were visible. Local HTTP returned 200. Git metadata was unavailable for a commit.
+
+## 19 December 2026
+
+## CNS Productivity Summary export
+
+Removed ERP Reconciliation, Dealer Code, POD Date, Secondary Load Date, SEC_CONS and CONS_NAME from Requirements. Both sheets retain Consigner Name. Summary calculations are unchanged.
+
+Lint, typecheck, all 57 unit tests, static build and three browser tests passed. Synthetic checks covered the six exclusions and required count. Git metadata was unavailable for a commit.
+
+## Transystem branding
+
+Applied a 1448 × 1086 reconstruction of the supplied logo to sign-in, navigation, the browser icon and print/PDF report headings. The green appears brighter than the supplied image. Confirm the colors against the official artwork before public release. Spreadsheet layouts remain unchanged.
+
+Lint, typecheck, 57 unit tests, static build and three browser tests passed. Reviewed sign-in and dashboard screenshots. Verified the print header image loaded before printing and both local launchers returned HTTP 200 for the PNG. Git metadata was unavailable for a commit.
+
+## TLI MSIL Digital operations home
+
+Sign-in now opens Operations overview. Productivity contains CNS Management and its six existing tools. The overview counts distinct trip numbers and CNS activity by origin across all active CNS records. Further operational areas need their own approved data sources and workflows.
+
+Lint, typecheck, 57 unit tests, static build and three Playwright tests passed. Browser checks covered login, empty and populated overviews, nested keyboard navigation, shortcuts, mobile navigation and existing CNS operations. Git metadata was unavailable for a commit.
+
+## Consigner Name in all report exports
+
+Added Consigner Name to every report sheet. Summaries retain their original groups and show distinct names. ERP evidence uses its source name. Raw source exports are unchanged.
+
+Lint, typecheck, 57 unit tests, static build and three browser tests passed. Tests checked one Consigner Name column on every report sheet and separate consigner and consignee values in the downloaded 1068 workbook. Git metadata was unavailable for a commit.
+
+## Primary TPT-wise Secondary CNS export
+
+Added Consigner Name to the summary and details using the existing ERP reconciliation fallback. Removed ERP Reconciliation, Dealer Code, POD Date, Secondary Load Date, SEC_CONS and CONS_NAME from this report only. Summary grouping remains unchanged.
+
+Lint, typecheck, 57 unit tests, static build and three browser tests passed. Synthetic Excel and CSV checks covered recorded and fallback names, exclusions and grouped totals. Git metadata was unavailable for a commit.
+
+## CNS report export columns
+
+Removed the 19 requested columns from report exports, including Consignor Name and Customer Name. Also omitted the ERP evidence alias Bill Flag. The register, source exports and underlying records are unchanged. Print selects columns by name. Primary TPT grouping remains in summaries, so check the register if two groups have identical visible labels.
+
+Lint, typecheck, 57 unit tests, static build and all three Playwright tests passed. The downloaded 1068 workbook had 24 columns, with the expected trip, consignee and freight total. Git metadata was unavailable for a commit.
+
+## CNS Data Import activity history
+
+Removed the Activity history panel and its empty message from CNS Data Import. Import previews, saved source rows and audit logging are unchanged.
+
+Lint, typecheck, all 57 unit tests, the static build and all three Playwright tests passed. Browser checks cover the empty tab and completed imports, including 10,001 synthetic rows. The sign-in test now checks the dashboard heading. Local HTTP returned 200. Git metadata was unavailable for a commit.
+
+## CNS Data Import navigation
+
+Renamed Final Data Import to CNS Data Import and placed it last, after Reports & Export. The dashboard shortcut and page heading use the same label. Import behavior and permissions are unchanged.
+
+Lint, typecheck, 57 unit tests, the static build and Playwright passed. Browser checks covered desktop and mobile menu order, the page heading and synthetic imports. Local HTTP returned 200. Git metadata was unavailable for a commit.
+
+## Reports & Export menu
+
+Removed Complete CNS Register, BID Dispatch Register, TVPB Dispatch Register, Pending Billing and Consolidated CNS Management from the dropdown. The 10 remaining options start with 1068 CNS Report. Dashboard drill-downs use CNS Productivity Summary to retain all selected movements. No stored data changed.
+
+Lint, typecheck, all 57 unit tests, static build and the Playwright CNS workflow passed. Browser checks cover the exact option list, default Excel export and dashboard selection. Local HTTP returned 200. Git metadata was unavailable for a commit.
+
+## 1069 POD date
+
+The 1069 update table, date filter, preparation details, dedicated report and 1069-only pending export use TVPFret Primary POD_DATE. The lookup checks trip and yard, checks second-leg load and carrier when available, and leaves ambiguous dates blank. Dispatch history, default CNS dates and manual entries are unchanged.
+
+Read-only verification matched all 46 active 1069 trips to their source rows. All 28 populated dates agreed with the original values. The other 18 await POD dates in a future TVPFret Primary update. Lint, typecheck, all 57 unit tests, static build and the Playwright CNS workflow passed. Local HTTP returned 200. Git metadata remains unavailable for a commit.
+
+## CNS screen cleanup
+
+The sign-in screen and all six CNS sections use shorter labels and a single page title. Removed pilot and revision text, repeated instructions and redundant preparation summaries. Grouped page actions in the header, moved register actions next to the table and kept advanced filters and column choices expandable. Movement routes, validation errors, access checks and confirmations remain available. No operational data or processing rules changed.
+
+Lint, typecheck, 57 unit tests, the static build and Playwright passed. Reviewed the Secondary register at 1280 px and the mismatch report at 390 px after correcting date field widths and mobile button wrapping. Local HTTP returned 200. Git metadata was unavailable for a commit.
+
+## Automatic import date conversion
+
+All CNS imports now recognize short years, month names, numeric and ISO dates, Excel serials and common timestamps. Dates display as DD-MMM-YYYY. Invalid calendar dates remain visible for review. Two-digit years use the 2000s. Numeric dates default to day first, with month-first handling for the portal's slash dates with AM/PM.
+
+Revision 117 reprocessed all 3,610 ERP rows from revision 110. The app accepted 3,608 and held conflicting rows 1828 and 1829 for review outside the current register. Confirm the lorry and trip sheet for that pair before using either row. All 54 saved CNS entries matched, including 15 second-leg carriers. No manual details or eligibility timestamps changed. Original cells, audit history, read-back, database integrity and foreign keys were checked. Repeat preview produced zero changes.
+
+Lint, type checking, static build, Playwright CNS workflow, XLS/XLSX 1904-date checks and 57 unit tests passed. After concurrent test timeouts, the full suite passed with npm test -- --no-file-parallelism. Local HTTP returned 200. Git metadata was unavailable for a commit.
+
+## CNS dispatch dates and reporting
+
+Removed SLA calculations, deadlines, overdue reporting and on-time percentage from the active workflow. The eligibility count and original eligibility timestamps remain. New records receive no deadline. Existing historical values were left intact.
+
+Dispatch Date follows Invoice Date by default on all four movement tabs. Secondary dispatch cells show only the dispatch date. POD dates remain in Details and exports. A read-only check of revision 104 found dispatch dates on all 282 active records and retained POD dates on 109 Secondary records.
+
+Lint, typecheck, 55 unit tests, static build and the Playwright CNS workflow passed. Browser checks covered the date order for all four movements, inline saves and the simplified dashboard. The local app returned HTTP 200. No operational data migration was needed. Git metadata was unavailable for a commit.
+
+## Primary TVPFret amounts
+
+Revision 100 applied PRIM_FRET_AMT to 1070 and verified SEC_FRET_AMT for 1069 in both yard reports. Import, retained source replay and export use the same fields. All 69 stockyard and 44 second-leg requirements were checked against the original cells. Sixteen 1070 records gained freight and first eligibility, bringing the eligible count to 255 of 280. Saved CNS details, prior eligibility timestamps, all 39 ERP matches and raw evidence were preserved.
+
+The remaining 25 trips (14 TVPB and 11 TVPN) had no matching Trip No in the relevant report. Recheck them when updated TVPFret Primary exports cover those trips.
+
+Repeat processing produced zero changes. SQLite integrity and foreign key checks, lint, typecheck, 55 unit tests, static build and the Playwright CNS workflow passed. The app returned HTTP 200 locally. Git metadata was unavailable for a commit.
+
+## ERP Query reconciliation
+
+The nine-field check uses branch and invoice number (Trip No) to find queries. It compares customer code, consignor, saved CNS number and date, package count and movement vehicle. Where the source consignor is blank, the mapped customer name supplies the comparison value. ERP supplies the only billing flag, so verification checks for a recognized status or configured alias. Invoice date no longer affects the result. The mismatch report and dashboard exclude trips awaiting manual entry.
+
+Local revision 95 matched all 39 saved CNS records (35 under 1070 and 4 under 1068). Another 241 awaited manual entry. The previous 39 differences were solely invoice date flags. The audit showed changes only to verification status and differences. Repeat verification found zero changes. SQLite integrity and foreign key checks passed.
+
+Lint, typecheck, 53 unit tests, static build and one Playwright CNS workflow passed. The local app returned HTTP 200. Live verification of 1069 and Secondary awaits saved entries in those categories. Synthetic tests cover both. Git metadata was unavailable for a commit.
+
+## 1070 stockyard consignees
+
+Revision 86 applied the approved TVPB and TVPN consignee names and addresses to 69 existing 1070 requirements. The same defaults apply to new trips. The 27 priced trips became eligible when the addresses were saved. Freight remains pending on 42 trips. Existing records for other movements, source evidence and transporter settings were unchanged.
+
+Read-back and export checks verified both columns on every 1070 trip. A repeat check found zero changes. Database integrity, foreign keys, lint, typecheck, static build, 53 unit tests and the CNS browser test passed. The local app returned HTTP 200.
+
+## Recording a 1070 CNS
+
+Authorized staff can enter the invoice-based or corrected CNS date and manual number for TVPB and TVPN while the stockyard address, freight or invoice date is pending. These warnings remain visible and still affect eligibility. Movement conflicts, duplicate numbers and incomplete CNS pairs remain blocked.
+
+A read-only check confirmed all 69 pending 1070 records allow entry and default to their invoice date. No operational records changed. Lint, typecheck, static build and 51 unit tests passed. The CNS Playwright test verified the 1070 date picker, individual save and saved values. Unit tests covered bulk saves and reimport at both yards. Verified yard addresses and outstanding freight still need to be supplied for preparation.
+
+## CNS movement labels
+
+The update screen shows each Primary code above its route. The 1069 button identifies the second leg by another LSP. Secondary shows TVPB to dealer. Only the button labels and layout changed. Lint, typecheck, 49 unit tests, static build and the CNS browser test passed. The local app returned HTTP 200.
+
+## Permanent Primary customers and Secondary mappings
+
+The three Primary ERP accounts are fixed in the preparation rules and visible in the mapping master. The register and exports also resolve older labels. Revision 84 updated 121 Primary customer names and added 11 verified Secondary mappings. All 159 current Secondary requirements have a code. A second check found zero further changes. Three source-only transporters still need an ERP name and customer code before any future movements. Their review list remains in private local storage.
+
+SQLite integrity, foreign keys and read-back checks passed. Existing CNS entries, active eligibility timestamps, freight and consignee details were preserved. Lint, typecheck, 49 unit tests, static build and the CNS Playwright test passed. The browser check verified the fixed customer panel and Excel customer column. The local app returned HTTP 200.
+
+## Secondary tab label
+
+CNS Created Data Update now labels the Secondary tab “Secondary - TVPB → Dealer”. The CNS browser test opened the renamed tab before and after reload. Lint, typecheck, all 49 unit tests and the static build passed. No data or business rules changed.
+
+## Secondary freight correction
+
+Revision 13 uses TVPFret Secondary SEC_FRET_AMT for each matching TRIP in the register, diagnostics and exports. The new field has a distinct internal key so a previously saved NET_SEC_FRET_AMT cannot fill a missing freight cell. The import keeps original report cells for review.
+
+The transactional update checked all 159 active Secondary trips against source cells and report output, filled 49 pending amounts and preserved Primary jobs, source evidence, CNS details and timestamps. SQLite integrity and foreign key checks passed. A second run found zero changes. Verified ERP customer assignments remain separate from freight.
+
+Lint, typecheck, static build, 49 unit tests and three Playwright tests passed. The browser verified a trip with different values in both freight columns. The local app returned HTTP 200 on port 3000.
+
+## Secondary CNS preparation
+
+Monthly Trip Details Secondary supplies the physical dispatch and distinct VIN count. TVPFret Secondary supplies SEC_FRET_AMT once per matching TRIP. A blank cell stays pending, even when NET_SEC_FRET_AMT is present. Shared loads cannot supply another trip's amount. Repeated trips use SEC_LOAD_NO to disambiguate a movement and conflicting values require review. The matcher checks secondary vehicle, destination, invoice, quantity and available VIN evidence. The retained export has no VIN column. Its SEC_CONS and CONS_NAME identify the transporter, so the dealer code and name come from the monthly report. Secondary dispatch and the suggested editable CNS date use SEC_LOAD_DATE. The Secondary update tab initially filters by dispatch date. Advanced month and FY filters remain invoice-based.
+
+Admin can save verified customer names and codes in Primary TPT Mapping Master under Final Data Import or Secondary CNS updates. Changes apply to existing and future trips. Admin and Operations with update permission can reprocess stored reports. Source diagnostics show individual problems. ERP reconciliation remains a trip-based check of saved CNS values. It cannot fill in customer mappings or manual CNS fields.
+
+Local revision 7 reprocessed the retained Secondary rows under a transaction. The read-back verified every matched load, vehicle, primary TPT, consignee, dealer code, city, source date, POD date and net amount against the retained reports. Primary jobs, original evidence and protected manual fields were unchanged. The SQLite integrity and foreign key checks passed. A second run produced zero changes. Verified customer assignments and outstanding POD dates still need follow-up.
+
+Lint, TypeScript, the static build, 49 unit tests and all three Playwright tests passed. The first browser run timed out at sign-in. The complete rerun passed, including the mapping master, source diagnostics, manual dates and reprocessing. Local HTTP status was 200 on port 3000.
+
+## Editable CNS dates and ERP matching
+
+The update register and Details form use the primary invoice date for 1068 and 1070, primary freight INV_DATE for 1069 and secondary freight SEC_LOAD_DATE for TVPB. Dates display as DD-MMM-YYYY. Suggested dates stay outside saved creation fields. Manual saves and corrections retain source evidence and compare the final pair against any existing query rows for that trip.
+
+ERP comparison now uses Trip No within the configured branch regardless of customer code. Shared trips use the saved number to distinguish legs. Ambiguous comparisons remain visible for review. No database migration is required. Existing journals, roles, preparation checks and approval for corrections remain in place.
+
+Lint, typecheck, static build, 46 unit tests and three Playwright tests passed. Synthetic checks covered missing dates, source changes, primary and secondary suggestions, manual overrides, invalid dates, individual and bulk saves, ERP mismatches and different or missing customer codes. The local server returned HTTP 200 on port 3000. No live imports or operational edits were made. Operator confirmation against the next source reports remains pending.
+
+## Six import sources
+
+Final Data Import and source exports now use IMP-01 through IMP-06. The retired seventh source is rejected by the shared import handler. Removed its register column and kept ERP reconciliation, bill status and ERP bill flag. No operational data changed. Lint, typecheck, static build, 40 unit tests and three browser tests passed. The browser verified six source options ending with ERP Query Details. The local server returned HTTP 200 on port 3000.
+
+## Current month workspace
+
+Removed the historical workbook archive, comparison view, local archive operation and generated reconciliation report. Reset all local operational tables and CNS events at the user's request. Preserved the original source files, two login accounts, roles and authentication data. A fresh read confirmed zero operational rows and zero CNS events. SQLite integrity and foreign key checks passed.
+
+Views and filtered exports open on the current invoice month in India. Clear filters removes the date restriction. This month restores it. Lint, typecheck, static build, 39 unit tests and three browser tests passed. The local app returned HTTP 200 on port 3000. No Git repository was available for a commit. The next import can start with current monthly trips.
+
+## 1069 challan load and carrier
+
+The 1069 challan now uses the second-leg SEC_LOAD_NO and SEC_REG_NO from the same TVPFret Primary record. This applies to existing and newly prepared jobs, detail views, search and exports. ERP LORRY_NO is checked against SEC_REG_NO. The original trip, invoice and Primary classification are preserved. Missing or conflicting second-leg details block preparation. The 1070 and physical dispatch registers keep the BID load and carrier.
+
+Read-only checks compared the 26 existing 1069 requirements with their original TVPFret Primary SEC_LOAD_NO and SEC_REG_NO cells. All 16 TVPB and 10 TVPN entries matched in the register and in-memory Excel report. All 26 companion 1070 records retained the original load and carrier. All 26 trip numbers were unchanged. No live record was edited or reimported. Lint, typecheck, build, 37 Vitest tests and three Playwright tests passed. The browser checked different load and carrier numbers on the 1069 and 1070 tabs for one trip.
+
+## TVPB Secondary manual CNS entry
+
+Both the editor and the save command previously required complete preparation. This hid the CNS date, number and Save button for 151 TVPB trips pending ERP mapping, including 48 also missing freight. A read-only check against local requirements found 151 of 151 now pass the entry rule for authorized users. No live manual entries were made.
+
+The shared rule enables the Secondary inline fields, Details form, Save and Save All for identified movements awaiting a code or freight. Conflicting movements remain blocked. Mapping the same transporter moves the manual details to the trip and code key in one audited transaction. No new table or schema change is needed.
+
+Lint, typecheck, the production static build, 35 Vitest tests and three Playwright tests passed. The browser test saved two unmapped TVPB trips via Save and Save All, reloaded the page and verified both numbers and the date in CNS Created. The SQLite test confirmed corrected entries survive customer mapping. The local development site returned HTTP 200.
+
+## Secondary customer name
+
+TVPFret Report – Secondary supplies the customer name from TRANS_NAME. A missing ERP code no longer hides it. The ERP mapping supplies the code and the optional alias remains a master reference. Existing trips use the TRANS_NAME already recorded as the primary transporter, so no reimport or database rewrite is needed. The consignee still comes from the monthly dealer. Conflicting transporter names stay under review.
+
+Read-only verification compared the register and the in-memory Excel workbook against the original TRANS_NAME cells for 151 active Secondary requirements. Both matched 151 of 151. All dealer consignees were unchanged and no ERP codes were guessed. The workbook loader now supports the Node ExcelJS default export as well as the bundled browser module. The local site returned HTTP 200. Lint, typecheck, static build, 33 Vitest tests and three Playwright tests passed. The Secondary tab check verified the transporter name, separate dealer consignee and pending ERP mapping.
+
+## Direct dealer 1068 correction
+
+After the reset, new imports supplied eight named BID direct dealer trips in GUJ and KT. Monthly Trip Details Primary does not contain a Destination Type column. The importer now recognizes named direct deliveries in GUJ, KT and PUNE and takes the consignee, address and trip freight from the monthly row. TVPB and TVPN remain stockyard destinations. Unknown routes require review. An authorized workspace load automatically rechecks unassigned direct trips and records a revision without reimporting or modifying the source.
+
+A read-only dry run validated all eight consignee names, destination cities and trip amounts. It left the other movements unchanged. Lint, typecheck, static build, 32 Vitest checks and three Playwright checks passed. The updated browser test imports the monthly layout without Destination Type. The local server returned HTTP 200.
+
+## Local project reset
+
+On request, cleared the local CNS requirements, evidence, audit, imports, ERP results, historical dispatch and SOB records, report history, activity and session data. Removed the recovery snapshot and legacy seed from the project. SQLite integrity and foreign-key checks passed. The two local accounts and login configuration were preserved. Subsequent login activity can recreate sessions and sign-in events. Original files outside the project were left untouched. No cloud data was modified.
+
+## Findings before reset
+
+- Of 221 displayed requirements, 70 came from BID and 151 from TVPB. The 151 Secondary trips each had one distinct VIN and matching freight quantity. Several trips shared a load. CBU must stay trip-specific.
+- The 151 missing Secondary consignees came from comparing monthly dealer names to the abbreviated freight name. The monthly name now has precedence, and the Secondary join checks load, carrier, city and quantity. No customer codes were configured. Of the 151, 103 had applicable freight.
+- Primary had 62 stockyard trips without Primary freight imports or configured yard addresses. Eight other trips needed dealer group confirmation. The old register withheld freight while customer classification was unknown.
+- Audit history attributed all 35 previously filled CNS entries to ERP import. The new verification function cannot set creation details. Uncreated cases with ERP evidence are reported separately.
+- The file named Monthly Trip Details Secondary in Downloads was a 41-column freight report without VINs. The app now requests the VIN-based monthly file. An older TVPB monthly export did have the expected 22 columns. Sample.xlsx supplied headers only.
+- The HTML-as-XLS importer previously applied the 500,000-character paste limit to a file. File and paste limits are now separate. Read-only analysis counted 2,291 rows and 41 columns in the Secondary freight report. Primary freight used month-first AM/PM timestamps, and CONSIGNEE held T-codes. T335 handoffs aligned with TLI's Secondary report. Confirm these interpretations when layouts change.
+
+## Implementation
+
+The existing shell and account services now provide six CNS views under Productivity. See [the operator guide](CNS-MANAGEMENT.md) for source mapping, roles, SLA definitions and dependencies.
+
+- New modules include lib/cns-limits.ts, lib/cns-verify.ts and app/cns-sources.tsx.
+- Updated lib/msil-file.ts, lib/cns-model.ts, lib/cns-command.ts, lib/cns-engine.ts, lib/cns-reports.ts and lib/cns-export.ts for complete source rows, independent preparation, manual updates, verification and formatted exports.
+- Updated app/cns-shell.tsx, app/cns-management.tsx, app/cns-dashboard.tsx, app/cns-import.tsx and app/cns.css for navigation, editable rows, filters, audit, monthly reporting and drill-down.
+- Updated the workspace route, app/ui.tsx, app.py and supabase/functions/cns-workspace/index.ts for request limits. No physical storage allocation or hosting plan was changed.
+- Existing private evidence and requirement JSON payloads support the new fields without replacing a table. The SQLite schema and hosted migrations are exercised by tests. No remote migration or deployment was run.
+- Updated lib/cns.test.ts and e2e/cns.spec.ts with synthetic fixtures. Git metadata is absent from this workspace, so local commits and historical comparisons were unavailable.
+
+## Test evidence
+
+The initial upload milestone passed lint, typecheck, 24 Vitest tests, static build and three browser tests. The corrected workflow passed lint, typecheck, all 27 Vitest tests across four files, including migration and authorization checks, and the static production build. All three Playwright tests passed against the static build after updating the mobile KPI selector to include the live count. Coverage included a 10,001-row HTML-as-XLS preview and commit, manual CNS persistence after reload, ERP matching, workbook totals and desktop and mobile navigation. The local Next server responded with HTTP 200.
+
+## Before operational release
+
+Provide verified dealer groups, stockyard addresses, TLI aliases, primary transporter customer codes, billing flags and a VIN-based Secondary monthly export. Confirm missing ERP invoice dates. Any hosted rollout still requires approval, environment-specific capacity testing, restore testing and operator acceptance.

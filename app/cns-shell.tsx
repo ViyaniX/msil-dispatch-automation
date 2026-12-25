@@ -1,0 +1,141 @@
+import {useEffect,useState,type ReactNode} from "react";
+import {ChevronRight,FileDown,FileUp,FolderKanban,LayoutDashboard,ClipboardCheck,ClipboardList,LogOut,Menu,Moon,PanelLeft,Sun,UserRound,TriangleAlert,X} from "lucide-react";
+
+import {CompanyLogo} from "./company-logo";
+import {ChartNoAxesCombined,Search,Table2} from "lucide-react";
+import {Dialog} from "./ui";
+import {Accounts,PasswordSettings} from "./access";
+import type {User} from "../lib/permissions";
+
+export const tabs=["CNS Productivity Dashboard","CNS Data Import","CNS Created Data Update","ERP Query Reconciliation","Mismatch Report","Reports & Export","Dispatch Data"];
+// Menu order is independent of the page IDs used by navigation.
+
+const icons=[LayoutDashboard,FileUp,ClipboardCheck,ClipboardList,TriangleAlert,FileDown,Table2];
+export type SessionProps={user:User;logout:()=>Promise<void>};
+export function CnsShell({user,logout,page,navigate,actions,children}:SessionProps&{page:number;navigate:(page:number)=>void;actions?:ReactNode;children:ReactNode}){
+  const menuOrder=[0,2,3,4,5,1,6];
+  const identity=user.username || user.email;
+  const [logoutError, setLogoutError] = useState("");
+  async function signOut() {
+    try { await logout(); }
+    catch { setProfile(true); setLogoutError("Sign out failed. Check your connection and retry."); }
+  }
+  const [dark, setDark] = useState(false);
+  const [compact, collapse] = useState(false);
+  const [productivity,setProductivity]=useState(true);
+  const [expanded,setExpanded] = useState(true);
+  const [drawer, toggle] = useState(false);
+  const [profile, setProfile] = useState(false);
+  const [finder,setFinder]=useState(false);
+  const [query,setQuery]=useState("");
+  const matches=menuOrder.filter(i=>tabs[i].toLowerCase().includes(query.toLowerCase().trim()));
+  function findPage(){
+    setQuery("");setFinder(true);toggle(false);
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") toggle(false);
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!document.querySelector("dialog[open]")){
+        e.preventDefault();findPage();
+      }
+    };
+    const frame = requestAnimationFrame(() => {
+      setDark(localStorage.getItem("tli-theme") === "dark");
+      collapse(localStorage.getItem("tli-nav") === "compact");
+    });
+    window.addEventListener("keydown", onKey);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("keydown", onKey); };
+  }, []);
+
+  function go(p:number){
+    navigate(p); toggle(false); setProfile(false);setFinder(false);
+    window.scrollTo(0,0);
+  }
+
+  return <div className={"shell" + (compact ? " compact" : "") + (drawer ? " drawer" : "")} data-theme={dark ? "dark" : "light"}>
+    {drawer && <button aria-label="Close menu" className="scrim" onClick={() => toggle(false)}/>}
+    <aside>
+      <div className="brand">
+        <CompanyLogo/>
+        <div><strong>TLI MSIL Digital</strong><small>Operations portal</small></div>
+        <button className="icon mobile" aria-label="Close navigation" onClick={() => toggle(false)}><X size={20}/></button>
+      </div>
+      <button className="page-finder" aria-label="Find a page" title="Find a page" onClick={findPage}>
+        <Search size={16}/><span>Find a page</span><kbd>Ctrl K</kbd>
+      </button>
+      <nav aria-label="Main navigation">
+        <button className="cns-menu-button" id="productivity-menu" title="Productivity" aria-label="Productivity"
+          aria-controls="productivity-options" aria-expanded={productivity} onClick={()=>setProductivity(!productivity)}>
+          <ChartNoAxesCombined size={19}/><span>Productivity</span><ChevronRight className="cns-chevron" size={15}/>
+        </button>
+        <div id="productivity-options" role="group" aria-labelledby="productivity-menu" hidden={!productivity}>
+        <button type="button" id="cns-menu-button" className="cns-menu-button"
+          aria-label="CNS Management" title="CNS Management" aria-expanded={expanded}
+          aria-controls="cns-options" onClick={()=>setExpanded(open=>!open)}>
+          <FolderKanban size={19}/><span>CNS Management</span>
+          <ChevronRight className="cns-chevron" size={15}/>
+        </button>
+        <div id="cns-options" role="group" aria-labelledby="cns-menu-button" hidden={!expanded}>
+          {menuOrder.map(key=>{
+            const label=tabs[key];
+            const Icon=icons[key];
+            return <button key={label} title={label} aria-label={label}
+              aria-current={page===key?"page":undefined} onClick={()=>go(key)}>
+              <Icon size={17}/><span>{label}</span>
+            </button>;
+          })}
+        </div>
+        </div>
+      </nav>
+      <div className="side-bottom">
+        <div className="fleet" aria-hidden="true"><span>Transport code <b>T335</b></span></div>
+        <div className="workspace" title={identity}>
+          <span className="db"><UserRound size={18}/></span>
+          <div><b>{identity}</b><small>{user.role}</small></div>
+          <button className="icon logout" title="Sign out" aria-label="Sign out" onClick={signOut}><LogOut size={18}/></button>
+        </div>
+      </div>
+    </aside>
+    <div className="stage">
+      <header className="cn-header">
+        <div className="flex crumb">
+          <button className="icon desktop" aria-label="Toggle sidebar" onClick={() => {
+            collapse(!compact); localStorage.setItem("tli-nav", compact ? "wide" : "compact");
+          }}><PanelLeft size={19}/></button>
+          <button className="icon mobile" aria-label="Open navigation" onClick={() => toggle(true)}><Menu size={21}/></button>
+          <span className="divider"/>
+          <div className="portal-heading">
+            <small>Productivity <ChevronRight size={12}/> CNS Management</small>
+            <h1>{tabs[page]}</h1>
+          </div>
+        </div>
+        {actions}
+        <div className="flex tools">
+          <button className="icon" aria-label={dark ? "Light mode" : "Dark mode"} onClick={() => {
+            setDark(!dark); localStorage.setItem("tli-theme", dark ? "light" : "dark");
+          }}>{dark ? <Sun size={19}/> : <Moon size={19}/>}</button>
+          <button className="avatar" aria-label="My account" onClick={() => setProfile(true)}>{identity.slice(0,2).toUpperCase()}</button>
+        </div>
+      </header>
+      <main className="cns-main">
+        {children}
+      </main>
+    </div>
+    {finder&&<Dialog title="Find a page" close={()=>setFinder(false)}>
+      <input autoFocus aria-label="Search pages" type="search" placeholder="Search pages" value={query}
+        onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&matches.length)go(matches[0]);}}/>
+      <div className="page-results">{matches.map(i=>{
+        const Icon=icons[i];
+        return <button key={i} onClick={()=>go(i)}><Icon size={17}/>{tabs[i]}<ChevronRight size={16}/></button>;
+      })}{!matches.length&&<p>No matching page. Try “import” or “ERP”.</p>}</div>
+    </Dialog>}
+    {profile && <Dialog title="My account" close={() => setProfile(false)}>
+      <p>{identity}<br/>{user.role} · T335<br/>Session expires {new Date(user.expires).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p>
+      {user.username && <PasswordSettings logout={logout}/>}
+      {user.role==="Admin" && <Accounts user={user}/>}
+      {logoutError && <p className="error" role="alert">{logoutError}</p>}
+      <button className="primary" onClick={signOut}><LogOut size={16}/>Sign out</button>
+    </Dialog>}
+  </div>;
+}

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 166" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="haze" x2="0" y2="1"><stop stop-color="#294f84" stop-opacity=".05"/><stop offset="1" stop-color="#204678" stop-opacity=".48"/></linearGradient>
+    <g id="wheel" stroke="#5e8ac6" stroke-width="1.2" fill="#0e1e36">
+      <circle r="10"/><circle r="6" fill="#1b3659"/><circle r="2.5" fill="#537aaa"/>
+    </g>
+    <g id="car" stroke="#638bc2" stroke-width="1.15" fill="#182f52">
+      <path d="M0 22v-9l2-3 2-5h8l5-3q3-2 13-2h10l12 9 10 3 2 4v6h-5a8 8 0 0 0-16 0H23a8 8 0 0 0-16 0Z"/>
+      <path d="M15 9l5-5 10-1v6zm18-6h6l9 6H33ZM26 13h3m30 2h4" fill="#315481"/>
+      <circle r="5" cx="15" cy="22"/><circle r="5" cx="51" cy="22"/>
+    </g>
+  </defs>
+  <path fill="url(#haze)" d="M0 118V60h17V39h11V26h5V13h2v13h4v20h9v18h11V37h23v19h19V24h8V7h5v17h9v30h6V39h16v26h20V45h14V28h6V12h3v16h5v7h8v42h9V54h14V37h19v33h7v48Z"/>
+  <g stroke="#39639d" stroke-width="1" opacity=".62"><path d="M0 91h16V59h8V42h14v17h11v10h9V48h9V34h8v39h21V50h10v14h9V47h12v12h26V42h6v-9h7v9h6v20h17V48h9v23h15V37h6v-8h10v37h21M28 47h6m-6 4h6m-6 4h6m187-14h4m-4 5h4m-4 5h4"/>
+  <path stroke-dasharray="3 4" d="M-8 52Q25 60 62 28T139 26T213 20T260 8"/></g>
+  <g fill="#386dba"><circle cx="58" cy="31" r="3"/><circle cx="148" cy="29" r="3"/><circle cx="210" cy="21" r="3"/></g>
+  <g opacity=".83">
+    <use href="#car" x="18" y="56"/><use href="#car" x="91" y="56"/>
+    <use href="#car" x="18" y="88"/><use href="#car" x="91" y="88"/>
+    <g stroke="#6394d8" stroke-width="1.5" fill="#152f55">
+      <path d="M11 84h149v4H11zm1 31h163v9H12zM14 69h4v46h-4zm67 1h4v45h-4zm74 0h4v45h-4z"/>
+      <path d="M13 84l27 31m13 0 28-31m4 0 28 31m16 0 26-31M13 84l27-29h17m28 29 28-29h17"/>
+      <path d="M168 124V67h29q6 0 10 8l15 26v11l4 3v9h-12a13 13 0 0 0-26 0Z"/>
+      <path d="M184 78h20l13 23h-33Z" fill="#284d81"/>
+      <path d="M183 103v10h6m-1-6h5m-16-35v46m39-9h6m-5 6h8M11 127h12m43-2h78m-68 5h54"/>
+    </g>
+    <use href="#wheel" x="35" y="125"/><use href="#wheel" x="57" y="125"/><use href="#wheel" x="156" y="125"/><use href="#wheel" x="201" y="125"/>
+  </g>
+  <path stroke="#436493" d="M0 136h238m-195 5h76m18 0h30m12 0h46m-216 6h26m54 0h52" opacity=".62"/>
+</svg>

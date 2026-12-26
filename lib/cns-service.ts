@@ -11,7 +11,8 @@ const uuid=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const operations=new Set(["dispatchCns","dispatchEdit","dispatchReview","dispatchRollback","sob","read","history","preview","commit","manual","correct","review","bulkReview","note","config","export","verify","mapPrimaryTpt","reprocessSecondary","directDealers"]);
 
 export async function workspaceRequest(req:Request,config:ServiceConfig,send:typeof fetch=fetch){
-  const {origin,organization,url,publicKey,secret}=config;
+  const {origin,organization,url,publicKey}=config;
+  const secret=config.secret?.trim();
   const headers=new Headers({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff",
     "Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'","Vary":"Origin"});
   const reply=(body:unknown,status=200)=>Response.json(body,{status,headers});
@@ -28,6 +29,7 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
   if(!auth||!/^Bearer [^\s]+$/i.test(auth))return reply({error:"Sign in first."},401);
   if(req.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json")
     return reply({error:"JSON required."},415);
+  let stage="membership", upstreamStatus:number|undefined;
   try{
     // Only a caller-scoped RPC may establish the organization role. Never forward
     // caller credentials or an arbitrary function name to privileged operations.
@@ -39,6 +41,7 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
     const rights:Rights=await rightsResponse.json();
     if(!rights||!allowed(rights)||!uuid.test(rights.actor)||typeof rights.create!=="boolean"||typeof rights.update!=="boolean")
       return reply({error:"Access denied."},403);
+    stage="request-body";
     const text=await readWorkspaceBody(req);
     if(text===null)return reply({error:requestTooLarge},413);
     const body=JSON.parse(text);
@@ -49,10 +52,13 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
        (["config","correct","review","bulkReview","mapPrimaryTpt"].includes(request.op)&&rights.role!=="Admin"))
       return reply({error:"Access denied."},403);
     async function rpc(name:"cns_load"|"cns_save",args:object){
+      stage=name;
+      upstreamStatus=undefined;
       const privileged=new Headers({apikey:secret!,"Content-Type":"application/json"});
       if(!secret!.startsWith("sb_secret_"))privileged.set("Authorization","Bearer "+secret);
       const res=await send(url+"/rest/v1/rpc/"+name,{method:"POST",redirect:"error",
         headers:privileged,body:JSON.stringify({organization,...args})});
+      upstreamStatus=res.status;
       if(!res.ok)throw new Error("Database request failed.");
       return name==="cns_save"?null:res.json();
     }
@@ -61,10 +67,12 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
       return reply(await rpc("cns_load",{history_key:request.key}));
     }
     const {links,...state}:State&{links:DispatchRecord[]}=await rpc("cns_load",{});
+    stage="workspace-state";
     state.organization=organization;
     state.settings??=initial().settings;
     if(request.op==="read")return reply({state,rights});
     const hash=monthlyRequest(request)?Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(hashInput(request))))).map(n=>n.toString(16).padStart(2,"0")).join(""):"";
+    stage="workspace-command";
     const result=runCns(state,request,rights,Date.now(),links,hash);
     if(request.op==="preview")return reply({log:result.log,changes:result.changes.slice(0,100),total:result.changes.length,proposals:result.proposals});
     if(monthlyRequest(request)&&!result.changes.length)return reply({error:"Already imported. No new records."},409);
@@ -73,6 +81,8 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
   }catch(e){
     if(e instanceof Invalid)return reply({error:e.message},e.message==="Access denied."?403:400);
     if(e instanceof SyntaxError)return reply({error:"Invalid request."},400);
+    // Log only a fixed stage and numeric HTTP status, never credentials, request bodies or error messages.
+    console.warn("CNS workspace failure",{stage,upstreamStatus:upstreamStatus??null});
     return reply({error:"Workspace request failed. Refresh and check your connection or permissions."},503);
   }
 }

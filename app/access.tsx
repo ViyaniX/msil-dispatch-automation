@@ -60,7 +60,7 @@ export function Access({ children }: { children: (user: User, logout: () => Prom
       <div className="login-brand"><CompanyLogo/><span>Transystem Logistics<br/>International Pvt. Ltd.</span></div>
       <div className="login-body">
       {!session ? <p role="status">Checking access…</p> :
-        session.localLogin ? <LocalLogin setup={session.setup} onLogin={next=>{setSession(next);fail("");}}/> :
+        (hosted || session.localLogin) ? <LocalLogin setup={session.setup} onLogin={next=>{setSession(next);fail("");}}/> :
         <Login key={String(session.setup)} ready={session.smsReady !== false} onLogin={next => {setSession(next); fail("");}}/>}
       {error && <div role="alert" className="error">{error} <button className="link" onClick={() => reload(retry+1)}>Retry</button></div>}
       </div>
@@ -187,38 +187,38 @@ const descriptions = {
 };
 
 export function Accounts({user}:{user:User}) {
-  const local=!!user.username;
-  const availableRoles=local ? roles.filter(r=>r==="Admin"||r==="Operations") : roles;
+  const local=!hosted && !!user.username;
+  const availableRoles:readonly Account["role"][]=roles.filter(r=>r==="Admin"||r==="Operations");
   const [accounts,setAccounts] = useState<Account[]>();
   const [editing,edit] = useState<Account>();
-  const [role,choose] = useState<Account["role"]>(local ? "Operations" : "Management");
+  const [role,choose] = useState<Account["role"]>("Operations");
   const [error,fail] = useState("");
   const [notice,notify] = useState("");
   const [busy,wait] = useState(false);
   useEffect(()=>{directory().then(d=>setAccounts(d.accounts)).catch(e=>fail(message(e)));},[]);
   function select(account?:Account) {
-    edit(account); choose(account && availableRoles.includes(account.role) ? account.role : local ? "Operations" : "Management"); fail(""); notify("");
+    edit(account); choose(account && availableRoles.includes(account.role) ? account.role : "Operations"); fail(""); notify("");
   }
   async function save(body:Record<string,unknown>) {
     wait(true); fail(""); notify("");
     try {
       await api("workspace",body);
       setAccounts((await directory()).accounts);
-      select(); notify(body.action==="reset-users" ? "User reset complete. Only your administrator account remains." : body.action==="disable" ? "Account disabled." : "Role saved.");
+      select(); notify(body.action==="reset-users" ? "User reset complete. Only your administrator account remains." : body.action==="disable" ? "Account disabled." : body.action==="add" ? "Account created." : "Role saved.");
     } catch (e) {fail(message(e));} finally {wait(false);}
   }
   return <details className="roles">
     <summary><UserPlus size={17}/>User Management</summary>
     <div className="stack">
-      {(!hosted || editing) && <form key={editing?.email ?? accounts?.length} onSubmit={e=>{
+      <form key={editing?.email ?? accounts?.length} onSubmit={e=>{
         e.preventDefault();
         const form = new FormData(e.currentTarget);
-        void save({action:editing ? "assign" : "add",email:form.get("email"),role,...(local ? {password:form.get("password") || undefined,username:form.get("username") || undefined} : {phone:normalizePhone(String(form.get("phone")))})});
+        void save({action:editing ? "assign" : "add",email:form.get("email"),role,...(local ? {password:form.get("password") || undefined,username:form.get("username") || undefined} : hosted ? {password:form.get("password") || undefined} : {phone:normalizePhone(String(form.get("phone")))})});
       }}>
-        <label>{hosted ? "Account" : "Work email"}<input type={hosted ? "text" : "email"} required name="email" readOnly={!!editing} defaultValue={editing?.email}/></label>
+        <label>Work email<input type="email" required name="email" readOnly={!!editing} defaultValue={editing?.email}/></label>
         {local ? <><label>Username<input name="username" required={!editing?.username} readOnly={!!editing?.username} defaultValue={editing?.username ?? ""} minLength={3} maxLength={254} pattern="[a-zA-Z0-9][a-zA-Z0-9._@\\-]*" autoComplete="off" placeholder="e.g. billing01"/></label><label>{editing?.username ? "Reset password (optional)" : "Initial password"}
           <input type="password" name="password" autoComplete="new-password" required={!editing?.username} minLength={12} maxLength={256} placeholder="At least 12 characters"/>
-        </label></> : <label>Team member mobile<input type="tel" name="phone" placeholder="+91  00000 00000" maxLength={22}
+        </label></> : hosted ? (!editing && <label>Initial password<input type="password" name="password" autoComplete="new-password" minLength={12} maxLength={256} required placeholder="At least 12 characters"/></label>) : <label>Team member mobile<input type="tel" name="phone" placeholder="+91  00000 00000" maxLength={22}
           required readOnly={hosted} defaultValue={editing?.phone ?? ""}/></label>}
         <label>Role<select value={role} onChange={e=>choose(e.target.value as Account["role"])}>
           {availableRoles.map(r=><option key={r}>{r}</option>)}</select></label>
@@ -227,7 +227,7 @@ export function Accounts({user}:{user:User}) {
           <button className="primary" disabled={busy || !accounts}>{editing?.state==="Disabled" ? "Enable and save" : editing ? "Save changes" : "Create user"}</button>
           {editing && <button type="button" className="link" onClick={()=>select()}>Cancel</button>}
         </div>
-      </form>}
+      </form>
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {local && accounts && accounts.some(a=>a.email!==user.email) && <button type="button" className="outline" disabled={busy} onClick={()=>{

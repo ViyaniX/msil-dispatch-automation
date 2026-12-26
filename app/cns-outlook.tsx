@@ -30,7 +30,7 @@ export function Outlook({revision,notify}:{revision:number;notify:(s:string)=>vo
     }} key={config.version}>
       <p>Automatic and manual delivery share the same pending CNS list and duplicate protection. Only CNS created after initial setup qualify.</p>
       <p>{config.ready?"Sender · "+config.sender:"Server setup required. Configure the OneDrive queue folder and Outlook sender in .env.local."}</p>
-      <p>{config.cloudQueue?"Cloud scheduler · 5:30–6:00 PM IST. Reports must sync to OneDrive before the scheduled run. Manual requests are picked up by the cloud flow every 5 minutes.":"Cloud scheduler not configured. Manual delivery remains available; complete setup before enabling automatic mail."}</p>
+      <p>{config.cloudQueue?"Auto Mail · 5:30–6:00 PM IST. Reports must sync to OneDrive before the scheduled run. Send Mail Now uploads directly to the Outlook queue, without waiting for the scheduler.":"Cloud scheduler not configured. Manual delivery remains available; complete setup before enabling automatic mail."}</p>
       <div className="cn-tools">
         <label>Billing recipients<input name="to" defaultValue={config.to} placeholder="Separate with commas" maxLength={1000}/></label>
         <label>Cc<input name="cc" defaultValue={config.cc} maxLength={1000}/></label>
@@ -42,8 +42,9 @@ export function Outlook({revision,notify}:{revision:number;notify:(s:string)=>vo
       <div className="cn-tools"><button type="button" className="outline" disabled={busy||!config.ready||!config.to} onClick={async()=>{
         if(!confirm("Send newly reportable CNS to saved recipients "+config.to+(config.cc?" (Cc "+config.cc+")":"")+"? Unsaved settings will not be used."))return;
         wait(true);fail("");try{const result=await request<{mailNotice?:string}>({op:"outlookSend",version:config.version});notify(result.mailNotice||"Check Outlook submission status.");set(await request<Settings>({op:"outlookRead"}));}catch(e){fail(message(e));}finally{wait(false);}
-      }}>Send Mail Now</button><small>Manual sending works even when Auto Mail is OFF. Save recipient settings first. A cloud request is queued, not proof of delivery.</small></div>
+      }}>{busy?"Please wait…":"Send Mail Now"}</button><small>Manual sending works even when Auto Mail is OFF. Save recipients first. OneDrive sync and Outlook processing still take time; queued is not proof of delivery.</small></div>
     </form>}
     {error&&<p role="alert" className="error">{error}</p>}
   </section>;
 }
+

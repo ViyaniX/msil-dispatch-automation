@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { roles, type Role, type Session } from "../lib/permissions";
+import { type Role, type Session } from "../lib/permissions";
+import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
 
 const organization = process.env.NEXT_PUBLIC_TLI_ORG_ID;
 let client: SupabaseClient | undefined;
@@ -14,32 +15,30 @@ function connect() {
 
 async function session(input: Record<string,unknown>): Promise<Session> {
   const db = connect();
-  const signedOut = {user:null,setup:false};
+  const signedOut = {user:null,setup:false,localLogin:true};
   if (input.action==="logout") {
     const {error} = await db.auth.signOut({scope:"local"});
     if (error) throw new Error("Sign out failed.");
     return signedOut;
   }
-  if (input.action==="request") {
-    const {error} = await db.auth.signInWithOtp({phone:String(input.phone),options:{channel:"sms",shouldCreateUser:false}});
-    if (error && error.status!==400 && error.status!==422) throw new Error("SMS could not be requested. Check your number or contact your administrator.");
-    return signedOut;
-  }
-  if (input.action==="verify") {
-    const {error} = await db.auth.verifyOtp({phone:String(input.phone),token:String(input.code),type:"sms"});
-    if (error) throw new Error("Invalid or expired code. Request a new OTP if needed.");
-  } else if (input.action) throw new Error("Contact your organization administrator for access.");
+  if (input.action==="password") {
+    const email=hostedLoginEmail(input.username);
+    if(!email || typeof input.password!=="string" || !input.password || input.password.length>256)
+      throw new Error("Enter your work username and password.");
+    const {error} = await db.auth.signInWithPassword({email,password:input.password});
+    if(error) throw new Error("Invalid username or password. Contact your administrator if needed.");
+  } else if(input.action) throw new Error("Contact your organization administrator for access.");
   const {data} = await db.auth.getSession();
   if (!data.session) return signedOut;
   const {data:{user}} = await db.auth.getUser();
   const {data:membership,error} = user ? await db.from("memberships").select("role").eq("org_id",organization)
     .eq("user_id",user.id).eq("active",true).maybeSingle() : {data:null,error:null};
-  if (error || !membership || !user?.phone || !user.phone_confirmed_at || !roles.includes(membership.role)) {
+  if (error || !membership || !user?.email || !user.email_confirmed_at || !["Admin","Operations"].includes(membership.role)) {
     await db.auth.signOut({scope:"local"});
     throw new Error("No active membership was found for this organization.");
   }
   const role: Role = membership.role;
-  return {user:{email:user.email || "+"+user.phone.replace(/^\+/, ""),role,expires:(data.session.expires_at ?? 0)*1000},setup:false};
+  return {user:{email:user.email,username:user.email.endsWith("@transystem.co.in")?user.email.split("@")[0]:user.email,role,expires:(data.session.expires_at ?? 0)*1000},setup:false,localLogin:true};
 }
 
 export async function hostedRequest(url: string, body?: object): Promise<unknown> {
@@ -77,6 +76,27 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
       throw new Error(detail?.error||"CNS service unavailable. Check permissions and deploy the CNS migration and Edge Function.");
     }
     return data;
+  }
+  if(url==="workspace" && input.action==="change-password"){
+    if(typeof input.previous!=="string" || !validHostedPassword(input.next))throw new Error("Enter the current and a new password of at least 12 characters.");
+    const db=connect();
+    const {error:currentError}=await db.auth.signInWithPassword({email:user.email,password:input.previous});
+    if(currentError)throw new Error("Current password is incorrect.");
+    const {error}=await db.auth.updateUser({password:input.next as string});
+    if(error)throw new Error("Password change rejected. Choose a stronger new password.");
+    return {ok:true};
+  }
+  if(url==="workspace" && user.role==="Admin" && input.action==="add"){
+    if(process.env.NEXT_PUBLIC_CNS_BACKEND!=="cloudflare")throw new Error("Account creation requires the hosted Pages function.");
+    const {data:{session:active}}=await connect().auth.getSession();
+    if(!active)throw new Error("Session ended.");
+    const response=await fetch("/api/accounts",{method:"POST",redirect:"error",cache:"no-store",credentials:"omit",
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+active.access_token},
+      body:JSON.stringify({organization,email:input.email,password:input.password,role:input.role})});
+    if(!response.headers.get("content-type")?.includes("application/json"))throw new Error("Account service unavailable.");
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error || "Account creation failed.");
+    return result;
   }
   if (url==="workspace" && user.role==="Admin" && ["accounts","assign","disable"].includes(String(input.action))) {
     const db=connect();

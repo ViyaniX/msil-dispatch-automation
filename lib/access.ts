@@ -79,7 +79,7 @@ export function provisionLocal(root=defaultRoot()) {
     if (!admins.length) db.prepare("insert into accounts(email,role) values(?,'Admin')").run(admin);
     const member = "user@local.invalid";
     if (db.prepare("select 1 from accounts where email=?").get(member)) throw new Error("Local user already exists.");
-    db.prepare("insert into accounts(email,role) values(?,'Management')").run(member);
+    db.prepare("insert into accounts(email,role) values(?,'Operations')").run(member);
     const lines = ["TLI MSIL Digital | Local sign-in","Change each password in My account, then remove this file.",""];
     for(const [address,username] of [[admin,"admin"],[member,"user"]]) {
       const value = randomBytes(15).toString("base64url");
@@ -184,7 +184,7 @@ export function access(command: Command, token: string, input: unknown = {}, pil
         if (exists !== (body.action === "assign")) return error(409,"Check the account list. Use Edit for an existing email.");
         if (local) {
           const login=db.prepare("select username from local_logins where email=?").get(address);
-          const parsed=z.object({role:z.enum(roles),password:password.optional(),username:z.string().trim().toLowerCase().min(3).max(254).regex(/^[a-z0-9][a-z0-9._@-]*$/).optional()}).safeParse(body);
+          const parsed=z.object({role:z.enum(["Admin","Operations"]),password:password.optional(),username:z.string().trim().toLowerCase().min(3).max(254).regex(/^[a-z0-9][a-z0-9._@-]*$/).optional()}).safeParse(body);
           if (!parsed.success || (!login && !parsed.data.password)) return error(400,"Choose a role and a password of at least 12 characters.");
           const {role,password:value}=parsed.data;
           const username=String(login?.username ?? parsed.data.username ?? address);

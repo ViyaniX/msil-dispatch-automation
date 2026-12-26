@@ -409,3 +409,8 @@ The initial upload milestone passed lint, typecheck, 24 Vitest tests, static bui
 ## Before operational release
 
 Provide verified dealer groups, stockyard addresses, TLI aliases, primary transporter customer codes, billing flags and a VIN-based Secondary monthly export. Confirm missing ERP invoice dates. Any hosted rollout still requires approval, environment-specific capacity testing, restore testing and operator acceptance.
+
+
+## CNS cloud mail staging (2026-12-26)
+
+Added a OneDrive cloud draft mode, opt-in via TLI_MAIL_CLOUD_SCHEDULER=1, and a separate setup guide [CNS-CLOUD-MAIL.md](CNS-CLOUD-MAIL.md). It shares the approved ERP-matched report template, freight-free exports and ledger with legacy manual delivery. A single cloud flow must claim the exact draft and archive its receipt to prevent replay; changing local records does not mark unsent items as sent. Existing manual mode remains the default. Scheduled sender setup and live end-to-end validation are pending. The two standalone synthetic helper tests passed with Node 24; full app dependencies are not installed in this workspace, so lint, typecheck, full Vitest and Next build are not yet verified. No operational data or live billing email was sent.

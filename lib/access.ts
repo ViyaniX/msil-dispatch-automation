@@ -165,6 +165,22 @@ export function access(command: Command, token: string, input: unknown = {}, pil
           from accounts left join mobiles using(email) order by email`).all();
         return ok({accounts});
       }
+      if (body.action === "reset-users") {
+        if (!local || !current.username || body.confirm !== "RESET USERS") return forbidden;
+        const others=db.prepare("select a.email,l.username from accounts a left join local_logins l using(email) where a.email<>?").all(current.email);
+        for(const account of others){
+          const address=String(account.email);
+          db.prepare("delete from msil_grants where email=?").run(address);
+          db.prepare("delete from sessions where email=?").run(address);
+          db.prepare("delete from challenges where phone in (select phone from mobiles where email=?)").run(address);
+          db.prepare("delete from attempts where email=? or email=?").run(address,"password:"+digest(String(account.username??"")));
+          db.prepare("delete from mobiles where email=?").run(address);
+          db.prepare("delete from local_logins where email=?").run(address);
+          db.prepare("delete from accounts where email=?").run(address);
+          event(current.email,"Removed account during user reset",address);
+        }
+        return ok({ok:true,removed:others.length});
+      }
       const target = email.safeParse(body.email);
       if (!target.success || current.email === target.data) return invalid;
       const address = target.data;

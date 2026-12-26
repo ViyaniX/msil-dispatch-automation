@@ -13,7 +13,7 @@ export const tabs=["CNS Productivity Dashboard","CNS Data Import","CNS Created D
 const icons=[LayoutDashboard,FileUp,ClipboardCheck,ClipboardList,TriangleAlert,FileDown,Table2];
 export type SessionProps={user:User;logout:()=>Promise<void>};
 export function CnsShell({user,logout,page,navigate,actions,children}:SessionProps&{page:number;navigate:(page:number)=>void;actions?:ReactNode;children:ReactNode}){
-  const menuOrder=[0,2,3,4,5,1,6];
+  const menuOrder=[0,6,2,3,4,5,1];
   const identity=user.username || user.email;
   const [logoutError, setLogoutError] = useState("");
   async function signOut() {
@@ -58,7 +58,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     <aside>
       <div className="brand">
         <CompanyLogo/>
-        <div><strong>TLI MSIL Digital</strong><small>Operations portal</small></div>
+        <div><strong>TLI MSIL Digital</strong><small>Operations control tower</small></div>
         <button className="icon mobile" aria-label="Close navigation" onClick={() => toggle(false)}><X size={20}/></button>
       </div>
       <button className="page-finder" aria-label="Find a page" title="Find a page" onClick={findPage}>
@@ -80,10 +80,10 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           {menuOrder.map(key=>{
             const label=tabs[key];
             const Icon=icons[key];
-            return <button key={label} title={label} aria-label={label}
+            return <div key={label} className="control-nav-entry">{([0,6,2,3,5,1].includes(key))&&<div className="control-nav-label" aria-hidden="true">{({0:"Overview",6:"Operations",2:"CNS",3:"Finance & ERP",5:"Analytics",1:"Data management"} as Record<number,string>)[key]}</div>}<button title={label} aria-label={label}
               aria-current={page===key?"page":undefined} onClick={()=>go(key)}>
               <Icon size={17}/><span>{label}</span>
-            </button>;
+            </button></div>;
           })}
         </div>
         </div>

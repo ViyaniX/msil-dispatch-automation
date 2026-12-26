@@ -191,14 +191,22 @@ export function Accounts({user}:{user:User}) {
   const availableRoles=local ? roles.filter(r=>r==="Admin"||r==="Operations") : roles;
   const [accounts,setAccounts] = useState<Account[]>();
   const [editing,edit] = useState<Account>();
-  const [role,choose] = useState<Account["role"]>(local ? "Operations" : "Management");
+ const [role,choose] = useState<Account["role"]>("Operations");
   const [error,fail] = useState("");
   const [notice,notify] = useState("");
   const [busy,wait] = useState(false);
   useEffect(()=>{directory().then(d=>setAccounts(d.accounts)).catch(e=>fail(message(e)));},[]);
   function select(account?:Account) {
-    edit(account); choose(account && availableRoles.includes(account.role) ? account.role : local ? "Operations" : "Management"); fail(""); notify("");
-  }
+  edit(account);
+  choose(
+    account?.role === "Admin" &&
+    availableRoles.includes("Admin")
+      ? "Admin"
+      : "Operations"
+  );
+  fail("");
+  notify("");
+}
   async function save(body:Record<string,unknown>) {
     wait(true); fail(""); notify("");
     try {

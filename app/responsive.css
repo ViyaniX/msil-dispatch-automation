@@ -10,7 +10,7 @@
 @media (min-width:1001px) {
   .shell.compact { --nav:76px }
   .compact .brand div,.compact nav button span,.compact .workspace div,.compact .fleet { display:none }
-  .compact .brand,.compact nav button,.compact .workspace,.compact .help { justify-content:center; padding-inline:0 }
+  .compact .brand,.compact nav button,.compact .workspace { justify-content:center; padding-inline:0 }
   .compact nav { padding-inline:14px }
 }
 @media (max-width:1000px) {
@@ -45,7 +45,7 @@
 }
 @page { size:A4 landscape; margin:12mm }
 @media print {
-  aside,header,.toolbar button,.scrim,.toast { display:none!important }
+  aside,header,.toolbar button,.scrim { display:none!important }
   .stage { margin:0 }
   main { padding:0 }
   .shell[data-theme] { color-scheme:light; --bg:white; --panel:white; --ink:#111; --text:#222; --muted:#444; --soft:#f6f6f6; --line:#ccc; --rule:#ddd }

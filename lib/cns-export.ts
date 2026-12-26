@@ -36,26 +36,12 @@ export async function workbook(sheets:Sheet[],time:number,branded=false){
         return v;
       }));
       r.eachCell((cell,i)=>{
-        const h=header[i-1];
         if(cell.value instanceof Date)cell.numFmt=!raw&&String(row[i-1]).length>10?"dd-mmm-yyyy hh:mm:ss":"dd-mmm-yyyy";
         else if(typeof cell.value==="string")cell.numFmt="@";
         if(r.number%2===0)cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:branded?"FFF1F8F9":"FFF0F6FC"}};
       });
     }
-    if(branded){
-      ws.properties.tabColor={argb:name==="Secondary"?"FFA6CE39":"FF00ACD8"};
-      if(name==="Dashboard"||name==="Monthly Summary"){
-        ws.views=[{state:"frozen",ySplit:1}];
-        for(let i=2;i<=rows.length+1;i++){
-          const r=ws.getRow(i);r.height=23;
-          r.eachCell((cell,col)=>{
-            cell.font={bold:col===header.length||name==="Dashboard",color:{argb:"FF263238"}};
-            if(typeof cell.value==="number")cell.numFmt="#,##0";
-            if(col===header.length)cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFE3F2C8"}};
-          });
-        }
-      }
-    }
+    if(branded)ws.properties.tabColor={argb:name==="Secondary"?"FFA6CE39":"FF00ACD8"};
     ws.autoFilter={from:{row:1,column:1},to:{row:rows.length+1,column:header.length}};
     if(!header.includes("Freight Amt")&&totals.some(x=>typeof x==="number")){
       totals[0]="Total";

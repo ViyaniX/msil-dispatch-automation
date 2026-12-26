@@ -4,7 +4,7 @@ import {initial,type State} from "./cns-model.ts";
 import {allowed,Invalid,runCns,type Rights} from "./cns-command.ts";
 import type {DispatchRecord} from "./types.ts";
 
-export type ServiceConfig={
+type ServiceConfig={
   origin?:string; organization?:string; url?:string; publicKey?:string; secret?:string;
 };
 const uuid=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;

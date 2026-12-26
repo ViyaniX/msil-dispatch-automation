@@ -4,7 +4,7 @@ Open **Productivity → CNS Management → Dispatch Data** for fiscal April thro
 
 The portal opens on **CNS Productivity Dashboard** with Dispatch Date selected.
 
-Open **Productivity → CNS Management** for the dashboard, CNS Created Data Update, ERP Query Reconciliation, Mismatch Report, Reports & Export and CNS Data Import. An administrator can assign roles from My account and grant import access in CNS Data Import. Committing **ERP Query Details** fills uniquely matched pending CNS entries and reconciles saved entries in one step. A clean local installation starts empty.
+Open **Productivity → CNS Management** for the dashboard, CNS Created Data Update, Mismatch Report, Reports & Export, CNS Email Reporting, CNS Data Import and Dispatch Data. An administrator can assign roles from My account and grant import access in CNS Data Import. Committing **ERP Query Details** fills uniquely matched pending CNS entries and reconciles saved entries in one step. A clean local installation starts empty.
 
 See the [operator guide and source mapping](docs/CNS-MANAGEMENT.md) and [implementation status](docs/STATUS.md).
 

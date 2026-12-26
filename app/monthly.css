@@ -8,7 +8,6 @@
 .monthly .cn-fields{margin-top:12px}
 .monthly :is(input,select){max-width:100%;min-width:0}
 .monthly label{min-width:0}
-.mo-summary{padding:14px 18px;border-left:4px solid #2563eb}.mo-summary p{margin-top:4px;color:var(--muted)}
 .mo-search{flex:1;min-width:180px!important}
 .mo-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .mo-metrics>*{display:grid;align-content:space-between;text-align:left;gap:8px;padding:14px;border:1px solid #94a3b84d;background:#2563eb09;color:inherit;border-radius:10px;font-size:13px}

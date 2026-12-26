@@ -13,7 +13,7 @@ import {RefreshCw,SlidersHorizontal,ChevronRight,Columns3,Download,Search,Save a
 import {businessKey,sourceNames,displayTime,type Source,type Fields,type Job,type Log} from "../lib/cns-model";
 import {canImport,canEdit,type Command} from "../lib/cns-command";
 import {canRecordCns,primaryPodDates,cnsDateDefaults,pendingDirectTrips} from "../lib/cns-engine";
-import {mismatch,mismatchHeaders,heads,podHeads,keyOf,values,reportNames,pick,exportSheets,inr,ready,type Sheet} from "../lib/cns-reports";
+import {mismatch,mismatchHeaders,heads,podHeads,keyOf,values,reportNames,pick,exportSheets,matchedForBilling,sharedCnsSheets,inr,ready,type Sheet} from "../lib/cns-reports";
 import type {DispatchRecord} from "../lib/types";
 import {Dialog,Empty,message} from "./ui";
 import {ImportCentre,Masters,request,type Workspace,type Save} from "./cns-import";
@@ -24,7 +24,6 @@ import {currentMonthIST,displayCell,displayDate,enteredDate,istDay,monthRange,mo
 import {fiscal,fyMonths,fyName} from "../lib/monthly";
 import {CnsDate} from "./cns-date";
 import {Outlook} from "./cns-outlook";
-import {billingSheets,matchedForBilling,sharedCnsSheets} from "../lib/cns-reports";
 import "./cns.css";
 
 import {CnsShell,type SessionProps} from "./cns-shell";
@@ -244,14 +243,13 @@ export default function CnsManagement(session:SessionProps){
     notify([summary,cmd.source==="IMP-06"||cmd.op==="verify"?log.matched+" matched · "+log.unmatched+" unmatched · "+log.rejected+" rejected":cmd.op==="commit"?log.inserted+" added, "+log.updated+" updated, "+log.ignored+" skipped":"",result.mailNotice].filter(Boolean).join(" · "));
   };
   const pending=(j:Job)=>!j.cns||!j.created;
-  const erpTab=tab===3,exceptions=tab===4,update=tab===2;
+  const exceptions=tab===4,update=tab===2;
   const verifyAllowed=canImport(rights,"IMP-06")&&(rights.role!=="Operations"||rights.update);
   const canWrite=canEdit(rights);
   function clearFilters(){
     search("");setSearchTerms([]);setSearchOpen(false);setRange({from:"",to:""});filter({});focus(undefined);go(0);
   }
   function navigate(i:number){
-    if(i===3)i=4;
     setStaging(null);setDispatchView(8);
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
     if(i===5){choose(exceptions?13:reportOptions[0]);scope("Filtered");}
@@ -292,9 +290,9 @@ export default function CnsManagement(session:SessionProps){
   async function generate(format:string,id=report,items=exportList,selection=mode){
     wait(true);fail("");
     try{
-      const name=id===-1?"ERP matched CNS for billing":reportNames[id];
+      const name=reportNames[id];
       const records=id===13&&selection==="Filtered"?items.map(j=>({...j,differences:reviewRows(j,active).map(r=>r.difference)})):items;
-      const out=id===-1?billingSheets(items,s.branch):exportSheets(id,records,state,selection==="All");
+      const out=exportSheets(id,records,state,selection==="All");
       const {download,csv,workbook}=await import("../lib/cns-export");
       const blob=format==="xlsx"?new Blob([await (await workbook(out,now)).xlsx.writeBuffer()],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}):
         format==="csv"?new Blob([csv(out[0])],{type:"text/csv;charset=utf-8"}):null;
@@ -357,10 +355,6 @@ export default function CnsManagement(session:SessionProps){
       <span className={"badge"+(j.cns?" positive":"")}>{j.status}</span>
       {j.issues.filter(x=>x.toLowerCase()!==j.status.toLowerCase()).map(x=><div key={x}><small>{x==="TVP address"?j.tvp+" address pending":x}</small></div>)}
     </div>;
-    if(erpTab&&k===erpColumn&&mismatch(j))return <div>
-      <span className="badge prod-red">{v}</span>
-      {j.differences?.map(d=><div key={d.field}><small>{d.field}</small></div>)}
-    </div>;
     if([cnsStatus,erpColumn].includes(k))return <span className={"badge "+(k===erpColumn&&j.erpError?"prod-red":ready(j)||j.cns?"positive":"")}>{v}</span>;
     return v===""?"—":v;
   }
@@ -369,7 +363,7 @@ export default function CnsManagement(session:SessionProps){
     return <input type="checkbox" aria-label={"Select "+j.trip+" "+j.code} checked={marked.has(key)} onChange={e=>select(e.target.checked?[...chosen,key]:chosen.filter(k=>k!==key))}/>;
   }
   function rowActions(j:Job){
-    const canCorrect=(update||erpTab||exceptions)&&rights.role==="Admin"&&!!j.cns;
+    const canCorrect=(update||exceptions)&&rights.role==="Admin"&&!!j.cns;
     return <td>
       {update&&canWrite&&canRecordCns(j)&&<button className="primary" disabled={busy||!drafts[keyOf(j)]} onClick={()=>submit([keyOf(j)])}>Save</button>}
       {canCorrect&&<button className="primary" title={"Update CNS for trip "+j.trip} disabled={busy} onClick={()=>expand(j,true)}>Update</button>}
@@ -381,7 +375,7 @@ export default function CnsManagement(session:SessionProps){
         if(Object.keys(drafts).length&&!confirm("Discard unsaved entries and reload?"))return;
         edit({});fail("");set(undefined);reload(n=>n+1);
       }}><RefreshCw size={15}/></button>
-      {(tab===1||erpTab||exceptions)&&verifyAllowed&&<button className="primary" disabled={busy} onClick={async()=>{
+      {(tab===1||exceptions)&&verifyAllowed&&<button className="primary" disabled={busy} onClick={async()=>{
         if(!confirm("Recheck saved CNS against stored ERP data? Enabled Outlook automation may submit newly matched records."))return;
         wait(true);fail("");try{await save({op:"verify"});}catch(e){fail(message(e));}finally{wait(false);}
       }}>Re-run reconciliation</button>}
@@ -402,7 +396,7 @@ export default function CnsManagement(session:SessionProps){
           const month=istDay(now).slice(0,7),year=fiscal(month);
           const items=list.filter(j=>matchedForBilling(j)&&(period==="Monthly"?j.created.startsWith(month):fiscal(j.created.slice(0,7))===year));
           const {workbook,download}=await import("../lib/cns-export");
-          const file=await (await workbook(sharedCnsSheets(items,period==="Monthly"?[month]:fyMonths(year)),now,true)).xlsx.writeBuffer();
+          const file=await (await workbook(sharedCnsSheets(items),now,true)).xlsx.writeBuffer();
           download(new Blob([file],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"MSIL_CNS_"+(period==="Monthly"?month:"FY_"+fyName(year))+".xlsx");
         }catch(e){fail(message(e));}finally{wait(false);}
       }}><FileSpreadsheet size={16}/>Download {period} Excel</button>)}</div></div>
@@ -478,7 +472,7 @@ export default function CnsManagement(session:SessionProps){
         <div className="panel flush cn-register">
         <div className="cn-record-tools">
           <strong>{ordered.length.toLocaleString("en-IN")} {ordered.length===1?"record":"records"}</strong>
-          {(erpTab||exceptions)&&<span className="cn-branch">{s.branch}</span>}
+          {exceptions&&<span className="cn-branch">{s.branch}</span>}
           {update&&<>
             {canWrite&&<button className="primary" aria-label={"Save All Edited Records ("+edited+")"} disabled={busy||!edited} onClick={()=>submit(Object.keys(drafts))}><SaveIcon size={15}/>Save all{edited?" ("+edited+")":""}</button>}
             <button className="outline" disabled={busy||!ordered.some(pending)} onClick={()=>generate("xlsx",7,ordered.filter(pending),"Filtered")}><Download size={15}/>Export pending Excel</button>
@@ -494,11 +488,10 @@ export default function CnsManagement(session:SessionProps){
         <div className="scroll cn-table"><table aria-label={exceptions?"CNS mismatches":"CNS requirements"}><thead><tr>
           <th><input aria-label="Select page" type="checkbox" checked={!!chunk.length&&chunk.every(j=>marked.has(keyOf(j)))} onChange={e=>{const next=new Set(marked);for(const j of chunk)if(e.target.checked)next.add(keyOf(j));else next.delete(keyOf(j));select([...next]);}}/></th>
           {exceptions?[...mismatchHeaders,"Review Decision"].map(h=><th key={h}>{h}</th>):<>
-            {erpTab&&<th>Branch Code</th>}
             {displayed.map(k=><th key={k}><button onClick={()=>{reverse(k===sort&&!desc);order(k);go(0);}}>{update&&category==="1069"&&[13,15].includes(k)?headings[k]+" · Second leg":headings[k]} {sort===k?(desc?"↓":"↑"):""}</button></th>)}
             {extra.map(h=><th key={h}>{h}</th>)}</>}<th>Action</th></tr></thead>
           <tbody>{chunk.map((j,i)=>exceptions?reviewRows(j,active).map(({cells:row},n)=><tr key={keyOf(j)+n}><td>{checkbox(j)}</td>{row.map((v,k)=><td key={k}>{v||"—"}</td>)}{rowActions(j)}</tr>):
-            <tr key={keyOf(j)}><td>{checkbox(j)}</td>{erpTab&&<td>{s.branch}</td>}{displayed.map(k=><td key={k}>{cell(j,k,i)}</td>)}
+            <tr key={keyOf(j)}><td>{checkbox(j)}</td>{displayed.map(k=><td key={k}>{cell(j,k,i)}</td>)}
             {extra.map(h=><td key={h}>{[...rawData.get(j.trip)?.get(h)??[]].join(" · ")||"—"}</td>)}
             {rowActions(j)}</tr>)}</tbody>
         </table></div>

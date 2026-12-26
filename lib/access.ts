@@ -15,7 +15,7 @@ const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const secret = () => randomBytes(32).toString("base64url");
 export const sessionSeconds = 8 * 3600;
 export type Command = "password" | "session" | "logout" | "workspace";
-export type Result = { status: number; body: Record<string, unknown>; token?: string };
+type Result = { status: number; body: Record<string, unknown>; token?: string };
 const ok = (body: Result["body"], token?: string): Result => ({ status: 200, body, token });
 const error = (status: number, error: string): Result => ({ status, body: { error } });
 const forbidden = error(403, "Your account does not have permission for this action.");

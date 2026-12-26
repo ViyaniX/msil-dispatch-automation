@@ -41,7 +41,7 @@ export function publishManual(root:string,payload:{batchId:string;itemKeys:strin
   catch(e){if((e as NodeJS.ErrnoException).code==="EEXIST")return false;throw e;}
   return true;
 }
-export type CloudReceipt={status:"Sent"|"Review required";itemKeys:string[]};
+type CloudReceipt={status:"Sent"|"Review required";itemKeys:string[]};
 export function cloudReceipt(root:string,batch:string):CloudReceipt|"Processing"|undefined{
   const name=cloudName(batch);
   for(const folder of ["Sent","Failed"] as const){

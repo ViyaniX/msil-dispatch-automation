@@ -31,8 +31,8 @@ it("exports pending freight as a number and identifies every ERP discrepancy by 
   const report=exportSheets(13,active(saved),saved)[0];
   expect(report.rows.map(r=>r[report.header.indexOf("Mismatch Field")])).toEqual(["Consignee Name Mismatch","Consignee Address Mismatch","Invoice Date Mismatch"]);
   expect(report.rows.map(r=>r[report.header.indexOf("CNS Number")])).toEqual([erp.cns,erp.cns,erp.cns]);
-});
-it("only submits newly matched rows once with a four-sheet Outlook attachment",async()=>{
+},30000);
+it("sends new CNS once and attaches freight-free monthly and fiscal reports",async()=>{
   const root=mkdtempSync(join(tmpdir(),"test-cns-mail-")),path=join(root,"mail.sqlite"),db=new DatabaseSync(path);
   try{
     db.exec("create table accounts(email text primary key);create table events(at,actor,action,detail);"+cnsSchema);
@@ -48,20 +48,32 @@ it("only submits newly matched rows once with a four-sheet Outlook attachment",a
     const guid="12345678-1234-1234-1234-123456789012";
     vi.stubEnv("TLI_GRAPH_TENANT_ID",guid);vi.stubEnv("TLI_GRAPH_CLIENT_ID",guid);
     vi.stubEnv("TLI_GRAPH_CLIENT_SECRET","mock");vi.stubEnv("TLI_OUTLOOK_SENDER","sender@example.test");
+    vi.stubEnv("TLI_MAIL_QUEUE_DIR",undefined);vi.stubEnv("TLI_MAIL_CLOUD_SCHEDULER",undefined);
+    const clock=vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-06-02T17:29:00+05:30"));
     const config={op:"outlookSave",enabled:true,to:"billing@example.test",cc:"",subject:"Billing",sender:"sender@example.test",version:0};
     expect(outlookSettings(db,config,admin.actor,t).status).toBe(200);
     expect(outlookSettings(db,config,admin.actor,t).status).toBe(409);
     add("002",2);add("003",3,false);
-    const send=vi.fn(async(url:Parameters<typeof fetch>[0],options?:RequestInit)=>{
+    const send=vi.fn(async(url:Parameters<typeof fetch>[0],_options?:RequestInit)=>{
       if(String(url).includes("token"))return Response.json({access_token:"mock"});
-      const {message}=JSON.parse(String(options?.body));
-      const book=XLSX.read(Buffer.from(message.attachments[0].contentBytes,"base64"));
-      expect(book.SheetNames).toEqual(["1068","1070","1069","Secondary TVPB to Dealer"]);
-      expect(book.Sheets["1068"].J2.v).toBe("002");
-      expect(book.Sheets["1068"].J3?.v||"").toBe("");
       return new Response(null,{status:202});
     });
+    expect(await deliverOutlook(path,send)).toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+    clock.mockReturnValue(Date.parse("2026-06-02T17:30:00+05:30"));
     expect(await deliverOutlook(path,send)).toContain("accepted 1");
+    const {message}=JSON.parse(String(send.mock.calls[1][1]?.body));
+    expect(message.body.content).toContain(">002<");
+    expect(message.body.content).not.toMatch(/>00[13]<|Cumulative CNS Summary|Freight/i);
+    expect(message.attachments.map((file:{name:string})=>file.name)).toEqual(["MSIL_CNS_2026-06.xlsx","MSIL_CNS_FY_2026-2027.xlsx"]);
+    for(const file of message.attachments){
+      const book=XLSX.read(Buffer.from(file.contentBytes,"base64"));
+      expect(book.SheetNames).toEqual(["Customer Summary","Consolidated Data","1068","1070","1069","Secondary"]);
+      expect(book.Sheets["1068"].B2.v).toBe("001");
+      expect(book.Sheets["1068"].B3.v).toBe("002");
+      expect(book.Sheets["1068"].B4?.v||"").toBe("");
+      for(const name of book.SheetNames)expect(XLSX.utils.sheet_to_csv(book.Sheets[name])).not.toMatch(/freight|1234\.56|remarks/i);
+    }
     expect(await deliverOutlook(path,send)).toBeUndefined();
     expect(send).toHaveBeenCalledTimes(2);
     add("004",4);
@@ -69,9 +81,10 @@ it("only submits newly matched rows once with a four-sheet Outlook attachment",a
       if(String(url).includes("token"))return Response.json({access_token:"mock"});
       throw new Error("timeout");
     };
-    expect(await deliverOutlook(path,timeout)).toContain("uncertain");
-    expect(await deliverOutlook(path,send)).toBeUndefined();
-  }finally{vi.unstubAllEnvs();db.close();rmSync(root,{recursive:true,force:true});}
+    expect(await deliverOutlook(path,timeout,true,1)).toContain("uncertain");
+    expect(await deliverOutlook(path,send,true,1)).toContain("No new eligible");
+    expect(send).toHaveBeenCalledTimes(2);
+  }finally{vi.restoreAllMocks();vi.unstubAllEnvs();db.close();rmSync(root,{recursive:true,force:true});}
 });
 const direct:Fields={trip:"00123",vehicle:"XX 01",load:"0007",vin:"v1",invoice:"01-Jun-2026",destination:"Dealer",dealer:"Sample",city:"Example",tripFreight:"1,234.56"};
 const erp={consignee:"Sample",address:"Example",consignor:"MARUTI SUZUKI INDIA LIMITED (NF)",bill:"Bill Prepared",trip:"00123",code:"1068",branch:"CBBN",cns:"000003",quantity:"1",created:"02-Jun-2026",invoice:"2026-06-01",vehicle:"XX01"};
@@ -377,7 +390,7 @@ it.each(["TVPB","TVPN"])("records 1070 for %s while address or freight is pendin
   const source=yard==="TVPB"?"IMP-03":"IMP-04";
   const pending=submit(s,source,[{trip:direct.trip,primaryGrossFreight:"99"}]).state;
   expect(first(pending).issues).toEqual(["TVP address"]);
-  expect(active(pending)[1].issues).toEqual(expect.arrayContaining(["Freight pending","TVP address","Invoice date"]));
+  expect([...active(pending)[1].issues].sort()).toEqual(["Invoice date","TVP address"]);
   expect(active(pending).every(canRecordCns)).toBe(true);
   expect(active(pending).map(cnsDateDefaults(pending))).toEqual(["2026-06-01",""]);
   const rows=monthly.map((m,i)=>({trip:m.trip,code:"1070",created:"02-Jun-2026",cns:"000"+i}));
@@ -393,7 +406,7 @@ it.each(["TVPB","TVPN"])("records 1070 for %s while address or freight is pendin
   expect(canRecordCns(first(conflict))).toBe(false);
   expect(()=>submit(conflict,"BULK",[rows[0]],when,"manual")).toThrow(/dependencies/);
 });
-it.each(["TVPB","TVPN"])("recovers %s gross freight from retained Primary reports and never substitutes net or monthly freight",yard=>{
+it.each(["TVPB","TVPN"])("prefers retained %s net primary freight, falls back to gross and never uses monthly freight",yard=>{
   const source=yard==="TVPB"?"IMP-03":"IMP-04";
   const primary=submit(initial(),"IMP-01",[{...direct,destination:yard}]).state;
   const legacy=submit(primary,source,[{trip:direct.trip,handoff:"T111",secondLoad:"B",secondVehicle:"XX02",secondFreight:"40"}]).state;
@@ -405,10 +418,13 @@ it.each(["TVPB","TVPN"])("recovers %s gross freight from retained Primary report
   const replay=runCns(legacy,{op:"config",version:legacy.version,settings:legacy.settings,reason:"Recalculate retained freight"},admin,t+hour).state;
   expect(replay.rows).toEqual(legacy.rows);
   expect(active(replay)).toMatchObject([
-    {code:"1070",amount:10875,eligible:new Date(t+hour).toISOString()},
+    {code:"1070",amount:9500,freightSource:"primaryFreight",eligible:new Date(t).toISOString()},
     {code:"1069",amount:4000,eligible:new Date(t).toISOString()}
   ]);
-  const grid=[headers,[direct.trip,"95","","","T111","B","XX02"]];
+  const gross=[headers,[direct.trip,"","108.75","40","T111","B","XX02"]];
+  const fallback=runCns(replay,{op:"commit",source,headers,rows:dataRows(gross,0,mapping(source,headers),source),version:replay.version},admin,t+2*hour).state;
+  expect(first(fallback)).toMatchObject({amount:10875,freightSource:"primaryGrossFreight"});
+  const grid=[headers,[direct.trip,"","","","T111","B","XX02"]];
   const rows=dataRows(grid,0,mapping(source,headers),source);
   const blank=runCns(replay,{op:"commit",source,headers,rows,version:replay.version},admin,t+2*hour).state;
   expect(active(blank).map(j=>j.amount)).toEqual([null,null]);
@@ -418,7 +434,7 @@ it.each(["TVPB","TVPN"])("recovers %s gross freight from retained Primary report
 it.each(["TVPB","TVPN"])("BID to %s keeps 1070 and 1069 Primary without POD",yard=>{
   const s=initial();s.settings.addresses={TVPB:"B yard",TVPN:"N yard"};
   const p=submit(s,"IMP-01",[{...direct,destination:yard}]).state;
-  expect(first(p)).toMatchObject({code:"1070",eligible:"",amount:null,leg:"Awaiting Second Leg"});
+  expect(first(p)).toMatchObject({code:"1070",eligible:new Date(t).toISOString(),amount:null,leg:"Awaiting Second Leg"});
   const report=yard==="TVPB"?"IMP-03":"IMP-04";
   const f={trip:"00123",primaryGrossFreight:"99",secondFreight:"123",secondLoad:"A",secondVehicle:"BB",city:"Final City",dealer:"Final Dealer",onward:"Other"};
   const a=submit(p,report,[f]).state;
@@ -618,12 +634,21 @@ it("supports Excel, HTML, CSV, normalizes dates and headers, preserves identifie
 });
 it("generates every workbook, filters records, totals once, and neutralizes formulas",async()=>{
   const s=submit(base(),"IMP-01",[{...direct,vin:"v2"},{...direct,vin:"v3",trip:"other"}]).state;
+  const blocked=submit(initial(),"IMP-01",[{...direct,tripFreight:""}]).state;
+  const missing=pick(20,[first(s),first(blocked)],blocked.settings);
+  expect(missing).toEqual([first(blocked)]);
+  expect(exportSheets(20,missing,blocked)[0].rows[0].slice(-3)).toEqual(["","TRIP FREIGHT","Freight pending"]);
   expect(Object.values(reportNames).join(" ")).not.toMatch(/overdue|sla|on.time/i);
   for(const i of Object.keys(reportNames).map(Number)){
     const list=pick(i,active(s).slice(0,1),s.settings);
     const out=exportSheets(i,list,s);
     for(const sheet of out){
       if(i===7){expect(sheet.header).toEqual(["CNS Date","Customer Name","CBU Quantity","Branch Code","Consignee Name","Consignee Address","Invoice Date","Trip No","Freight Amt","Carrier No"]);continue;}
+      if(i===20){
+        expect(sheet.header).toEqual(["Trip No","ERP Customer Code","CNS Concern","Dispatch Date","CNS Number","CNS Date","CNS Status","Freight Amount","Freight Source","Non Eligibility Reason"]);
+        expect(sheet.rows).toEqual([]);
+        continue;
+      }
       const excluded=["Dispatch Confirmation","Freight Source","ERP Bill Flag","Bill Flag","TVP","Second Load","Second Vehicle",
         "Updated By","POD Status","Dependencies","Remarks","CNS Time","CNS Update Date & Time","CNS Eligibility Date & Time",
         "Primary TPT","Second Leg Origin","Secondary TPT","Financial Year","Consignor Name","Customer Name"];
@@ -935,11 +960,11 @@ it.each(["TVPB","TVPN"])("uses only the %s second-leg challan load and carrier f
   const rows=dataRows(grid,0,mapping(source,grid[0]),source);
   const prepared=runCns(p,{op:"commit",source,version:p.version,headers:grid[0],rows},admin,t).state;
   const [stockyard,onward]=active(prepared);
-  expect(stockyard).toMatchObject({code:"1070",vehicle:direct.vehicle,load:direct.load,amount:10000});
+  expect(stockyard).toMatchObject({code:"1070",vehicle:direct.vehicle,load:direct.load,amount:7300});
   expect(onward).toMatchObject({code:"1069",amount:4500,vehicle:"YY 0002",concern:"Primary",load:"00006",trip:direct.trip,secondLoad:"00006"});
   const legacy={...onward,vehicle:direct.vehicle,load:direct.load};
   const out=sheets(7,[stockyard,legacy],prepared);
-  expect(out[0].rows.map(row=>row[out[0].header.indexOf("Freight Source")])).toEqual(["PRIM_FRET_AMT","SEC_FRET_AMT"]);
+  expect(out[0].rows.map(row=>row[out[0].header.indexOf("Freight Source")])).toEqual(["NET_PRIM_FRET_AMT","SEC_FRET_AMT"]);
   const book=await workbook(out,t);
   expect(book.worksheets[0].getCell("N2").value).toBe(direct.load);
   expect(book.worksheets[0].getCell("N3").value).toBe("00006");

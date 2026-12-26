@@ -301,12 +301,12 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     expect(ws.A3).toBeUndefined();
     await click("Export");
     await expect(page.getByRole("combobox",{name:"Report",exact:true})).toHaveValue("3");
-    const outlook=page.locator("summary").filter({hasText:"Outlook auto-mail"});
-    await outlook.click();
+    await click("CNS Email Reporting");
+    await expect(page.getByRole("combobox",{name:"Auto Mail",exact:true})).toHaveValue("off");
     await page.getByLabel("Billing recipients").fill("billing@example.test");
     await click("Save Outlook settings");
     await expect(page.getByText(/Outlook settings saved/)).toBeVisible();
-    await outlook.click();
+    await click("Reports & Export");
     const pending=page.waitForEvent("download");
     await click("Download Excel");
     const file=await pending;
@@ -348,7 +348,8 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await expect(page.getByRole("table",{name:"CNS requirements"})).toContainText("000009");
     await page.reload();
     await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1})).toBeVisible();
-    await click("ERP Query Reconciliation");
+    await click("CNS Created Data Update");
+    await page.getByLabel("CNS status",{exact:true}).selectOption("CNS Created");
     await expect(basis.locator("option:checked")).toHaveText("Dispatch Date");
     await expect(page.getByRole("table",{name:"CNS requirements"})).not.toContainText("000009");
     await click("Clear filters");
@@ -388,11 +389,11 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await expect(review).toBeHidden();
     await click("Clear filters");
     await expect(mismatches.getByRole("button",{name:"Review"})).toHaveCount(0);
-    await click("ERP Query Reconciliation");
+    await click("Reports & Export");
     await parent.click();
     await expect(options).toBeHidden();
     await parent.click();
-    await expect(options.getByRole("button",{name:"ERP Query Reconciliation"})).toHaveAttribute("aria-current","page");
+    await expect(options.getByRole("button",{name:"Reports & Export"})).toHaveAttribute("aria-current","page");
     await expect(page.getByRole("table",{name:"CNS requirements"})).toContainText("Matched");
     await menu.getByText("CNS Productivity Dashboard",{exact:true}).click();
     await expect(page.getByRole("table",{name:"CNS productivity summary"})).toBeVisible();
@@ -408,6 +409,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await upload("TRIP NO,LOAD_NO,REGN_NO,NET_PRIM_FRET_AMT,PRIM_FRET_AMT,CONSIGNEE,SEC_LOAD_NO,SEC_REG_NO,SEC_FRET_AMT,INV_DATE,POD_DATE\n00004,0002,FIRST01,150,200,T111,0044,SECOND02,110,02-Jan-2025,07-Jan-2025");
     await click("CNS Created Data Update");
     await click("1069 · Primary - Second leg by another LSP");
+    await page.getByLabel("CNS status",{exact:true}).selectOption("Pending CNS");
     await expect(page.getByLabel("CNS Date 00004 1069",{exact:true})).toHaveValue("02-Jan-2025");
     const challans=page.getByRole("table",{name:"CNS requirements"});
     await expect(challans).toContainText("MARUTI SUZUKI INDIA LIMITED (KB BF)");
@@ -430,9 +432,9 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await click("Commit import");
     await expect(page.getByText("Review before committing")).toHaveCount(0);
     await expect(page.getByText(/1 filled · 1 held for review/)).toBeVisible();
-    await click("ERP Query Reconciliation");
-    const reconciled=challans.getByRole("row").filter({hasText:"000013"});
-    await expect(reconciled.locator(".prod-red")).toHaveText("Mismatch Found");
+    await click("Mismatch Report");
+    const reconciled=mismatches.getByRole("row").filter({hasText:"000013"});
+    await expect(reconciled).toContainText("Mismatch Found");
     await expect(reconciled).toContainText("Carrier Number Mismatch");
     await click("CNS Created Data Update");
     await click("1069 · Primary - Second leg by another LSP");
@@ -450,7 +452,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await click("1070 · Primary - Plant → TVPB / TVPN");
     await expect(challans).toContainText("MARUTI SUZUKI INDIA LIMITED (KB AF)");
     await expect(challans.getByRole("cell",{name:"FIRST01",exact:true})).toBeVisible();
-    await expect(challans).toContainText("₹200.00");
+    await expect(challans).toContainText("₹150.00");
     await checkDates("02-Jan-2025");
     await expect(challans.getByRole("cell",{name:"0002",exact:true})).toBeVisible();
     await expect(challans.getByRole("cell",{name:"MSIL TVP, Bangalore(TVPB)",exact:true})).toBeVisible();
@@ -577,7 +579,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await expect(reports.locator("option")).toHaveText([
       "1068 CNS Report","1070 CNS Report","1069 CNS Report",
       "Primary TPT-wise Secondary CNS","Pending CNS Preparation","CNS Created Data",
-      "ERP Matched Records","ERP Mismatch Report","ERP Verification Pending","CNS Productivity Summary"
+      "ERP Matched Records","ERP Mismatch Report","ERP Verification Pending","CNS Productivity Summary","Non Eligible CNS"
     ]);
     await click("Open navigation");
     await click("Mismatch Report");

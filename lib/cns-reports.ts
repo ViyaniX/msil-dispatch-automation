@@ -25,11 +25,10 @@ export const reportNames:Record<number,string>={
   19:"Consolidated CNS Management",
   20:"Non Eligible CNS",
 };
-export const freight=(jobs:Job[])=>jobs.reduce((n,j)=>n+(j.amount??0),0)/100;
+const freight=(jobs:Job[])=>jobs.reduce((n,j)=>n+(j.amount??0),0)/100;
 export const inr=(n:number)=>"₹"+n.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 export const ready=(j:Job)=>!j.cns&&j.status==="Ready for CNS Creation";
-export const exception=(j:Job)=>!!j.issues.length||!!j.erpError||j.status==="Exception"||!!j.leg&&j.leg!=="Other TPT";
-export const billPending=(j:Job,s:Settings)=>billing(j,s)==="ERP Billing Pending";
+const billPending=(j:Job,s:Settings)=>billing(j,s)==="ERP Billing Pending";
 export function pick(report:number,jobs:Job[],s:Settings){
   return jobs.filter(j=>{
     switch(report){
@@ -50,7 +49,7 @@ export function pick(report:number,jobs:Job[],s:Settings){
   });
 }
 export type Cell=string|number;
-export const fy=(date:string)=>{
+const fy=(date:string)=>{
   if(!date)return "";
   const y=Number(date.slice(0,4))-(Number(date.slice(5,7))<4?1:0);
   return y+"–"+String(y+1).slice(2);
@@ -138,14 +137,6 @@ function preparationRow(j:Job,branch:string,date:string):Cell[]{
 }
 export const matchedForBilling=(j:Job)=>j.active&&!!j.cns&&!!j.created&&j.erp==="Matched"&&
   (j.origin==="TVPB"||["1068","1070","1069"].includes(j.code));
-export function billingSheets(jobs:Job[],branch:string):Sheet[]{
-  const eligible=jobs.filter(matchedForBilling);
-  return ["1068","1070","1069","Secondary TVPB to Dealer"].map((name,i)=>({
-    name,header:["CNS Number","ERP Customer Code",...preparationHeader,"Carrier No"],
-    rows:eligible.filter(j=>i===3?j.origin==="TVPB":j.origin==="BID"&&j.code===name)
-      .map(j=>[j.cns,j.code,...preparationRow(j,branch,j.created),challanMovement(j).vehicle])
-  }));
-}
 export function exportSheets(report:number,jobs:Job[],state:State,allEvidence=false):Sheet[]{
   if(report===20)return [{name:reportNames[20],header:["Trip No","ERP Customer Code","CNS Concern","Dispatch Date","CNS Number","CNS Date","CNS Status","Freight Amount","Freight Source","Non Eligibility Reason"],rows:jobs.filter(j=>!isCnsEligible(j)).map(j=>[j.trip,j.code,j.concern,j.dispatch,j.cns,j.created,j.status,j.amount===null?"":j.amount/100,values(j,state.settings)[41],j.issues.join(" · ")||"Eligibility not recorded"])}];
   if(report===7){
@@ -161,7 +152,7 @@ export function exportSheets(report:number,jobs:Job[],state:State,allEvidence=fa
 }
 
 /** Explicit allowlist: no financial values or unrestricted remarks in shared reports. */
-export function sharedCnsSheets(jobs:Job[],_months?:string[]):Sheet[]{
+export function sharedCnsSheets(jobs:Job[]):Sheet[]{
   const items=jobs.filter(matchedForBilling).sort((a,b)=>a.created.localeCompare(b.created)||a.trip.localeCompare(b.trip));
   const header=["Movement","Trip No","ERP Customer Code","Consignor Name","CNS Number","CNS Date","Invoice Date","Dispatch Date","Carrier No","CBU Quantity","ERP Reconciliation"];
   const detail=(name:string,list:Job[]):Sheet=>({name,header,rows:list.map(j=>[j.concern,j.trip,j.code,expectedConsignor(j),j.cns,j.created,j.invoice,j.dispatch,challanMovement(j).vehicle,j.quantity,"Matched"])});

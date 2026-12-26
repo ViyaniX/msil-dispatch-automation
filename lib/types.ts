@@ -1,4 +1,4 @@
-export type Cluster = "BID" | "TVPB";
+type Cluster = "BID" | "TVPB";
 
 export interface DispatchRecord {
   id: number;

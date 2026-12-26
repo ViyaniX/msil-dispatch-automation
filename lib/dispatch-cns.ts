@@ -2,7 +2,7 @@ import {businessKey,id,type Job,type State} from "./cns-model.ts";
 import type {ArchiveRow} from "./dispatch-data.ts";
 import type {RecordRow} from "./monthly.ts";
 
-export type CnsValues={cns:string;created:string};
+type CnsValues={cns:string;created:string};
 export type CnsChange={target:string;before:CnsValues;proposal:CnsValues;revision:number};
 export type CnsDecision={
   id:string;kind:"cns";target:string;version:number;original:CnsValues;current:CnsValues;

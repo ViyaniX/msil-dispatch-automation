@@ -3,10 +3,10 @@ import type {Sheet} from "./cns-reports.ts";
 
 export type Meta={archiveRef?:string;recordedDispatch?:string;id:string;batch:string;period:string;version:number;confirmed:boolean;manual:boolean;
   createdBy:string;updatedBy:string;updatedAt:string;hold?:boolean;removed?:boolean;merged?:string[]};
-export type Decision="pending"|"under_review"|"approved"|"corrected"|"rejected"|"resolved";
+type Decision="pending"|"under_review"|"approved"|"corrected"|"rejected"|"resolved";
 export type Review={kind:"review";id:string;key:string;batch:string;line:number;field:string;before:string;incoming:string;
   raw:string;reason:string;status:Decision;note:string;actor:string;at:string;version:number;decision?:Decision;value?:string};
-export type Batch={kind:"batch";id:string;hash:string;period:string;source:string;file:string;actor:string;at:string;
+type Batch={kind:"batch";id:string;hash:string;period:string;source:string;file:string;actor:string;at:string;
   version:number;rolledBack?:string;count:number};
 export type Snapshot={kind:"sob";id:string;cluster:string;group:string;from:string;to:string;asOf:string;target:number;actual:number;
   file:string;actor:string;at:string;version:number;approved:boolean};
@@ -22,7 +22,7 @@ export const fyMonths=(y:number)=>Array.from({length:12},(_,i)=>new Date(Date.UT
 export const fyName=(year:number)=>year?year+"–"+String(year+1).slice(-2):"Unknown";
 export const issuesOf=(s:State)=>Object.values(s.work||{}).filter((r):r is Review=>r.kind==="review");
 export const batchesOf=(s:State)=>Object.values(s.work||{}).filter((r):r is Batch=>r.kind==="batch");
-export function subtype(cluster:string,group:string,known:string[]=[]){
+function subtype(cluster:string,group:string,known:string[]=[]){
   if(cluster==="BID"&&["TVPN","TVPB"].includes(group))return "Stockyard";
   return [...known,...(cluster==="BID"?["GUJ","KT","PUNE"]:["KERL","KRNT"])].includes(group)?"Dealer":"Review";
 }

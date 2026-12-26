@@ -4,10 +4,10 @@ import {readPortalFile,dataRows} from "./msil-file.ts";
 import {inPeriod,type Snapshot,type Monthly,type Movement,type Historical,type HistoryFile} from "./dispatch-history.ts";
 
 export type YardSource="IMP-03"|"IMP-04"|"IMP-05";
-export type FreightLine={line:number;trip:string;invoice:string;load:string;vehicle:string;qty:string;
+type FreightLine={line:number;trip:string;invoice:string;load:string;vehicle:string;qty:string;
   exit?:string;amount:string;second:string;vin:string;transporter:string;total?:string;forCode?:string;mode?:string;fields?:Fields};
 export type FreightBatch=HistoryFile&{source:YardSource;rows:FreightLine[]};
-export type Trip={source:Movement;trip:string;yard:YardSource;records:Monthly[];legacy:Historical[];invoice:string};
+type Trip={source:Movement;trip:string;yard:YardSource;records:Monthly[];legacy:Historical[];invoice:string};
 export const freightName={"IMP-03":"Bangalore","IMP-04":"Nagpur","IMP-05":"Secondary"};
 const key=(yard:YardSource,trip:string)=>yard+"|"+id(trip);
 export function tripIndex(snapshot:Snapshot){
@@ -27,7 +27,7 @@ export function tripIndex(snapshot:Snapshot){
   return trips;
 }
 
-export function projectFreight(source:YardSource,line:number,fields:Fields):FreightLine{
+function projectFreight(source:YardSource,line:number,fields:Fields):FreightLine{
   const f=normalized(source,fields),secondary=source==="IMP-05";
   return {line,fields:f,trip:id(f.trip),invoice:f.invoice||"",load:(secondary?f.secondLoad:f.load)||"",
     vehicle:(secondary?f.secondVehicle:f.vehicle)||"",qty:f.qty||"",vin:id(f.vin),

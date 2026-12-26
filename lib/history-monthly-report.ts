@@ -4,7 +4,6 @@ import type {TripMatch} from "./history-freight.ts";
 import type {Sheet,Cell} from "./cns-reports.ts";
 import {dispatchMonth,dispatchMonths,dispatchSheets,additionsSheet,type Audit} from "./history-dispatch-check.ts";
 
-export const reportMonths=dispatchMonths;
 const amount=(v:string)=>/^\d{1,10}(\.\d{1,2})?$/.test(v)?Number(v):"";
 const clean=(v:Cell)=>typeof v==="string"&&/^\s*[=+@-]/.test(v)?"'"+v:v;
 const date=(v:string)=>dateValid(dateOnly(v))?dateOnly(v):"";
@@ -13,7 +12,7 @@ export function prepareMonths(results:Result[],trips:TripMatch[],additions:Audit
   const linked=new Map<Historical,TripMatch>();
   for(const t of trips)for(const r of t.legacy)linked.set(r,t);
   const counted=new Set<TripMatch>();
-  return reportMonths.map(month=>{
+  return dispatchMonths.map(month=>{
     const primary:Sheet={name:month+" Primary",header:monthlyHeaders,rows:[],raw:true};
     const secondary:Sheet={name:month+" Secondary",header:monthlyHeaders,rows:[],raw:true};
     const review:Cell[][]=[];
@@ -85,7 +84,7 @@ export function prepareMonths(results:Result[],trips:TripMatch[],additions:Audit
   });
 }
 export type MonthReport=ReturnType<typeof prepareMonths>[number];
-export function monthlySheets(months:MonthReport[]):Sheet[]{
+function monthlySheets(months:MonthReport[]):Sheet[]{
   return [...months.flatMap(m=>[m.primary,m.secondary]),{
     name:"Review",header:["Month","Movement","S.No","Dispatch row","Trip No","VIN Number","Status","Check","TVPFret file and row"],
     rows:months.flatMap(m=>m.review)
@@ -95,7 +94,7 @@ export function monthlySheets(months:MonthReport[]):Sheet[]{
 export async function monthlyWorkbook(months:MonthReport[],audit?:Audit){
   const {workbook}=await import("./cns-export.ts");
   const selected=new Set(months.map(m=>m.month));
-  const include=(r:{month:string})=>selected.has(r.month)||r.month==="Review"&&selected.size===reportMonths.length;
+  const include=(r:{month:string})=>selected.has(r.month)||r.month==="Review"&&selected.size===dispatchMonths.length;
   const sheets=monthlySheets(months);
   if(audit){
     sheets.push(...dispatchSheets({checks:audit.checks.filter(include),loads:audit.loads.filter(include)}));

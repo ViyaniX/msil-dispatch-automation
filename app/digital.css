@@ -93,9 +93,8 @@ nav svg{color:var(--muted)}
 .workspace small,.workspace b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .logout{margin-left:auto}
 .db{background:var(--tint);color:var(--blue)}
-.fleet{height:auto;background:none;margin:0 20px 14px;color:var(--muted);font-size:11.5px}
+.fleet{margin:0 20px 14px;color:var(--muted);font-size:11.5px}
 .fleet b{color:var(--ink);margin-left:4px}
-.policy{font-weight:500;color:var(--muted);font-size:12px}
 @media(min-width:1001px){
   .compact .workspace .db,.compact .cns-chevron,.compact .page-finder :is(kbd,span){display:none}
   .compact .logout{margin:0}

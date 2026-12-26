@@ -1,4 +1,14 @@
-# TLI MSIL Digital · 24 December 2026
+# TLI MSIL Digital · 26 December 2026
+
+## Project cleanup and verification (26 December 2026)
+
+Removed the unreachable ERP page, obsolete billing export, unused styles and fleet artwork, and redundant email summary calculations. Reports & Export and Mismatch Report retain reconciliation results. Manual and scheduled mail now share the attachment builder and queue receipt checks. Next.js generates its ignored type file during typecheck. The Flask and Next.js launchers remain supported.
+
+The initial run had 12 failures, including two workbook timeouts. Updated tests and the operator guide to reflect this branch's existing Primary freight selection, optional 1070 and 1069 freight, six-sheet email reports and navigation. The two workbook tests have 30-second timeouts. No freight calculation or eligibility rule changed during cleanup.
+
+Final local checks passed on Node 24.19.0. ESLint and TypeScript passed, including unused local and parameter checks. Vitest passed 102 tests across eight files. All three standalone cloud mail tests passed. The static build generated three pages and all four local Chrome tests passed, including ERP mismatch review, exports and mobile layout. Python parsed the Flask launcher successfully.
+
+No live email, operational import or deployment took place. Hosted acceptance and live delivery confirmation remain pending. Verify the current freight mapping and report outputs with the operator before rollout.
 
 ## Bulk mismatch approval
 

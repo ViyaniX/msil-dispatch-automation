@@ -52,7 +52,7 @@ export function canRecordCns(j:Job){
 }
 // The monthly export identifies a direct BID delivery by group and Dealer Name.
 // A dealer name also appears on stockyard trips, so it cannot override the route.
-export const directGroups=["GUJ","KT","PUNE"];
+const directGroups=["GUJ","KT","PUNE"];
 export function pendingDirectTrips(s:State){
   const trips=new Set(Object.values(s.jobs).filter(j=>j.active&&j.origin==="BID"&&!j.code&&!j.cns&&!j.eligible&&
     j.dealer&&directGroups.includes(j.group)&&j.issues.includes("Destination requires review")&&

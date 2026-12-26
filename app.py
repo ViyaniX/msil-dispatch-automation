@@ -58,10 +58,6 @@ def home():
 def assets(name):
  return send_from_directory(P/'out/_next/static',name)
 
-@app.get('/fleet.svg')
-def artwork():
- return send_from_directory(P/'out','fleet.svg')
-
 @app.get('/transystem.png')
 def company_logo():
  return send_from_directory(P/'out','transystem.png')

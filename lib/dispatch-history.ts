@@ -16,7 +16,7 @@ export type Historical=Monthly&{source:Movement;dispatch:string;month:string;yea
 export type HistoryFile={file:string;id?:number;header?:number;grid?:string[][]};
 export type Batch=HistoryFile&{source:Movement;rows:Monthly[]};
 export type Snapshot={file:string;rows:Historical[];batches:Batch[];freight?:FreightBatch[];exits?:ExitBatch[]};
-export type Candidate=Monthly&{source:Movement;file:string;live?:boolean};
+type Candidate=Monthly&{source:Movement;file:string;live?:boolean};
 export type Result={record:Historical;status:"Matched"|"Review"|"Waiting";reason:string;matches:Candidate[]};
 export const inPeriod=(d:string)=>dateValid(d)&&d>="2026-03-01"&&d<"2026-12-01";
 

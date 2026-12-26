@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
-import {ArrowRight,Download,Printer} from "lucide-react";
+import {Download,Printer} from "lucide-react";
 import {displayDate,type State} from "../lib/cns-model";
 import {groupBy} from "../lib/cns-engine";
 import {columns,columnKeys,fiscal,fyMonths,fyName,issuesOf,metrics,official,ranges,registerSheet,summarySheet,totals,type Column,type RecordRow,type Review,type Snapshot} from "../lib/monthly";

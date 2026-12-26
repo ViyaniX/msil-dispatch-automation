@@ -1,7 +1,7 @@
 import {join} from "node:path";
 import {existsSync,statSync,readFileSync,writeFileSync,renameSync,unlinkSync} from "node:fs";
 import {createHash} from "node:crypto";
-import {cloudReady,cloudReceipt,draftName,dueDay,publishDraft,publishManual} from "./cns-cloud-mail.ts";
+import {cloudName,cloudReady,cloudReceipt,draftName,dueDay,publishDraft,publishManual} from "./cns-cloud-mail.ts";
 import {DatabaseSync} from "node:sqlite";
 import {z} from "zod";
 import {businessKey,expectedConsignor,istDay,displayDate,type Job} from "./cns-model.ts";
@@ -78,6 +78,42 @@ export async function afterCnsCommit(result:{status:number;body:Record<string,un
   }
 }
 
+function syncQueueReceipts(db:DatabaseSync,root:string){
+  for(const row of db.prepare("select distinct batch from outlook_items where status in ('Queued','Reserved')").all()){
+    const name=cloudName(String(row.batch));
+    if(existsSync(join(root,"Sent",name)))db.prepare("update outlook_items set status='Sent' where batch=?").run(row.batch);
+    else if(existsSync(join(root,"Failed",name)))db.prepare("update outlook_items set status='Review required' where batch=?").run(row.batch);
+  }
+}
+
+// Only a transition from blank to issued after setup qualifies. Corrections alone never enroll old records.
+function issuedSince(db:DatabaseSync,since:number){
+  return new Set(db.prepare(`select distinct item from cns_changes where entity='job' and version>?
+      and coalesce(json_extract(before_value,'$.cns'),'')='' and json_extract(after_value,'$.cns')<>''`).all(since).map(r=>String(r.item)));
+}
+
+function reportScopes(all:Job[],jobs:Job[],today:string){
+  const month=today.slice(0,7);
+  const year=Number(today.slice(0,4))-(Number(today.slice(5,7))<4?1:0);
+  const months=[...new Set([month,...jobs.map(j=>j.created.slice(0,7))])];
+  return [
+    ...months.map(m=>({name:"MSIL_CNS_"+m+".xlsx",items:all.filter(j=>j.created.startsWith(m))})),
+    {name:"MSIL_CNS_FY_"+year+"-"+(year+1)+".xlsx",items:all.filter(j=>j.created>=year+"-04-01"&&j.created<(year+1)+"-04-01")}
+  ];
+}
+
+async function reportAttachments(reports:ReturnType<typeof reportScopes>,now:number){
+  const {workbook}=await import("./cns-export.ts");
+  return Promise.all(reports.map(async ({name,items})=>{
+    const file=await (await workbook(sharedCnsSheets(items),now,true)).xlsx.writeBuffer();
+    return {Name:name,ContentBytes:Buffer.from(file).toString("base64")};
+  }));
+}
+
+function reportSubject(jobs:Job[],today:string){
+  return defaults.subject+" | "+displayDate(today)+" | "+jobs.length+" New CNS";
+}
+
 // One locally prepared draft; a serial cloud flow claims each batch ID once before sending.
 // The cloud archives the exact claimed payload. The ledger records only the item keys in that
 // receipt, not keys added to a newer draft while OneDrive was syncing.
@@ -93,11 +129,7 @@ async function prepareCloud(path:string,manual:boolean,version?:number){
     if(manual&&version!==c.version)return "Settings changed. Reload before sending.";
     if(!c.version)return "Save valid Outlook settings first.";
     // Legacy manual queue outcomes must still be honored after migrating to cloud scheduling.
-    for(const row of db.prepare("select distinct batch from outlook_items where status in ('Queued','Reserved')").all()){
-      const name="MSIL_CNS_"+String(row.batch)+".json";
-      if(existsSync(join(root,"Sent",name)))db.prepare("update outlook_items set status='Sent' where batch=?").run(row.batch);
-      else if(existsSync(join(root,"Failed",name)))db.prepare("update outlook_items set status='Review required' where batch=?").run(row.batch);
-    }
+    syncQueueReceipts(db,root);
     let stage=db.prepare("select * from outlook_stage where id=1").get();
     if(stage){
       const receipt=cloudReceipt(root,String(stage.batch));
@@ -119,8 +151,7 @@ async function prepareCloud(path:string,manual:boolean,version?:number){
     }
     const valid=auth.sender===c.sender&&!!addresses(c.to).length;
     const requested=valid&&(manual||!!(stage?.manual&&stage.version===c.version));
-    const created=new Set(db.prepare(`select distinct item from cns_changes where entity='job' and version>?
-      and coalesce(json_extract(before_value,'$.cns'),'')='' and json_extract(after_value,'$.cns')<>''`).all(c.since).map(r=>String(r.item)));
+    const created=issuedSince(db,c.since);
     const reported=new Set(db.prepare("select item from outlook_items").all().map(r=>String(r.item)));
     const all:Job[]=db.prepare("select payload from cns_requirements where cns is not null order by trip,customer").all()
       .map(r=>JSON.parse(String(r.payload)) as Job).filter(matchedForBilling);
@@ -149,26 +180,15 @@ async function prepareCloud(path:string,manual:boolean,version?:number){
     const inactive={batchId:batch,enabled:false,manual:false,dueDate:dueDay(now),itemKeys:[],to:"",cc:"",subject:"",body:"",attachments:[]};
     publishDraft(root,inactive);
     if(valid&&jobs.length&&(c.enabled||requested)){
-      const today=istDay(now),month=today.slice(0,7);
-      const year=Number(today.slice(0,4))-(Number(today.slice(5,7))<4?1:0);
-      const monthly=all.filter(j=>j.created.startsWith(month)),fiscal=all.filter(j=>j.created>=year+"-04-01"&&j.created<(year+1)+"-04-01");
-      const scopes=[...new Set([month,...jobs.map(j=>j.created.slice(0,7))])];
-      const reports=[...scopes.map(m=>({name:"MSIL_CNS_"+m+".xlsx",items:all.filter(j=>j.created.startsWith(m))})),
-        {name:"MSIL_CNS_FY_"+year+"-"+(year+1)+".xlsx",items:fiscal}];
-      let attachments=cached&&cached.length===reports.length&&cached.every((a,i)=>a.Name===reports[i].name)?cached:undefined;
-      if(!attachments){
-        const {workbook}=await import("./cns-export.ts");
-        attachments=await Promise.all(reports.map(async report=>{
-          const file=await (await workbook(sharedCnsSheets(report.items),now,true)).xlsx.writeBuffer();
-          return {Name:report.name,ContentBytes:Buffer.from(file).toString("base64")};
-        }));
-      }
+      const today=istDay(now),reports=reportScopes(all,jobs,today);
+      const attachments=cached&&cached.length===reports.length&&cached.every((a,i)=>a.Name===reports[i].name)
+        ?cached:await reportAttachments(reports,now);
       if(read(db).config.version!==c.version)return "Settings changed. Draft will refresh on the next request.";
       if(cloudReceipt(root,batch))return "Cloud already claimed this batch. Check its delivery result.";
       const payload={batchId:batch,enabled:c.enabled,manual:requested,dueDate:dueDay(now),itemKeys:jobs.map(key),
         to:addresses(c.to).join(";"),cc:addresses(c.cc).join(";"),
-        subject:"TLI – MSIL | CNS Creation Report | "+displayDate(today)+" | "+jobs.length+" New CNS",
-        body:reportHtml(jobs,monthly,fiscal,today),attachments};
+        subject:reportSubject(jobs,today),
+        body:reportHtml(jobs,today),attachments};
       if(Buffer.byteLength(JSON.stringify(payload))>45000000){setStatus("Cloud draft too large. Export manually.");return "Cloud draft too large. Export manually.";}
       if(requested){
         if(!publishManual(root,payload))return "This batch is already queued or claimed. Check its delivery result.";
@@ -199,16 +219,8 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
     if(manual&&version!==c.version)return "Settings changed. Reload before sending.";
     const auth=credentials();
     if(!auth||auth.sender!==c.sender||!addresses(c.to).length)return "Outlook paused. Check server credentials and confirm the sender.";
-    if(auth.folder){
-      for(const row of db.prepare("select distinct batch from outlook_items where status in (\'Queued\',\'Reserved\')").all()){
-        const id=String(row.batch),name="MSIL_CNS_"+id+".json";
-        if(existsSync(join(auth.folder,"Sent",name)))db.prepare("update outlook_items set status=\'Sent\' where batch=?").run(id);
-        else if(existsSync(join(auth.folder,"Failed",name)))db.prepare("update outlook_items set status=\'Review required\' where batch=?").run(id);
-      }
-    }
-    // Only a transition from blank to issued after approval qualifies. Corrections alone never enroll old records.
-    const created=new Set(db.prepare(`select distinct item from cns_changes where entity='job' and version>?
-      and coalesce(json_extract(before_value,'$.cns'),'')='' and json_extract(after_value,'$.cns')<>''`).all(c.since).map(r=>String(r.item)));
+    if(auth.folder)syncQueueReceipts(db,auth.folder);
+    const created=issuedSince(db,c.since);
     const batch=crypto.randomUUID(),jobs:Job[]=[];
     const claim=db.prepare("insert or ignore into outlook_items values(?,?,'Reserved',?)");
     for(const r of db.prepare("select payload from cns_requirements where version>? and cns is not null").all(c.since)){
@@ -218,10 +230,7 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
     }
     if(!jobs.length){db.exec("commit");return manual?"No new eligible CNS to send.":undefined;}
     const all:Job[]=db.prepare("select payload from cns_requirements where cns is not null").all().map(r=>JSON.parse(String(r.payload)) as Job).filter(matchedForBilling);
-    const today=istDay(Date.now()),month=today.slice(0,7);
-    const year=Number(today.slice(0,4))-(Number(today.slice(5,7))<4?1:0);
-    const monthly=all.filter(j=>j.created.startsWith(month));
-    const fiscal=all.filter(j=>j.created>=year+"-04-01"&&j.created<(year+1)+"-04-01");
+    const now=Date.now(),today=istDay(now);
     db.exec("commit");
     let uncertain=false,stage="Excel attachment generation";
     function finish(status:string,retry=false){
@@ -233,25 +242,19 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
       return status;
     }
     try{
-      const {workbook}=await import("./cns-export.ts");
-      const scopes=[...new Set([month,...jobs.map(j=>j.created.slice(0,7))])];
-      const reports=[...scopes.map(m=>({name:"MSIL_CNS_"+m+".xlsx",items:all.filter(j=>j.created.startsWith(m))})),{name:"MSIL_CNS_FY_"+year+"-"+(year+1)+".xlsx",items:fiscal}];
-      const attachments=await Promise.all(reports.map(async report=>{
-        const file=await (await workbook(sharedCnsSheets(report.items,report.name.includes("_FY_")?Array.from({length:12},(_,i)=>new Date(Date.UTC(year,3+i,1)).toISOString().slice(0,7)):[report.name.slice(9,16)]),Date.now(),true)).xlsx.writeBuffer();
-        return {"@odata.type":"#microsoft.graph.fileAttachment",name:report.name,contentType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",contentBytes:Buffer.from(file).toString("base64")};
-      }));
+      const files=await reportAttachments(reportScopes(all,jobs,today),now);
       if(auth.folder){
         stage="OneDrive queue preparation";
-        const subject="TLI – MSIL | CNS Creation Report | "+displayDate(today)+" | "+jobs.length+" New CNS",html=reportHtml(jobs,monthly,fiscal,today);
-        const payload=JSON.stringify({batchId:batch,to:addresses(c.to).join(";"),cc:addresses(c.cc).join(";"),subject,body:html,bodyHtml:html,htmlBody:html,attachments:attachments.map(a=>({Name:a.name,ContentBytes:a.contentBytes}))});
+        const subject=reportSubject(jobs,today),html=reportHtml(jobs,today);
+        const payload=JSON.stringify({batchId:batch,to:addresses(c.to).join(";"),cc:addresses(c.cc).join(";"),subject,body:html,bodyHtml:html,htmlBody:html,attachments:files});
         if(Buffer.byteLength(payload)>45000000)return finish("Queue file too large. Export manually.",true);
         if(read(db).config.version!==c.version)return finish("Settings changed. Submission cancelled.",true);
-        const name="MSIL_CNS_"+batch+".json",temp=join(auth.folder,name+".tmp");
+        const name=cloudName(batch),temp=join(auth.folder,name+".tmp");
         try{writeFileSync(temp,payload,{flag:"wx"});renameSync(temp,join(auth.folder,"Pending",name));uncertain=true;}catch(e){try{unlinkSync(temp);}catch{}throw e;}
         finish("Queued",false);
         return "Queued "+jobs.length+" CNS records for Power Automate. Check flow history for delivery.";
       }
-      if(attachments.reduce((n,a)=>n+a.contentBytes.length,0)>3700000)return finish("Reports too large for Outlook. Review and export manually.",true);
+      if(files.reduce((n,a)=>n+a.ContentBytes.length,0)>3700000)return finish("Reports too large for Outlook. Review and export manually.",true);
       stage="Microsoft Graph authentication";
       const token=await send("https://login.microsoftonline.com/"+auth.tenant+"/oauth2/v2.0/token",{
         method:"POST",redirect:"error",signal:AbortSignal.timeout(12000),
@@ -260,9 +263,13 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
       const value=token.ok&&tokenData.access_token;
       if(!value){const code=String(tokenData.error_codes?.[0]??tokenData.error??"unknown").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,80);return finish("Microsoft Graph authentication failed (HTTP "+token.status+", "+code+"). Check tenant, client ID and secret VALUE.",true);}
       stage="Email body preparation";
+      const attachments=files.map(({Name,ContentBytes})=>({
+        "@odata.type":"#microsoft.graph.fileAttachment",name:Name,
+        contentType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",contentBytes:ContentBytes
+      }));
       const recipients=(s:string)=>addresses(s).map(address=>({emailAddress:{address}}));
-      const body=JSON.stringify({message:{subject:"TLI – MSIL | CNS Creation Report | "+displayDate(today)+" | "+jobs.length+" New CNS",toRecipients:recipients(c.to),ccRecipients:recipients(c.cc),
-        body:{contentType:"HTML",content:reportHtml(jobs,monthly,fiscal,today)},attachments}});
+      const body=JSON.stringify({message:{subject:reportSubject(jobs,today),toRecipients:recipients(c.to),ccRecipients:recipients(c.cc),
+        body:{contentType:"HTML",content:reportHtml(jobs,today)},attachments}});
       if(read(db).config.version!==c.version)return finish("Outlook settings changed. Submission cancelled.",true);
       uncertain=true;
       const response=await send("https://graph.microsoft.com/v1.0/users/"+encodeURIComponent(c.sender)+"/sendMail",{
@@ -276,7 +283,7 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
   }finally{db.close();}
 }
 
-function reportHtml(jobs:Job[],_monthly:Job[],_fiscal:Job[],today:string){
+function reportHtml(jobs:Job[],today:string){
   const esc=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]??c));
   const primary=jobs.filter(j=>j.origin==="BID"),secondary=jobs.filter(j=>j.origin==="TVPB");
   const cell=(v:unknown,bg="",fg="#253746",bold=false)=>'<td style="border:1px solid #dce5e8;padding:9px;overflow-wrap:break-word;color:'+fg+';'+(bg?'background-color:'+bg+';':'')+(bold?'font-weight:bold;':'')+'">'+esc(v)+'</td>';
@@ -284,7 +291,7 @@ function reportHtml(jobs:Job[],_monthly:Job[],_fiscal:Job[],today:string){
   const table=(items:Job[],sec:boolean)=>{
     if(!items.length)return "";
     const headers=["Trip No.","ERP Code",...(sec?["Consignor Name"]:[]),"CNS Number","CNS Date"];
-    return '<h3 style="font-size:15px;padding-left:9px;border-left:4px solid '+(sec?"#B2DC23":"#02B1F6")+';color:'+("#253746")+'">'+(sec?"Secondary Movement — TVPB":"Primary Movement — BID")+'</h3>'+grid("<tr>"+headers.map(h=>cell(h,"#183E56","#FFFFFF",true)).join("")+"</tr>"+items.map((j,i)=>"<tr>"+[j.trip,j.code,...(sec?[expectedConsignor(j)]:[]),j.cns,displayDate(j.created)].map((v,k)=>cell(v,i%2?"#F1F5F9":"#ffffff",k===(sec?3:2)?"#007DAF":"#253746",k===(sec?3:2))).join("")+"</tr>").join(""));
+    return '<h3 style="font-size:15px;padding-left:9px;border-left:4px solid '+(sec?"#B2DC23":"#02B1F6")+';color:#253746">'+(sec?"Secondary Movement — TVPB":"Primary Movement — BID")+'</h3>'+grid("<tr>"+headers.map(h=>cell(h,"#183E56","#FFFFFF",true)).join("")+"</tr>"+items.map((j,i)=>"<tr>"+[j.trip,j.code,...(sec?[expectedConsignor(j)]:[]),j.cns,displayDate(j.created)].map((v,k)=>cell(v,i%2?"#F1F5F9":"#ffffff",k===(sec?3:2)?"#007DAF":"#253746",k===(sec?3:2))).join("")+"</tr>").join(""));
   };
   const metrics=[["New CNS",jobs.length,"#102D40","#FFFFFF","#02B1F6"],["Primary",primary.length,"#EAF6FC","#007DAF","#02B1F6"],["Secondary",secondary.length,"#F2F7E5","#4D6714","#B2DC23"]].map(([label,count,bg,fg,accent])=>'<td width="33%" bgcolor="'+bg+'" style="background-color:'+bg+';padding:14px;color:'+fg+';font-size:13px;border:4px solid #FFFFFF">'+label+'<br><b style="font-size:30px;color:'+fg+'">'+String(count).padStart(2,"0")+'</b><table width="30" cellspacing="0" cellpadding="0"><tr><td height="3" bgcolor="'+accent+'" style="font-size:0;line-height:3px">&nbsp;</td></tr></table></td>').join("");
   return '<div style="font-family:Segoe UI,Arial,sans-serif;color:#202020;font-size:14px;width:100%"><table width="100%" cellspacing="0" cellpadding="0" style="background-color:#102D40"><tr><td style="padding:18px;color:#FFFFFF;font-size:22px;font-weight:bold">CNS Creation Report</td><td align="right" style="padding:18px;color:#D5E4EE;font-size:12px">'+esc(displayDate(today))+'</td></tr></table><table width="100%" cellspacing="0" cellpadding="0"><tr><td width="75%" height="4" bgcolor="#02B1F6" style="font-size:0;line-height:4px">&nbsp;</td><td width="25%" height="4" bgcolor="#B2DC23" style="font-size:0;line-height:4px">&nbsp;</td></tr></table><p>Dear Team,</p><p>Please find the newly created and ERP-matched CNS details for billing processing.</p>'+grid("<tr>"+metrics+"</tr>")+table(primary,false)+table(secondary,true)+'<p>Please refer to the attached monthly and FY consolidated reports for complete CNS details.</p><table width="100%" cellspacing="0" cellpadding="0"><tr><td width="65%" height="4" bgcolor="#102D40" style="font-size:0;line-height:4px">&nbsp;</td><td width="25%" height="4" bgcolor="#02B1F6" style="font-size:0;line-height:4px">&nbsp;</td><td width="10%" height="4" bgcolor="#B2DC23" style="font-size:0;line-height:4px">&nbsp;</td></tr></table></div>';

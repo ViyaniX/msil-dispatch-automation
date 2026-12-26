@@ -161,7 +161,7 @@ export type Settings={addresses:{TVPB:string;TVPN:string};customers:{name:string
   dealerGroups:string[];branch:string;tli:string[];billed:string[];notBill:string[];pending:string[]};
 export type Input={merged?:string[];line:number;fields:Fields;cells?:string[]};
 export type Difference={field:string;system:string;erp:string};
-export type Verdict=Difference&{decision:"Approve"|"Reject";actor:string;at:string;reason:string;branch:string;cns:string;code:string};
+type Verdict=Difference&{decision:"Approve"|"Reject";actor:string;at:string;reason:string;branch:string;cns:string;code:string};
 export const equivalentField=(field:string)=>field==="Consignee Name Mismatch"||field==="Consignee Address Mismatch";
 export function correctionKey(field:string,code:string){
   switch(field){
@@ -171,10 +171,10 @@ export function correctionKey(field:string,code:string){
     case "Invoice Date Mismatch":return "invoice";
   }
 }
-export type CorrectionKey=NonNullable<ReturnType<typeof correctionKey>>;
-export type Raw={headers:string[];values:string[]};
+type CorrectionKey=NonNullable<ReturnType<typeof correctionKey>>;
+type Raw={headers:string[];values:string[]};
 export type Evidence=Input&{meta?:import("./monthly.ts").Meta;source:Source;file:string;at:string;error?:string;raw?:Raw};
-export type SecondaryInfo={
+type SecondaryInfo={
   matched:boolean;sourceDate:string;podDate:string;dealerCode:string;
   carrierCode:string;carrierName:string;erpCustomer:string;sourceLines:number[];previousCodes?:string[];
 };
@@ -197,7 +197,7 @@ export function challanMovement(j:Pick<Job,"code"|"load"|"vehicle"|"secondLoad"|
     : {load:j.load,vehicle:j.vehicle};
 }
 
-export type Counts={total:number;inserted:number;updated:number;duplicate:number;rejected:number;ignored:number;matched:number;conflicting:number;unmatched:number};
+type Counts={total:number;inserted:number;updated:number;duplicate:number;rejected:number;ignored:number;matched:number;conflicting:number;unmatched:number};
 export type Log=Counts&{source:string;file:string;actor:string;at:string;status:string;errors:string[];reason:string;filled?:number;held?:number};
 export type State={work?:import("./monthly.ts").Ledger;organization?:string;version:number;settings:Settings;rows:Record<string,Evidence>;jobs:Record<string,Job>;logs:Log[]};
 export const initial=():State=>({version:0,rows:{},jobs:{},logs:[],settings:{addresses:{TVPB:stockyardConsignees.TVPB.address,TVPN:stockyardConsignees.TVPN.address},customers:[],dealerGroups:[],branch:"CBBN",

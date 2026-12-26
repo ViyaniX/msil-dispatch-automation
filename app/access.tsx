@@ -207,30 +207,30 @@ export function Accounts({user}:{user:User}) {
     } catch (e) {fail(message(e));} finally {wait(false);}
   }
   return <details className="roles">
-    <summary><UserPlus size={17}/>Team roles</summary>
+    <summary><UserPlus size={17}/>User Management</summary>
     <div className="stack">
       {(!hosted || editing) && <form key={editing?.email ?? accounts?.length} onSubmit={e=>{
         e.preventDefault();
         const form = new FormData(e.currentTarget);
-        void save({action:editing ? "assign" : "add",email:form.get("email"),role,...(local ? {password:form.get("password") || undefined} : {phone:normalizePhone(String(form.get("phone")))})});
+        void save({action:editing ? "assign" : "add",email:form.get("email"),role,...(local ? {password:form.get("password") || undefined,username:form.get("username") || undefined} : {phone:normalizePhone(String(form.get("phone")))})});
       }}>
         <label>{hosted ? "Account" : "Work email"}<input type={hosted ? "text" : "email"} required name="email" readOnly={!!editing} defaultValue={editing?.email}/></label>
-        {local ? <label>{editing?.username ? "Reset password (optional)" : "Initial password"}
+        {local ? <><label>Username<input name="username" required={!editing?.username} readOnly={!!editing?.username} defaultValue={editing?.username ?? ""} minLength={3} maxLength={254} pattern="[a-zA-Z0-9][a-zA-Z0-9._@\\-]*" autoComplete="off" placeholder="e.g. billing01"/></label><label>{editing?.username ? "Reset password (optional)" : "Initial password"}
           <input type="password" name="password" autoComplete="new-password" required={!editing?.username} minLength={12} maxLength={256} placeholder="At least 12 characters"/>
-        </label> : <label>Team member mobile<input type="tel" name="phone" placeholder="+91  00000 00000" maxLength={22}
+        </label></> : <label>Team member mobile<input type="tel" name="phone" placeholder="+91  00000 00000" maxLength={22}
           required readOnly={hosted} defaultValue={editing?.phone ?? ""}/></label>}
         <label>Role<select value={role} onChange={e=>choose(e.target.value as Account["role"])}>
           {roles.map(r=><option key={r}>{r}</option>)}</select></label>
         <p>{descriptions[role]}</p>
         <div className="flex">
-          <button className="primary" disabled={busy || !accounts}>{editing?.state==="Disabled" ? "Enable and save" : "Save role"}</button>
+          <button className="primary" disabled={busy || !accounts}>{editing?.state==="Disabled" ? "Enable and save" : editing ? "Save changes" : "Create user"}</button>
           {editing && <button type="button" className="link" onClick={()=>select()}>Cancel</button>}
         </div>
       </form>}
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {accounts?.map(a=><div key={a.email} className="between role-row">
-        <div><b>{a.username || a.email}</b><small>{a.role} · {a.state}</small></div>
+        <div><b>{a.username || a.email}</b><small>{a.role} · {a.state}</small>{a.username && <small>{a.email}</small>}</div>
         {a.email===user.email ? <small>You</small> : <div className="flex">
           <button className="link" disabled={busy} onClick={()=>select(a)}>Edit</button>
           {a.state!=="Disabled" && <button className="link" disabled={busy} onClick={()=>{

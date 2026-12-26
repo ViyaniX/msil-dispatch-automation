@@ -1,5 +1,11 @@
 # TLI MSIL Digital · 26 December 2026
 
+## Mobile responsive refinement (26 December 2026)
+
+Improved phone and tablet layouts on the cloud branch: constrained workspace width and independently scrollable large tables, stacked filter controls and forms, readable two-column phone dashboard metrics, wrapped touch-size actions, smaller login hero, safe-area spacing, scrollable account dialogs, and drawer keyboard focus with accessible expanded state. Desktop layout and business rules remain unchanged. Cloudflare deployment 8069b5e8-adde-41da-baa6-675dc9f88197 succeeded after ESLint, TypeScript, 109 Vitest tests in nine files and the static build. The live custom-domain dashboard and CNS Email Reporting page load successfully. The connected browser did not apply its requested 390px viewport; physical-phone and multi-breakpoint Playwright acceptance still need to be run. The current authorized origin is `https://msil.viyanix.com`.
+
+Verified that the Power Automate Request trigger is listed under Built-in tools in the signed-in tenant. No new flow was saved, no license or trial was purchased, and no emails were sent. The operator chose to retain the existing OneDrive/Outlook automation and implement mobile refinements only. Hosted Outlook sending remains unavailable; online monthly and FY Excel download controls remain available. Existing local data/configuration is unchanged.
+
 ## Hosted staging verification (26 December 2026)
 
 The Cloudflare Pages staging portal has deployed successfully from the separate cloud branch. The diagnostic build passed ESLint, TypeScript, 109 Vitest tests across nine files, and the hosted build. Supabase schema migrations and Admin login were verified. The `cns_load(uuid,text)` database RPC exists and returned a JSON object in a read-only service-role diagnostic. The initial live 503 was resolved after the authorized operator replaced the encrypted `TLI_DB_SECRET` in Cloudflare and deployment 74bb7b31-5dce-4c63-baff-3f451af79942 succeeded.

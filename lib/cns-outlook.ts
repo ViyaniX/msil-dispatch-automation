@@ -1,5 +1,7 @@
 import {join} from "node:path";
 import {existsSync,statSync,writeFileSync,renameSync,unlinkSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {cloudReady,cloudReceipt,draftName,dueDay,publishDraft} from "./cns-cloud-mail.ts";
 import {DatabaseSync} from "node:sqlite";
 import {z} from "zod";
 import {businessKey,expectedConsignor,istDay,displayDate,type Job} from "./cns-model.ts";
@@ -8,6 +10,7 @@ import {sharedCnsSheets,matchedForBilling} from "./cns-reports.ts";
 export const outlookSchema=`
 create table if not exists outlook_config(id integer primary key, payload text not null, status text not null);
 create table if not exists outlook_items(item text primary key, batch text not null, status text not null, at integer not null);
+create table if not exists outlook_stage(id integer primary key, batch text not null, manual integer not null, version integer not null, fingerprint text not null);
 `;
 const defaults={enabled:false,to:"",cc:"",subject:"TLI – MSIL | CNS Creation Report",version:0,since:0,sender:""};
 function read(db:DatabaseSync){
@@ -25,7 +28,7 @@ function credentials(){
 const addresses=(s:string)=>[...new Set(s.split(/[,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
 export function outlookSettings(db:DatabaseSync,input:Record<string,unknown>,actor:string,now:number){
   const {config,status}=read(db),auth=credentials();
-  const view=(c:typeof defaults)=>({status:200,body:{...c,subject:defaults.subject,status,ready:!!auth,sender:auth?.sender||""}});
+  const view=(c:typeof defaults)=>({status:200,body:{...c,subject:defaults.subject,status,ready:!!auth,cloudQueue:cloudReady(auth?.folder),autoReady:!!auth&&(!auth.folder||cloudReady(auth.folder)),sender:auth?.sender||""}});
   if(input.op==="outlookRead")return view(config);
   if(input.op==="outlookSend"){
     if(input.version!==config.version||!auth||auth.sender!==config.sender||!addresses(config.to).length)return {status:400,body:{error:"Save valid Outlook settings before sending."}};
@@ -35,6 +38,7 @@ export function outlookSettings(db:DatabaseSync,input:Record<string,unknown>,act
   const parsed=z.object({enabled:z.boolean(),to:z.string().max(1000),cc:z.string().max(1000),subject:z.string().trim().min(1).max(150).regex(/^[^\r\n]+$/)}).safeParse(input);
   if(!parsed.success)return {status:400,body:{error:"Check the subject and recipient fields."}};
   const {enabled}=parsed.data,to=addresses(parsed.data.to),cc=addresses(parsed.data.cc).filter(x=>!to.includes(x));
+  if(enabled&&auth?.folder&&!cloudReady(auth.folder))return {status:400,body:{error:"Complete the scheduled cloud flow setup before enabling Auto Mail."}};
   if((enabled&&(!auth||!to.length||input.sender!==auth.sender))||!z.array(z.string().email()).max(30).safeParse([...to,...cc]).success)
     return {status:400,body:{error:"Check Outlook setup and enter valid billing addresses (up to 30)."}};
   const next={enabled,subject:defaults.subject,to:to.join(", "),cc:cc.join(", "),sender:auth?.sender||"",version:config.version+1,
@@ -44,16 +48,123 @@ export function outlookSettings(db:DatabaseSync,input:Record<string,unknown>,act
   return view(next);
 }
 
+const databasePath=()=>join(process.cwd(),"data","access","accounts.sqlite");
+let preparation:Promise<unknown>=Promise.resolve();
+function prepareSerial(path:string,manual=false,version?:number){
+  const task=preparation.then(()=>prepareCloud(path,manual,version));
+  preparation=task.catch(()=>undefined);
+  return task;
+}
 export async function afterCnsCommit(result:{status:number;body:Record<string,unknown>},input:unknown){
   const cmd=input as {action?:string;op?:string}|undefined;
-  if(cmd?.action==="cns"&&cmd.op==="outlookSend"&&result.status===200&&result.body.manualMail===true){
-    try{result.body.mailNotice=await deliverOutlook(join(process.cwd(),"data","access","accounts.sqlite"),fetch,true,Number(result.body.version));}catch{result.body.mailNotice="Check Outlook status before retrying.";}
+  if(cmd?.action!=="cns"||result.status!==200)return;
+  const requested=cmd.op==="outlookSend"&&result.body.manualMail===true;
+  if(requested){
+    try{result.body.mailNotice=await deliverOutlook(databasePath(),fetch,true,Number(result.body.version));}
+    catch{result.body.mailNotice="Check Outlook status before retrying.";}
     delete result.body.manualMail;return;
   }
-  // Automatic delivery is invoked by the external scheduled task, never by a data edit.
+  if(cloudReady(credentials()?.folder)&&!["preview","export","history","links","team","dispatchArchive"].includes(cmd.op||"")){
+    try{
+      await prepareSerial(databasePath());
+      if(cmd.op==="outlookRead"||cmd.op==="outlookSave"){
+        const db=new DatabaseSync(databasePath());
+        try{result.body.status=read(db).status;}finally{db.close();}
+      }
+    }catch{
+      if(cmd.op==="outlookRead"||cmd.op==="outlookSave")result.body.status="Cloud draft preparation failed. Check OneDrive and retry.";
+      else result.body.mailNotice="CNS saved, but automatic mail preparation failed. Check Outlook setup.";
+    }
+  }
+}
+
+// One locally prepared draft; a serial cloud flow claims each batch ID once before sending.
+// The cloud archives the exact claimed payload. The ledger records only the item keys in that
+// receipt, not keys added to a newer draft while OneDrive was syncing.
+async function prepareCloud(path:string,manual:boolean,version?:number){
+  const auth=credentials();
+  if(!auth?.folder||!cloudReady(auth.folder))return "Cloud scheduler setup is incomplete.";
+  const root=auth.folder,db=new DatabaseSync(path);
+  const now=Date.now();
+  const setStatus=(status:string)=>db.prepare("update outlook_config set status=? where id=1").run(new Date().toISOString()+" · "+status);
+  try{
+    db.exec("pragma busy_timeout=5000");
+    const {config:c}=read(db);
+    if(manual&&version!==c.version)return "Settings changed. Reload before sending.";
+    if(!c.version)return "Save valid Outlook settings first.";
+    // Legacy manual queue outcomes must still be honored after migrating to cloud scheduling.
+    for(const row of db.prepare("select distinct batch from outlook_items where status in ('Queued','Reserved')").all()){
+      const name="MSIL_CNS_"+String(row.batch)+".json";
+      if(existsSync(join(root,"Sent",name)))db.prepare("update outlook_items set status='Sent' where batch=?").run(row.batch);
+      else if(existsSync(join(root,"Failed",name)))db.prepare("update outlook_items set status='Review required' where batch=?").run(row.batch);
+    }
+    let stage=db.prepare("select * from outlook_stage where id=1").get();
+    if(stage){
+      const receipt=cloudReceipt(root,String(stage.batch));
+      if(receipt==="Processing"){setStatus("Cloud delivery in progress. Check flow history.");return "Cloud delivery already in progress. Check flow history before retrying.";}
+      if(receipt){
+        db.exec("begin immediate");
+        try{
+          const mark=db.prepare("insert or ignore into outlook_items values(?,?,?,?)");
+          for(const key of receipt.itemKeys)mark.run(key,stage.batch,receipt.status,now);
+          db.prepare("delete from outlook_stage where id=1").run();
+          setStatus(receipt.status+" · "+receipt.itemKeys.length+" CNS");db.exec("commit");
+        }catch(e){db.exec("rollback");throw e;}
+        stage=undefined;
+      }
+    }
+    const valid=auth.sender===c.sender&&!!addresses(c.to).length;
+    const requested=valid&&(manual||!!(stage?.manual&&stage.version===c.version));
+    const created=new Set(db.prepare(`select distinct item from cns_changes where entity='job' and version>?
+      and coalesce(json_extract(before_value,'$.cns'),'')='' and json_extract(after_value,'$.cns')<>''`).all(c.since).map(r=>String(r.item)));
+    const reported=new Set(db.prepare("select item from outlook_items").all().map(r=>String(r.item)));
+    const all:Job[]=db.prepare("select payload from cns_requirements where cns is not null order by trip,customer").all()
+      .map(r=>JSON.parse(String(r.payload)) as Job).filter(matchedForBilling);
+    const key=(j:Job)=>JSON.stringify([j.trip,j.code,j.cns]);
+    const eligible=new Set(db.prepare("select payload from cns_requirements where version>? and cns is not null").all(c.since).map(r=>key(JSON.parse(String(r.payload)))));
+    const jobs=all.filter(j=>eligible.has(key(j))&&created.has(businessKey(j.trip,j.code))&&!reported.has(key(j)));
+    const batch=String(stage?.batch||crypto.randomUUID());
+    const fingerprint=createHash("sha256").update(JSON.stringify([c.version,requested,istDay(now),jobs,all])).digest("hex");
+    const current=join(root,"Scheduled",draftName);
+    if(stage?.fingerprint===fingerprint&&existsSync(current))
+      return jobs.length?(requested?"Manual delivery requested. Cloud flow will pick it up.":"Draft prepared for the scheduled flow."):"No new eligible CNS to send.";
+    if(!stage)db.prepare("insert into outlook_stage values(1,?,?,?,?)").run(batch,Number(requested),c.version,"");
+    else db.prepare("update outlook_stage set manual=?,version=?,fingerprint='' where id=1").run(Number(requested),c.version);
+    // First publish a non-sendable snapshot; a failed rebuild must not leave outdated data eligible.
+    const inactive={batchId:batch,enabled:false,manual:false,dueDate:dueDay(now),itemKeys:[],to:"",cc:"",subject:"",body:"",attachments:[]};
+    publishDraft(root,inactive);
+    if(valid&&jobs.length&&(c.enabled||requested)){
+      const today=istDay(now),month=today.slice(0,7);
+      const year=Number(today.slice(0,4))-(Number(today.slice(5,7))<4?1:0);
+      const monthly=all.filter(j=>j.created.startsWith(month)),fiscal=all.filter(j=>j.created>=year+"-04-01"&&j.created<(year+1)+"-04-01");
+      const {workbook}=await import("./cns-export.ts");
+      const scopes=[...new Set([month,...jobs.map(j=>j.created.slice(0,7))])];
+      const reports=[...scopes.map(m=>({name:"MSIL_CNS_"+m+".xlsx",items:all.filter(j=>j.created.startsWith(m))})),
+        {name:"MSIL_CNS_FY_"+year+"-"+(year+1)+".xlsx",items:fiscal}];
+      const attachments=await Promise.all(reports.map(async report=>{
+        const file=await (await workbook(sharedCnsSheets(report.items),now,true)).xlsx.writeBuffer();
+        return {Name:report.name,ContentBytes:Buffer.from(file).toString("base64")};
+      }));
+      if(read(db).config.version!==c.version)return "Settings changed. Draft will refresh on the next request.";
+      if(cloudReceipt(root,batch))return "Cloud already claimed this batch. Check its delivery result.";
+      const payload={batchId:batch,enabled:c.enabled,manual:requested,dueDate:dueDay(now),itemKeys:jobs.map(key),
+        to:addresses(c.to).join(";"),cc:addresses(c.cc).join(";"),
+        subject:"TLI – MSIL | CNS Creation Report | "+displayDate(today)+" | "+jobs.length+" New CNS",
+        body:reportHtml(jobs,monthly,fiscal,today),attachments};
+      if(Buffer.byteLength(JSON.stringify(payload))>45000000){setStatus("Cloud draft too large. Export manually.");return "Cloud draft too large. Export manually.";}
+      publishDraft(root,payload);
+    }
+    db.prepare("update outlook_stage set fingerprint=? where id=1").run(fingerprint);
+    const status=!valid?"Cloud delivery paused. Check saved sender and recipients.":jobs.length?(requested?"Manual request staged · "+jobs.length+" CNS":c.enabled?"Auto draft prepared · "+jobs.length+" CNS":"Auto Mail OFF · "+jobs.length+" CNS awaiting manual delivery"):"No new eligible CNS";
+    setStatus(status);
+    return status;
+  }catch(e){setStatus("Cloud draft preparation failed. Check OneDrive and Outlook status.");throw e;}
+  finally{db.close();}
 }
 
 export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=false,version?:number){
+  if(cloudReady(credentials()?.folder))return prepareSerial(path,manual,version);
+  if(process.env.TLI_MAIL_CLOUD_SCHEDULER==="1"&&process.env.TLI_MAIL_QUEUE_DIR)return "Cloud scheduler setup incomplete. Check required OneDrive folders.";
   const db=new DatabaseSync(path);
   try{
     db.exec("pragma busy_timeout=5000; begin immediate");

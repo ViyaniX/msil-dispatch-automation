@@ -1,5 +1,11 @@
 # TLI MSIL Digital · 26 December 2026
 
+## Hosted staging verification (26 December 2026)
+
+The Cloudflare Pages staging portal has deployed successfully from the separate cloud branch. The latest diagnostic build passed ESLint, TypeScript, 109 Vitest tests across nine files, and the hosted build. Supabase schema migrations and the staging Admin login were verified. The `cns_load(uuid,text)` database RPC exists, grants execute to the service role, and returns a JSON object in a read-only test. However, the live workspace API still returns HTTP 503. Sanitized cloud function diagnostics identified the failing stage as `cns_load`, with no upstream HTTP status. Check the encrypted `TLI_DB_SECRET` binding against the authorized Supabase server key and redeploy before further acceptance. No credentials or customer records were logged, and no local operational data or mail configuration was changed.
+
+Production acceptance is still pending: live workspace load, Admin/Operations access tests, synthetic Excel preview/commit/duplicate/export and persistence, recovery/backup review, and organization authorization before any actual customer data is uploaded. Hosted Outlook delivery remains out of scope; the existing local setup is unchanged.
+
 ## Cloud staging password authentication (26 December 2026)
 
 Prepared a separate hosting branch with Supabase password login, current organization membership enforcement, Admin and Operations only, administrator-created accounts, and password changes. Work username is the prefix of the @transystem.co.in work email; users with other approved email domains enter the full address. User creation requires the same-origin Cloudflare account endpoint, authenticated Admin membership and a server-only key. Auth identities without a membership cannot access operational data. Keep the Supabase signup switch off and apply the new password migration only in a dedicated cloud project. No local SQLite data or mail settings were migrated. Cloudflare build and live access/Excel acceptance checks are required before operational use. Hosted Outlook mail remains unavailable.

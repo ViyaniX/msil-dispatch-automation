@@ -1,4 +1,4 @@
-import {useEffect,useState,type ReactNode} from "react";
+import {useEffect,useRef,useState,type ReactNode} from "react";
 import {ChevronRight,FileDown,FileUp,FolderKanban,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Search,Table2,Mail,LogOut,Menu,Moon,PanelLeft,Sun,UserRound,TriangleAlert,X} from "lucide-react";
 
 import {CompanyLogo} from "./company-logo";
@@ -28,6 +28,12 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   const [productivity,setProductivity]=useState(true);
   const [expanded,setExpanded] = useState(true);
   const [drawer, toggle] = useState(false);
+  const menuButton=useRef<HTMLButtonElement>(null),closeButton=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    if(!drawer)return;
+    closeButton.current?.focus();
+    return ()=>{menuButton.current?.focus();};
+  },[drawer]);
   const [profile, setProfile] = useState(false);
   const [finder,setFinder]=useState(false);
   const [query,setQuery]=useState("");
@@ -58,11 +64,11 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
 
   return <div className={"shell" + (compact ? " compact" : "") + (drawer ? " drawer" : "")} data-theme={dark ? "dark" : "light"}>
     {drawer && <button aria-label="Close menu" className="scrim" onClick={() => toggle(false)}/>}
-    <aside>
+    <aside id="portal-navigation" aria-label="Operations navigation">
       <div className="brand">
         <CompanyLogo/>
         <div><strong>TLI MSIL Digital</strong><small>Operations portal</small></div>
-        <button className="icon mobile" aria-label="Close navigation" onClick={() => toggle(false)}><X size={20}/></button>
+        <button className="icon mobile" ref={closeButton} aria-label="Close navigation" onClick={() => toggle(false)}><X size={20}/></button>
       </div>
       <button className="page-finder" aria-label="Find a page" title="Find a page" onClick={findPage}>
         <Search size={16}/><span>Find a page</span><kbd>Ctrl K</kbd>
@@ -104,7 +110,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           <button className="icon desktop" aria-label="Toggle sidebar" onClick={() => {
             collapse(!compact); localStorage.setItem("tli-nav", compact ? "wide" : "compact");
           }}><PanelLeft size={19}/></button>
-          <button className="icon mobile" aria-label="Open navigation" onClick={() => toggle(true)}><Menu size={21}/></button>
+          <button className="icon mobile" ref={menuButton} aria-label="Open navigation" aria-controls="portal-navigation" aria-expanded={drawer} onClick={() => toggle(true)}><Menu size={21}/></button>
           <span className="divider"/>
           <div className="portal-heading">
             <small>Productivity <ChevronRight size={12}/> CNS Management</small>

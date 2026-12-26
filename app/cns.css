@@ -300,3 +300,95 @@
 .cn-search-options{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:30;max-height:240px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 5px 18px #0002;padding:4px}
 .cn-search-options button,.cn-search-options span{display:block;width:100%;text-align:left;padding:8px;border:0;background:transparent;color:var(--ink)}
 .cn-search-options button:hover,.cn-search-options button:focus-visible{background:var(--soft)}
+
+/* Phone and tablet controls: keep the document width constrained; wide data lives
+   in its own scroll region, while all inputs and actions remain reachable. */
+@media screen and (max-width:1000px) {
+  .shell .stage,.shell .cns-main,.cn.cn-stack,.cn-stack>*,.cn .panel { min-width:0; max-width:100%; }
+  .drawer aside { max-width:calc(100vw - 36px); height:100dvh; overscroll-behavior:contain; }
+  .drawer aside nav { overscroll-behavior:contain; }
+  .drawer .scrim { height:100dvh; }
+  .shell .icon,.shell .avatar { width:44px;height:44px; }
+  .shell nav button,#cns-options button,.shell .page-finder { min-height:44px; }
+  .shell dialog { max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain; }
+  .cn .scroll,.cn-table { max-width:100%;overscroll-behavior-x:contain; }
+}
+@media screen and (max-width:740px) {
+  .shell { --pad:12px; --gap:12px; }
+  .stage .cn-header {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;gap:8px;padding:8px var(--pad);height:auto;
+  }
+  .cn-header .crumb { grid-column:1;grid-row:1;margin:0;gap:6px;min-width:0; }
+  .cn-header .portal-heading { min-width:0;flex:1; }
+  .cn-header .portal-heading h1 { font-size:clamp(16px,4.4vw,20px);overflow-wrap:anywhere;line-height:1.25; }
+  .cn-header .tools { grid-column:2;grid-row:1;gap:2px; }
+  .cn-header .avatar { margin-left:0; }
+  .cn-header .cn-actions,.cn-header .cn-actions:has(>button:only-child),.cn-header .cn-actions:has(>button:nth-child(2):last-child) {
+    grid-row:2;grid-column:1/-1;justify-content:flex-start;gap:8px;
+    border-top:1px solid var(--line);padding:7px 0 0;width:100%;
+  }
+  .cn-header .cn-actions button,.cn-header .cn-actions:has(>button:nth-child(2):last-child) .outline {
+    width:auto;min-width:44px;height:44px;padding-inline:12px;font-size:13px;gap:6px;white-space:normal;
+  }
+  .cn-header .cn-actions .icon { width:44px;padding:0; }
+  .cns-main { padding:14px var(--pad) max(26px,env(safe-area-inset-bottom)); }
+  .cn.cn-stack,.cn-stack { gap:12px; }
+  .cn .panel:not(.flush) { padding:14px; }
+  .cn :is(.primary,.outline),.cn-record-tools button,.cn-register .toolbar button {
+    min-height:44px;height:auto;line-height:1.35;white-space:normal;overflow-wrap:anywhere;
+    padding-block:9px;
+  }
+  .cn label,.cn-fields label,.cn-review label { font-size:13px; }
+  .cn :is(input:not([type=checkbox]):not([type=file]),select,textarea) {
+    min-height:44px;font-size:16px;max-width:100%;line-height:1.25;
+  }
+  .cn .cn-tools>label,.cn .cn-tools>fieldset { flex:1 1 100%;min-width:0; }
+  .cn .cn-tools>label :is(input:not([type=checkbox]),select,textarea) { width:100%; }
+  .cn .cn-tools>button:is(.outline,.primary) { max-width:100%;flex:1 1 auto; }
+  .cn .cn-filterbar { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px; }
+  .cn .cn-filterbar .cn-search,.cn .cn-filterbar .cn-range { grid-column:1/-1;min-width:0;width:100%; }
+  .cn .cn-filterbar select,.cn .cn-filterbar select[aria-label] {
+    width:100%;min-width:0;min-height:44px;height:44px;font-size:14px;padding-inline:8px;
+  }
+  .cn .cn-range { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+  .cn .cn-range input[type=date] { width:100%;min-width:0;height:44px;min-height:44px;font-size:16px; }
+  .cn .cn-range button { width:100%;min-width:0;height:auto;min-height:44px;white-space:normal; }
+  .cn .cn-range>.link:last-child { grid-column:1/-1;min-height:38px; }
+  .cn .cn-search-chips { min-height:44px; }
+  .cn .cn-search-chip button,.cn .cn-multi-search .link { min-height:32px;min-width:28px; }
+  .cn .cn-search-options button { min-height:44px;overflow-wrap:anywhere;white-space:normal; }
+  .cn .cn-fields,.cn-fields,.cn-detail { grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
+  .cn .cn-fields :is(input,select,textarea) { width:100%; }
+  .cn .cn-table :is(th,td) { white-space:nowrap; }
+  .cn .cn-table td input:not([type=checkbox]) { min-height:44px;font-size:16px; }
+  .cn-table .link,.cn-table .primary { min-height:42px; }
+  .cn-record-tools>strong { flex:1 1 100%;white-space:normal;overflow-wrap:anywhere; }
+  .cn .cn-popup,.cn .error[role=alert] { left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));max-width:none; }
+  .cn .cn-popup button,.cn .error[role=alert] button { flex:none; }
+  .cn .cn-issues pre { overflow-wrap:anywhere; }
+  .cn .cn-drop { min-height:114px; }
+}
+@media screen and (max-width:480px) {
+  .cn-header .portal-heading small { display:none; }
+  .stage .cn-header { gap:6px; }
+  .cn-header .portal-heading h1 { font-size:17px; }
+  .cn-header .tools .icon,.cn-header .avatar { width:40px;height:40px; }
+  .cn-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .cn-score { min-height:86px;padding:13px;gap:6px; }
+  .cn-score:not(:nth-child(3n+1)) { border-left:0; }
+  .cn-score:nth-child(even) { border-left:1px solid var(--rule); }
+  .cn-score:nth-child(n+3) { border-top:1px solid var(--rule); }
+  .cn-score strong { font-size:24px; }
+  .cn-score span { font-size:12px; }
+  .cn-completion { padding:16px;min-height:128px; }
+  .cn-summary .cn-table td:first-child { min-width:108px;width:108px;max-width:124px; }
+  .cn-summary>.cn-tools { gap:7px;align-items:flex-start; }
+  .cn-summary>.cn-tools small { flex-basis:100%; }
+  .cn .cn-fields,.cn-fields,.cn-detail { grid-template-columns:minmax(0,1fr); }
+  .cn .cn-tools>button:is(.outline,.primary) { flex:1 1 min(100%,165px); }
+  .cn .cn-movements button { min-height:58px; }
+  .preview-counts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .cn .cn-drop { padding:14px 10px; }
+  .cn .cn-browse { min-height:44px; }
+}

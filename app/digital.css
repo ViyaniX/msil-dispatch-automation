@@ -111,3 +111,25 @@ nav svg{color:var(--muted)}
 .role-row{border-top:1px solid var(--line);padding-top:12px;gap:12px;font-size:13px;flex-wrap:wrap}
 .role-row b{overflow-wrap:anywhere}
 .role-row small{display:block;margin-top:4px}
+
+/* Mobile login: retain the corporate identity without forcing the password
+   form below a desktop-sized hero. Keep touch targets and text at phone sizes. */
+@media screen and (max-width:740px) {
+  .entrance { padding:12px; gap:20px; min-height:100dvh; }
+  .entrance .welcome { height:clamp(175px,53vw,255px); flex-shrink:0; border-radius:16px; }
+  .entrance .welcome-copy h1 { font-size:clamp(29px,7.6vw,46px); }
+  .login { width:100%;max-width:440px;gap:20px;padding:0 8px max(20px,env(safe-area-inset-bottom)); }
+  .login .primary,.login input:not([type=checkbox]) { min-height:48px;font-size:16px; }
+  .login-field .icon { width:44px;height:44px;right:4px; }
+  .login-footer { flex-wrap:wrap;row-gap:4px; }
+  .login-footer span { margin-left:auto; }
+  .page-finder kbd { display:none; }
+  .brand .mobile { min-width:44px; }
+  .page-results button { min-height:44px;overflow-wrap:anywhere; }
+  .roles summary { min-height:44px; }
+  .role-row { min-width:0; }
+  .roles .stack :is(input,select) { min-height:44px;font-size:16px;width:100%; }
+}
+@media screen and (max-width:1000px) {
+  body:has(.shell.drawer) { overflow:hidden; }
+}

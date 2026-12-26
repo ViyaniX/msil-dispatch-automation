@@ -135,11 +135,15 @@ it("provisions unique local credentials, enforces roles and revokes old sessions
   expect(readCns(b).status).toBe(200);
   expect(call("workspace",b,{action:"cns",op:"team"}).status).toBe(403);
   expect(call("workspace",b,{action:"accounts"}).status).toBe(403);
-  expect(call("workspace",a,{action:"assign",email:"user@local.invalid",role:"Accounting"}).status).toBe(200);
+  expect(call("workspace",a,{action:"assign",email:"user@local.invalid",role:"Accounting"}).status).toBe(400);
+  expect(readCns(b).status).toBe(200);
+  expect(call("workspace",a,{action:"disable",email:"user@local.invalid"}).status).toBe(200);
   expect(readCns(b).status).toBe(401);
+  expect(login("user",other).status).toBe(401);
+  expect(call("workspace",a,{action:"assign",email:"user@local.invalid",role:"Operations"}).status).toBe(200);
   const reader=login("user",other).token!;
   expect(readCns(reader).status).toBe(200);
-  expect(call("workspace",reader,{action:"cns",op:"links",origin:"BID",trip:"001"}).status).toBe(403);
+  expect(call("workspace",reader,{action:"accounts"}).status).toBe(403);
   const next=randomUUID();
   expect(call("workspace",reader,{action:"change-password",previous:other,next}).status).toBe(200);
   expect(readCns(reader).status).toBe(401);

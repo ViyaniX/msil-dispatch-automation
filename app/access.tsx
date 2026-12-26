@@ -204,7 +204,7 @@ export function Accounts({user}:{user:User}) {
     try {
       await api("workspace",body);
       setAccounts((await directory()).accounts);
-      select(); notify(body.action==="disable" ? "Account disabled." : "Role saved.");
+      select(); notify(body.action==="reset-users" ? "User reset complete. Only your administrator account remains." : body.action==="disable" ? "Account disabled." : "Role saved.");
     } catch (e) {fail(message(e));} finally {wait(false);}
   }
   return <details className="roles">
@@ -230,6 +230,9 @@ export function Accounts({user}:{user:User}) {
       </form>}
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      {local && accounts && accounts.some(a=>a.email!==user.email) && <button type="button" className="outline" disabled={busy} onClick={()=>{
+        if(window.prompt("Permanently remove every other account and its login access? CNS data and audit history remain. Type RESET USERS to confirm.")==="RESET USERS") void save({action:"reset-users",confirm:"RESET USERS"});
+      }}>Reset all other users</button>}
       {accounts?.map(a=><div key={a.email} className="between role-row">
         <div><b>{a.username || a.email}</b><small>{a.role} · {a.state}</small>{a.username && <small>{a.email}</small>}</div>
         {a.email===user.email ? <small>You</small> : <div className="flex">

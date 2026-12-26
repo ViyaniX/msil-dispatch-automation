@@ -3,14 +3,14 @@ import {useEffect,useState} from "react";
 import {request} from "./cns-import";
 import {hosted,message} from "./ui";
 
-type Settings={enabled:boolean;ready:boolean;sender:string;to:string;cc:string;subject:string;version:number;status:string};
+type Settings={enabled:boolean;ready:boolean;cloudQueue:boolean;autoReady:boolean;sender:string;to:string;cc:string;subject:string;version:number;status:string};
 export function Outlook({revision,notify}:{revision:number;notify:(s:string)=>void}){
   const [config,set]=useState<Settings>(),[error,fail]=useState(""),[busy,wait]=useState(false);
   useEffect(()=>{
     if(hosted)return;
     let live=true;
     request<Settings>({op:"outlookRead"}).then(value=>{
-      if(live)set(prev=>prev?{...prev,status:value.status}:value);
+      if(live)set(prev=>prev?{...prev,status:value.status,ready:value.ready,cloudQueue:value.cloudQueue,autoReady:value.autoReady}:value);
     }).catch(e=>{if(live)fail(message(e));});
     return ()=>{live=false;};
   },[revision]);
@@ -25,23 +25,24 @@ export function Outlook({revision,notify}:{revision:number;notify:(s:string)=>vo
       wait(true);fail("");
       try{
         const result=await request<Settings>({...draft,op:"outlookSave"});
-        set(result);notify("Outlook settings saved. Automatic sending is "+(result.enabled?"on.":"off."));
+        set(result);notify("Outlook settings saved. Automatic sending is "+(result.enabled?"on.":"off.")+(result.cloudQueue?" Allow OneDrive to sync the updated draft.":""));
       }catch(e){fail(message(e));}finally{wait(false);}
     }} key={config.version}>
       <p>Automatic and manual delivery share the same pending CNS list and duplicate protection. Only CNS created after initial setup qualify.</p>
-      <p>{config.ready?"Sender · "+config.sender:"Server setup required. Configure Microsoft Graph credentials and the Outlook sender in .env.local."}</p>
+      <p>{config.ready?"Sender · "+config.sender:"Server setup required. Configure the OneDrive queue folder and Outlook sender in .env.local."}</p>
+      <p>{config.cloudQueue?"Cloud scheduler · 5:30–6:00 PM IST. Reports must sync to OneDrive before the scheduled run. Manual requests are picked up by the cloud flow every 5 minutes.":"Cloud scheduler not configured. Manual delivery remains available; complete setup before enabling automatic mail."}</p>
       <div className="cn-tools">
         <label>Billing recipients<input name="to" defaultValue={config.to} placeholder="Separate with commas" maxLength={1000}/></label>
         <label>Cc<input name="cc" defaultValue={config.cc} maxLength={1000}/></label>
         <label>Email subject<input name="subject" readOnly value={config.subject}/><small>Report date and new CNS count are appended automatically.</small></label>
-        <label>Auto Mail<select name="enabled" defaultValue={config.enabled?"on":"off"}><option value="off">OFF</option><option value="on" disabled={!config.ready}>ON</option></select></label>
+        <label>Auto Mail<select name="enabled" defaultValue={config.enabled?"on":"off"}><option value="off">OFF</option><option value="on" disabled={!config.autoReady}>ON</option></select></label>
         <button disabled={busy} className="primary">Save Outlook settings</button>
       </div>
       <p>Last submission · {config.status}</p>
       <div className="cn-tools"><button type="button" className="outline" disabled={busy||!config.ready||!config.to} onClick={async()=>{
         if(!confirm("Send newly reportable CNS to saved recipients "+config.to+(config.cc?" (Cc "+config.cc+")":"")+"? Unsaved settings will not be used."))return;
         wait(true);fail("");try{const result=await request<{mailNotice?:string}>({op:"outlookSend",version:config.version});notify(result.mailNotice||"Check Outlook submission status.");set(await request<Settings>({op:"outlookRead"}));}catch(e){fail(message(e));}finally{wait(false);}
-      }}>Send Mail Now</button><small>Manual sending works even when Auto Mail is OFF. Save recipient settings first.</small></div>
+      }}>Send Mail Now</button><small>Manual sending works even when Auto Mail is OFF. Save recipient settings first. A cloud request is queued, not proof of delivery.</small></div>
     </form>}
     {error&&<p role="alert" className="error">{error}</p>}
   </section>;

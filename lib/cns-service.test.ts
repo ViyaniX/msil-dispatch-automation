@@ -55,3 +55,17 @@ it("pins the actor, role, revision and organization for hosted saves",async()=>{
   expect(url).toBe(config.url+"/rest/v1/rpc/cns_save");
   expect(JSON.parse(String(options?.body))).toMatchObject({organization,rights,expected:0,entry:{actor:rights.actor,source:"export"}});
 });
+
+
+it("normalizes accidental outer whitespace on the server credential and logs only safe diagnostics",async()=>{
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  try{
+    const send=vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(rights))
+      .mockResolvedValueOnce(new Response("sensitive response must not be logged",{status:401}));
+    const result=await workspaceRequest(call(),{...config,secret:"  "+config.secret+"\n"},send);
+    expect(result.status).toBe(503);
+    expect(new Headers(send.mock.calls[1][1]?.headers).get("apikey")).toBe(config.secret);
+    expect(warn).toHaveBeenCalledWith("CNS workspace failure",{stage:"cns_load",upstreamStatus:401});
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/sensitive response|sb_secret|user-token/);
+  }finally{warn.mockRestore();}
+});

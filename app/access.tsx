@@ -188,15 +188,16 @@ const descriptions = {
 
 export function Accounts({user}:{user:User}) {
   const local=!!user.username;
+  const availableRoles=local ? roles.filter(r=>r==="Admin"||r==="Operations") : roles;
   const [accounts,setAccounts] = useState<Account[]>();
   const [editing,edit] = useState<Account>();
-  const [role,choose] = useState<Account["role"]>("Management");
+  const [role,choose] = useState<Account["role"]>(local ? "Operations" : "Management");
   const [error,fail] = useState("");
   const [notice,notify] = useState("");
   const [busy,wait] = useState(false);
   useEffect(()=>{directory().then(d=>setAccounts(d.accounts)).catch(e=>fail(message(e)));},[]);
   function select(account?:Account) {
-    edit(account); choose(account && roles.includes(account.role) ? account.role : "Management"); fail(""); notify("");
+    edit(account); choose(account && availableRoles.includes(account.role) ? account.role : local ? "Operations" : "Management"); fail(""); notify("");
   }
   async function save(body:Record<string,unknown>) {
     wait(true); fail(""); notify("");
@@ -220,7 +221,7 @@ export function Accounts({user}:{user:User}) {
         </label></> : <label>Team member mobile<input type="tel" name="phone" placeholder="+91  00000 00000" maxLength={22}
           required readOnly={hosted} defaultValue={editing?.phone ?? ""}/></label>}
         <label>Role<select value={role} onChange={e=>choose(e.target.value as Account["role"])}>
-          {roles.map(r=><option key={r}>{r}</option>)}</select></label>
+          {availableRoles.map(r=><option key={r}>{r}</option>)}</select></label>
         <p>{descriptions[role]}</p>
         <div className="flex">
           <button className="primary" disabled={busy || !accounts}>{editing?.state==="Disabled" ? "Enable and save" : editing ? "Save changes" : "Create user"}</button>

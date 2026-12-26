@@ -184,13 +184,15 @@ export function access(command: Command, token: string, input: unknown = {}, pil
         if (exists !== (body.action === "assign")) return error(409,"Check the account list. Use Edit for an existing email.");
         if (local) {
           const login=db.prepare("select username from local_logins where email=?").get(address);
-          const parsed=z.object({role:z.enum(roles),password:password.optional()}).safeParse(body);
+          const parsed=z.object({role:z.enum(roles),password:password.optional(),username:z.string().trim().toLowerCase().min(3).max(254).regex(/^[a-z0-9][a-z0-9._@-]*$/).optional()}).safeParse(body);
           if (!parsed.success || (!login && !parsed.data.password)) return error(400,"Choose a role and a password of at least 12 characters.");
           const {role,password:value}=parsed.data;
+          const username=String(login?.username ?? parsed.data.username ?? address);
+          if (db.prepare("select 1 from local_logins where username=? and email<>?").get(username,address)) return error(409,"That username is already assigned.");
           revoke();
           db.prepare(`insert into accounts(email,role) values(?,?) on conflict(email)
             do update set role=excluded.role,disabled=0`).run(address,role);
-          if (value) setPassword(db,address,String(login?.username ?? address),value);
+          if (value) setPassword(db,address,username,value);
           event(current.email,"Assigned "+role,address);
           return ok({ok:true});
         }

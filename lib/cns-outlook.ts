@@ -1,7 +1,7 @@
 import {join} from "node:path";
-import {existsSync,statSync,writeFileSync,renameSync,unlinkSync} from "node:fs";
+import {existsSync,statSync,readFileSync,writeFileSync,renameSync,unlinkSync} from "node:fs";
 import {createHash} from "node:crypto";
-import {cloudReady,cloudReceipt,draftName,dueDay,publishDraft} from "./cns-cloud-mail.ts";
+import {cloudReady,cloudReceipt,draftName,dueDay,publishDraft,publishManual} from "./cns-cloud-mail.ts";
 import {DatabaseSync} from "node:sqlite";
 import {z} from "zod";
 import {businessKey,expectedConsignor,istDay,displayDate,type Job} from "./cns-model.ts";
@@ -101,7 +101,11 @@ async function prepareCloud(path:string,manual:boolean,version?:number){
     let stage=db.prepare("select * from outlook_stage where id=1").get();
     if(stage){
       const receipt=cloudReceipt(root,String(stage.batch));
-      if(receipt==="Processing"){setStatus("Cloud delivery in progress. Check flow history.");return "Cloud delivery already in progress. Check flow history before retrying.";}
+      if(receipt==="Processing"){
+        const queued=existsSync(join(root,"Pending","MSIL_CNS_"+String(stage.batch)+".json"));
+        setStatus(queued?"Mail queued · waiting for OneDrive and Outlook":"Cloud delivery in progress. Check flow history.");
+        return "Cloud delivery already queued or in progress. Check flow history before retrying.";
+      }
       if(receipt){
         db.exec("begin immediate");
         try{
@@ -124,12 +128,23 @@ async function prepareCloud(path:string,manual:boolean,version?:number){
     const eligible=new Set(db.prepare("select payload from cns_requirements where version>? and cns is not null").all(c.since).map(r=>key(JSON.parse(String(r.payload)))));
     const jobs=all.filter(j=>eligible.has(key(j))&&created.has(businessKey(j.trip,j.code))&&!reported.has(key(j)));
     const batch=String(stage?.batch||crypto.randomUUID());
-    const fingerprint=createHash("sha256").update(JSON.stringify([c.version,requested,istDay(now),jobs,all])).digest("hex");
+    const makeFingerprint=(isManual:boolean)=>createHash("sha256").update(JSON.stringify([c.version,isManual,istDay(now),jobs,all])).digest("hex");
+    const fingerprint=makeFingerprint(requested);
     const current=join(root,"Scheduled",draftName);
-    if(stage?.fingerprint===fingerprint&&existsSync(current))
-      return jobs.length?(requested?"Manual delivery requested. Cloud flow will pick it up.":"Draft prepared for the scheduled flow."):"No new eligible CNS to send.";
-    if(!stage)db.prepare("insert into outlook_stage values(1,?,?,?,?)").run(batch,Number(requested),c.version,"");
-    else db.prepare("update outlook_stage set manual=?,version=?,fingerprint='' where id=1").run(Number(requested),c.version);
+    if(!requested&&stage?.fingerprint===fingerprint&&existsSync(current))
+      return jobs.length?"Draft prepared for the scheduled flow.":"No new eligible CNS to send.";
+    // Reuse only a locally prepared snapshot with identical revision, date and
+    // record fingerprint. No extra workbook generation if already prepared.
+    let cached:{Name:string;ContentBytes:string}[]|undefined;
+    if(requested&&stage?.fingerprint===makeFingerprint(false)&&existsSync(current)){
+      try{
+        const saved=JSON.parse(readFileSync(current,"utf8"));
+        if(saved.batchId===batch&&JSON.stringify(saved.itemKeys)===JSON.stringify(jobs.map(key))&&
+           Array.isArray(saved.attachments)&&saved.attachments.length&&saved.attachments.every((a:{Name?:unknown;ContentBytes?:unknown})=>typeof a.Name==="string"&&typeof a.ContentBytes==="string"&&a.ContentBytes.length>0))cached=saved.attachments;
+      }catch{/* A missing or malformed cache is rebuilt below. */}
+    }
+    if(!stage)db.prepare("insert into outlook_stage values(1,?,?,?,?)").run(batch,Number(requested&&jobs.length>0),c.version,"");
+    else db.prepare("update outlook_stage set manual=?,version=?,fingerprint='' where id=1").run(Number(requested&&jobs.length>0),c.version);
     // First publish a non-sendable snapshot; a failed rebuild must not leave outdated data eligible.
     const inactive={batchId:batch,enabled:false,manual:false,dueDate:dueDay(now),itemKeys:[],to:"",cc:"",subject:"",body:"",attachments:[]};
     publishDraft(root,inactive);
@@ -137,14 +152,17 @@ async function prepareCloud(path:string,manual:boolean,version?:number){
       const today=istDay(now),month=today.slice(0,7);
       const year=Number(today.slice(0,4))-(Number(today.slice(5,7))<4?1:0);
       const monthly=all.filter(j=>j.created.startsWith(month)),fiscal=all.filter(j=>j.created>=year+"-04-01"&&j.created<(year+1)+"-04-01");
-      const {workbook}=await import("./cns-export.ts");
       const scopes=[...new Set([month,...jobs.map(j=>j.created.slice(0,7))])];
       const reports=[...scopes.map(m=>({name:"MSIL_CNS_"+m+".xlsx",items:all.filter(j=>j.created.startsWith(m))})),
         {name:"MSIL_CNS_FY_"+year+"-"+(year+1)+".xlsx",items:fiscal}];
-      const attachments=await Promise.all(reports.map(async report=>{
-        const file=await (await workbook(sharedCnsSheets(report.items),now,true)).xlsx.writeBuffer();
-        return {Name:report.name,ContentBytes:Buffer.from(file).toString("base64")};
-      }));
+      let attachments=cached&&cached.length===reports.length&&cached.every((a,i)=>a.Name===reports[i].name)?cached:undefined;
+      if(!attachments){
+        const {workbook}=await import("./cns-export.ts");
+        attachments=await Promise.all(reports.map(async report=>{
+          const file=await (await workbook(sharedCnsSheets(report.items),now,true)).xlsx.writeBuffer();
+          return {Name:report.name,ContentBytes:Buffer.from(file).toString("base64")};
+        }));
+      }
       if(read(db).config.version!==c.version)return "Settings changed. Draft will refresh on the next request.";
       if(cloudReceipt(root,batch))return "Cloud already claimed this batch. Check its delivery result.";
       const payload={batchId:batch,enabled:c.enabled,manual:requested,dueDate:dueDay(now),itemKeys:jobs.map(key),
@@ -152,10 +170,12 @@ async function prepareCloud(path:string,manual:boolean,version?:number){
         subject:"TLI – MSIL | CNS Creation Report | "+displayDate(today)+" | "+jobs.length+" New CNS",
         body:reportHtml(jobs,monthly,fiscal,today),attachments};
       if(Buffer.byteLength(JSON.stringify(payload))>45000000){setStatus("Cloud draft too large. Export manually.");return "Cloud draft too large. Export manually.";}
-      publishDraft(root,payload);
+      if(requested){
+        if(!publishManual(root,payload))return "This batch is already queued or claimed. Check its delivery result.";
+      }else publishDraft(root,payload);
     }
     db.prepare("update outlook_stage set fingerprint=? where id=1").run(fingerprint);
-    const status=!valid?"Cloud delivery paused. Check saved sender and recipients.":jobs.length?(requested?"Manual request staged · "+jobs.length+" CNS":c.enabled?"Auto draft prepared · "+jobs.length+" CNS":"Auto Mail OFF · "+jobs.length+" CNS awaiting manual delivery"):"No new eligible CNS";
+    const status=!valid?"Cloud delivery paused. Check saved sender and recipients.":jobs.length?(requested?"Manual delivery queued directly · "+jobs.length+" CNS":c.enabled?"Auto draft prepared · "+jobs.length+" CNS":"Auto Mail OFF · "+jobs.length+" CNS awaiting manual delivery"):"No new eligible CNS";
     setStatus(status);
     return status;
   }catch(e){setStatus("Cloud draft preparation failed. Check OneDrive and Outlook status.");throw e;}
@@ -272,3 +292,4 @@ function reportHtml(jobs:Job[],monthly:Job[],fiscal:Job[],today:string){
   const metrics=[["New CNS",jobs.length,"#008fb8"],["Primary",primary.length,"#243746"],["Secondary",secondary.length,"#648c18"]].map(([label,count,color])=>'<td width="33%" align="center" style="border:1px solid #dce5e8;padding:14px;color:#64748b;font-size:12px">'+label+'<br><b style="font-size:24px;color:'+color+'">'+String(count).padStart(2,"0")+'</b></td>').join("");
   return '<div style="font-family:Segoe UI,Arial,sans-serif;color:#243746;font-size:14px;max-width:850px"><table width="100%" cellspacing="0" cellpadding="0" style="background-color:#008fb8;border-bottom:4px solid #a6ce39"><tr><td style="padding:18px;color:white;font-size:22px;font-weight:bold">CNS Creation Report</td><td align="right" style="padding:18px;color:white;font-size:12px">'+esc(displayDate(today))+'</td></tr></table><p>Dear Team,</p><p>Please find the newly created and ERP-matched CNS details for billing processing.</p>'+grid("<tr>"+metrics+"</tr>")+table(primary,false)+table(secondary,true)+'<h3 style="font-size:15px">Cumulative CNS Summary</h3>'+grid("<tr>"+["Period","Primary","Secondary","Total"].map(h=>cell(h,"#edf2f5","#243746",true)).join("")+"</tr>"+summary(month,monthly)+summary("FY "+year+"–"+String(year+1).slice(-2),fiscal))+'<p>Please refer to the attached monthly and FY consolidated reports for complete CNS details.</p><p style="text-align:center;font-size:11px;color:#64748b;border-top:1px solid #dce5e8;border-bottom:3px solid #a6ce39;padding:12px">TLI MSIL Digital | System-generated report</p></div>';
 }
+

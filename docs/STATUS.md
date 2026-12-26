@@ -1,5 +1,9 @@
 # TLI MSIL Digital · 26 December 2026
 
+## Cloud staging password authentication (26 December 2026)
+
+Prepared a separate hosting branch with Supabase password login, current organization membership enforcement, Admin and Operations only, administrator-created accounts, and password changes. Work username is the prefix of the @transystem.co.in work email; users with other approved email domains enter the full address. User creation requires the same-origin Cloudflare account endpoint, authenticated Admin membership and a server-only key. Auth identities without a membership cannot access operational data. Keep the Supabase signup switch off and apply the new password migration only in a dedicated cloud project. No local SQLite data or mail settings were migrated. Cloudflare build and live access/Excel acceptance checks are required before operational use. Hosted Outlook mail remains unavailable.
+
 ## Project cleanup and verification (26 December 2026)
 
 Removed the unreachable ERP page, obsolete billing export, unused styles and fleet artwork, and redundant email summary calculations. Reports & Export and Mismatch Report retain reconciliation results. Manual and scheduled mail now share the attachment builder and queue receipt checks. Next.js generates its ignored type file during typecheck. The Flask and Next.js launchers remain supported.

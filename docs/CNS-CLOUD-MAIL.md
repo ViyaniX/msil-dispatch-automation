@@ -8,23 +8,19 @@ This change does not need Microsoft Graph application consent, an HTTP trigger, 
 
 ### 1. OneDrive folders
 
-In the existing MSIL_CNS_MAIL folder create **Processing** if missing. Keep Scheduled, Pending, Sent and Failed. Do not delete existing delivery history. This app will create Scheduled/Current.json. Do not place other files in Scheduled for this flow.
+In the existing MSIL_CNS_MAIL folder create **Processing** if missing. Keep Scheduled, Pending, Sent and Failed. Do not delete existing delivery history. This app writes Scheduled/Current.json. The cloud scheduler reads only that exact filename; a previously sent synthetic test payload with its durable claim was left as an idle placeholder until the first app-generated snapshot replaces it.
 
 ### 2. Create the new cloud flow
 
-Create a **Scheduled cloud flow** named **TLI MSIL - CNS Cloud Delivery**. Start with Recurrence every **5 minutes**. In trigger settings turn concurrency control ON and set degree of parallelism **1**. Keep this flow OFF until actions are configured and tested. Set Send an email (V2) retry policy **None**: an ambiguous mail submission must not be retried automatically.
+The configured **TLI MSIL - CNS Cloud Delivery** scheduled flow checks every **5 minutes**, with recurrence concurrency control ON and degree of parallelism **1**. The following is the deployed design, which reuses the existing tested sender instead of duplicating its Outlook action:
 
-Add these actions, using the exact action names in the expressions or update expressions if the designer assigns different names:
-
-1. OneDrive for Business — **Get file content using path**: /MSIL_CNS_MAIL/Scheduled/Current.json. Rename it `Get_draft`. If the file doesn't exist yet, stop without sending (first run before app preparation is expected).
-2. **Parse JSON** named `Parse_draft`. Content expression `json(base64ToString(body('Get_draft')?['$content']))`. Use the schema below.
-3. **Condition**: advanced expression below equals boolean true. False: do nothing. True: proceed to the duplicate guard.
-4. In True, OneDrive for Business **List files in folder** for each of /MSIL_CNS_MAIL/Processing, /MSIL_CNS_MAIL/Sent, /MSIL_CNS_MAIL/Failed, with pagination enabled if necessary. For each list use a Filter array on its body value: `equals(item()?['Name'], concat('MSIL_CNS_',body('Parse_draft')?['batchId'],'.json'))`. Only proceed when all three filtered arrays are empty. If listing fails, stop; never send.
-5. OneDrive for Business **Create file** (folder /MSIL_CNS_MAIL/Processing, File Name expression `concat('MSIL_CNS_',body('Parse_draft')?['batchId'],'.json')`, File Content = File content from Get_draft). This is the durable pre-send claim. Do not continue if create fails. Keep one flow instance only and never manually delete claims just to retry.
-6. Data Operations **Select**. From: `body('Parse_draft')?['attachments']`. Map Name to `item()?['Name']`, ContentBytes to `base64ToBinary(item()?['ContentBytes'])`.
-7. Office 365 Outlook **Send an email (V2)** (exactly once, outside loops). To = `body('Parse_draft')?['to']`, Cc = `body('Parse_draft')?['cc']`, Subject = `body('Parse_draft')?['subject']`, HTML Body = `body('Parse_draft')?['body']` (use HTML/source/code view). Under Attachments, switch to input entire array and use `body('Select')`. Set retry None.
-8. OneDrive for Business **Move or rename a file** on success only: use the Identifier/Id returned by Create file (Processing claim); destination expression `concat('/MSIL_CNS_MAIL/Sent/MSIL_CNS_',body('Parse_draft')?['batchId'],'.json')`; Overwrite = No.
-9. Parallel failure branch: move the same claim to /MSIL_CNS_MAIL/Failed/MSIL_CNS_<batchId>.json only after email action failed, skipped or timed out; do not overwrite. If any action fails before or after mail such that the claim remains in Processing, inspect flow history and Outlook Sent Items. Never rerun a send without confirming that it did not happen. The application suppresses Failed and Processing batches pending reconciliation.
+1. OneDrive for Business — **Get file content using path** named `Get_draft`: /MSIL_CNS_MAIL/Scheduled/Current.json; Infer Content Type = No. If no draft exists, it cannot send.
+2. **Parse JSON** named `Parse_draft` uses `json(base64ToString(body('Get_draft')?['$content']))` and the schema below.
+3. **Condition**: the expression below equals Boolean true. False does nothing. True checks the claim.
+4. **Check claim**: OneDrive Get file metadata using path `concat('/MSIL_CNS_MAIL/Processing/MSIL_CNS_',body('Parse_draft')?['batchId'],'.json')`. Run the next condition after success or failure, and proceed only when `equals(string(outputs('Check_claim')?['statusCode']),'404')` equals true. Existing claim or any other error blocks release.
+5. **Reserve batch**: Create file in /MSIL_CNS_MAIL/Processing as `concat('MSIL_CNS_',body('Parse_draft')?['batchId'],'.json')`, content `{"claimed":true}`. Keep claims permanently (or until a formally reviewed retention process can guarantee that batch IDs cannot replay).
+6. **Release to mail queue**: Create a NEW file in /MSIL_CNS_MAIL/Pending with the same filename and `base64ToBinary(body('Get_draft')?['$content'])`. Retry policy None. A move of an existing file is not equivalent and will not reliably trigger the sender.
+7. Existing **TLI MSIL - CNS Mail Automation** receives the new file, parses, constructs attachments, sends using Office 365 Outlook, and moves the original payload to Sent or Failed. The separate Processing marker remains for deduplication. Do not delete or rerun an uncertain claim. Inspect the sender's run history and Outlook Sent Items; the scheduler does not automatically release a claimed batch again. The existing sender's internal retry settings were not changed as part of this setup.
 
 Condition expression (India time; dueDate can be earlier if the previous run was missed):
 
@@ -53,7 +49,7 @@ Parse JSON schema:
 
 ### 3. Activate local app
 
-First test the cloud with an explicitly authorized synthetic draft addressed only to yourself, not the live billing list. Verify attachment opens, HTML appears correctly, one email only, and Processing claim moves to Sent. Verify a second recurrence does not send the same batch again.
+A synthetic draft addressed only to the operator was processed successfully on 26 December 2026. Its exact payload was archived in Sent; its Processing marker remained. A subsequent scheduler test using the actual Current.json path succeeded with the existing claim, preventing a second release. Native Excel opening and the operator's mailbox appearance were not independently inspected. No live billing data was used.
 
 Then add to the local .env.local (retain the existing sender and existing queue path):
 
@@ -61,7 +57,7 @@ Then add to the local .env.local (retain the existing sender and existing queue 
 TLI_MAIL_CLOUD_SCHEDULER=1
 ```
 
-Restart Next: `npm run dev -- --port 3002`. Open Outlook Email Setup, save recipients and Auto Mail ON; confirm Current.json exists on the OneDrive website with current date and eligible items after matching a CNS. If no new records, it deliberately contains no items. Turn on the new cloud flow only when the setup and recipient test pass. Do not turn on the outdated moving scheduler. Manual Send Mail Now uses the same draft and cloud flow (typically picked up within a five-minute recurrence plus sync/connector delays). With flag unset, legacy manual delivery is unchanged.
+Restart Next: `npm run dev -- --port 3002`. Open Outlook Email Setup, save recipients and Auto Mail ON; confirm Current.json exists on the OneDrive website with current date and eligible items after matching a CNS. If no new records, it deliberately contains no items. The new scheduler and existing sender are ON after the synthetic test; the old scheduler is OFF. Confirm the local app is updated and the recipient test passes before enabling Auto Mail in the project. Do not turn on the outdated moving scheduler. Manual Send Mail Now uses the same draft and cloud flow (typically picked up within a five-minute recurrence plus sync/connector delays). With flag unset, legacy manual delivery is unchanged.
 
 ### 4. Acceptance
 

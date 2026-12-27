@@ -9,7 +9,7 @@ import {BatchList} from "./monthly-forms";
 import {MismatchReview} from "./cns-review";
 import {FieldFilters,filterData,reviewRows,type Filters} from "./cns-field-filters";
 import {useState,useEffect,useMemo} from "react";
-import {searchTextIndex,searchTermsFor,matchesSearch,suggestionsFor} from "../lib/cns-search";
+import {searchTextIndex,searchTermsFor,matchesSearch,suggestionsFor,compareCells} from "../lib/cns-search";
 import {RefreshCw,SlidersHorizontal,ChevronRight,Columns3,Download,Search,Save as SaveIcon,X,FileUp,FileSpreadsheet,Printer} from "lucide-react";
 import {businessKey,sourceNames,displayTime,type Source,type Fields,type Job,type Log} from "../lib/cns-model";
 import {canImport,canEdit,type Command} from "../lib/cns-command";
@@ -40,6 +40,7 @@ const movements=[
   {key:"1069",title:"1069 · Primary",route:"Second leg by another LSP"},
   {key:"Secondary",title:"Secondary",route:"TVPB → Dealer"}
 ];
+const pending=(j:Job)=>!j.cns||!j.created;
 type Event={before:Job|null;after:Job;log:Log};
 function Trip({j,workspace,save,close,now,suggested,draft,quickUpdate=false}:{j:Job;workspace:Workspace;save:Save;close:()=>void;now:number;suggested:string;draft?:Fields;quickUpdate?:boolean}){
   const [correct,amend]=useState(quickUpdate);
@@ -218,7 +219,7 @@ export default function CnsManagement(session:SessionProps){
   const selected=selectedMonth(from,to);
   const month=selected&&!years.includes(fiscal(selected))?"custom":selected;
   const [field,setField]=useState("ERP Reconciliation");
-  const controls=useMemo(()=>filterData(data?.state,index,headings,active,field,extra),[data,index,headings,active,field,extra]);
+  const controls=useMemo(()=>filterData(data?.state,index,headings,active,field,extra,showFilters||showColumns),[data,index,headings,active,field,extra,showFilters,showColumns]);
   const searchOptions=useMemo(()=>Array.from(new Set(list.flatMap(j=>[j.trip,j.cns,...[13,15,17].map(i=>String(index.get(j)?.[i]??""))]).filter(Boolean))).sort(),[list,index]);
   const suggestions=useMemo(()=>suggestionsFor(searchOptions,searchTerms,q,searchOpen),[searchOptions,searchTerms,q,searchOpen]);
   // Normalize once per data revision rather than joining every column per keystroke.
@@ -232,6 +233,28 @@ export default function CnsManagement(session:SessionProps){
         matchesSearch(searchIndex.get(j)!,terms)&&controls.matches(j);
     });
   },[q,searchTerms,from,to,basis,index,list,controls,searchIndex]);
+  const exceptions=tab===4,update=tab===2;
+  const ordered=useMemo(()=>tab===2||tab===4||tab===5?filtered.filter(j=>{
+    if(drill&&!drill.keys.has(keyOf(j)))return false;
+    if(exceptions)return mismatch(j);
+    if(update){
+      if(secondaryView?j.concern!=="Secondary":j.code!==category)return false;
+      if(stage==="Pending CNS")return pending(j);
+      if(stage==="CNS Created")return !pending(j);
+    }
+    return true;
+  }).sort((a,b)=>{
+    const x=index.get(a)![sort],y=index.get(b)![sort];
+    return (desc?-1:1)*compareCells(x,y);
+  }):[],[filtered,drill,exceptions,update,secondaryView,category,stage,index,sort,desc,tab]);
+  const marked=useMemo(()=>new Set(chosen),[chosen]);
+  const bulkEligible=useMemo(()=>exceptions?ordered.filter(j=>{
+    const blocked=["ERP Customer Code Mismatch","CNS Number Mismatch"];
+    return marked.has(keyOf(j))&&j.erp==="Mismatch Found"&&!j.differences?.some(d=>blocked.includes(d.field))&&
+      j.differences?.some(d=>(d.field==="Consignee Name Mismatch"||d.field==="Consignee Address Mismatch")&&d.system.trim()&&d.erp.trim());
+  }):[],[exceptions,ordered,marked]);
+  const exported=useMemo(()=>mode==="All"?list:mode==="Selected"?list.filter(j=>marked.has(keyOf(j))):ordered,[mode,list,marked,ordered]);
+  const exportList=useMemo(()=>tab===5&&data?pick(report,exported,data.state.settings):[],[tab,data,report,exported]);
   if(!data)return <CnsShell {...session} page={tab} navigate={view}>{error?<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>:<div className="loading" role="status"><div/><div/></div>}</CnsShell>;
   const {state,rights}=data,s=state.settings;
   const save=async(cmd:Command)=>{
@@ -248,8 +271,6 @@ export default function CnsManagement(session:SessionProps){
       :cmd.op==="export"?"Prepared "+cmd.file:cmd.op==="verify"?"Reconciliation complete":log.status==="Review"?"Saved with issues to review":"Saved";
     notify([summary,cmd.source==="IMP-06"||cmd.op==="verify"?log.matched+" matched · "+log.unmatched+" unmatched · "+log.rejected+" rejected":cmd.op==="commit"?log.inserted+" added, "+log.updated+" updated, "+log.ignored+" skipped":"",result.mailNotice].filter(Boolean).join(" · "));
   };
-  const pending=(j:Job)=>!j.cns||!j.created;
-  const exceptions=tab===4,update=tab===2;
   const verifyAllowed=canImport(rights,"IMP-06")&&(rights.role!=="Operations"||rights.update);
   const canWrite=canEdit(rights);
   function clearFilters(){
@@ -260,25 +281,6 @@ export default function CnsManagement(session:SessionProps){
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
     if(i===5){choose(exceptions?13:reportOptions[0]);scope("Filtered");}
   }
-  const ordered=filtered.filter(j=>{
-    if(drill&&!drill.keys.has(keyOf(j)))return false;
-    if(exceptions)return mismatch(j);
-    if(update){
-      if(secondaryView?j.concern!=="Secondary":j.code!==category)return false;
-      if(stage==="Pending CNS")return pending(j);
-      if(stage==="CNS Created")return !pending(j);
-    }
-    return true;
-  }).sort((a,b)=>{
-    const x=index.get(a)![sort],y=index.get(b)![sort];
-    return (desc?-1:1)*(typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y),"en",{numeric:true}));
-  });
-  const marked=new Set(chosen);
-  const bulkEligible=exceptions?ordered.filter(j=>{
-    const blocked=["ERP Customer Code Mismatch","CNS Number Mismatch"];
-    return marked.has(keyOf(j))&&j.erp==="Mismatch Found"&&!j.differences?.some(d=>blocked.includes(d.field))&&
-      j.differences?.some(d=>(d.field==="Consignee Name Mismatch"||d.field==="Consignee Address Mismatch")&&d.system.trim()&&d.erp.trim());
-  }):[];
   async function approveSelected(){
     if(!bulkEligible.length)return;
     const reason=window.prompt("Enter a review reason for bulk approval (at least 5 characters)");
@@ -291,8 +293,6 @@ export default function CnsManagement(session:SessionProps){
       select([]);
     }catch(e){fail(message(e));}finally{wait(false);}
   }
-  const exported=mode==="All"?list:mode==="Selected"?list.filter(j=>marked.has(keyOf(j))):ordered;
-  const exportList=pick(report,exported,s);
   async function generate(format:string,id=report,items=exportList,selection=mode){
     wait(true);fail("");
     try{

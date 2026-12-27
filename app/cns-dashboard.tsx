@@ -14,6 +14,7 @@ const metricTests:(readonly [string,(j:Job)=>boolean])[]=[
   ["Pending CNS",isPending],["ERP Matched",j=>j.erp==="Matched"],["ERP Mismatch",mismatch],
 ];
 export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,items:Job[])=>void}){
+  const [showActivityTable,setActivityTable]=useState(false);
   const [period,setPeriod]=useState<ActivityPeriod>("Daily");
   const [movement,setMovement]=useState<"All"|"Primary"|"Secondary">("All");
   const c=useMemo(()=>dashboardCounts(jobs),[jobs]);
@@ -106,7 +107,12 @@ export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,ite
           <div className="ci-segment" aria-label="Creation activity period">{periods.map(p=><button key={p} aria-pressed={period===p} onClick={()=>setPeriod(p)}>{p}</button>)}</div>
         </div>
         {activity.length?<><div className="ci-activity-note"><strong>{number(recentTotal)}</strong><span>created in displayed periods</span><div className="ci-chart-legend"><span><i className="ci-dot ci-primary"/>Primary</span><span><i className="ci-dot ci-secondary"/>Secondary</span></div></div>
-          <div className="ci-activity-chart" aria-label="CNS creation activity chart">
+          <button type="button" className="link activity-toggle" aria-pressed={showActivityTable} onClick={()=>setActivityTable(!showActivityTable)}>{showActivityTable?"Show chart":"View counts as a table"}</button>
+          {showActivityTable?<div className="scroll activity-data"><table aria-label="CNS creation activity by period">
+            <thead><tr><th>Period start</th><th>Primary</th><th>Secondary</th><th>Total</th></tr></thead>
+            <tbody>{activity.map(b=><tr key={b.date}><td>{displayDate(b.date)}</td><td>{number(b.primary.length)}</td><td>{number(b.secondary.length)}</td>
+              <td><button className="link" disabled={!b.primary.length&&!b.secondary.length} onClick={()=>open("CNS Created · "+displayDate(b.date)+" – "+displayDate(b.until),[...b.primary,...b.secondary])}>{number(b.primary.length+b.secondary.length)}</button></td></tr>)}</tbody>
+          </table></div>:<div className="ci-activity-chart" aria-label="CNS creation activity chart">
             {activity.map((b,i)=>{
               const total=b.primary.length+b.secondary.length;
               const label=period==="Monthly"?displayDate(b.date).slice(3):displayDate(b.date).slice(0,6);
@@ -114,10 +120,10 @@ export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,ite
                 <button className="ci-activity-hit" disabled={!total} aria-label={displayDate(b.date)+" to "+displayDate(b.until)+": "+total+" created"} title={displayDate(b.date)+" · "+b.primary.length+" primary, "+b.secondary.length+" secondary"} onClick={()=>open("CNS Created · "+displayDate(b.date)+" – "+displayDate(b.until),[...b.primary,...b.secondary])}>
                   <span className="ci-activity-stack" style={{height:percent(total,maxActivity)+"%"}}><i style={{flex:b.secondary.length}}/><i style={{flex:b.primary.length}}/></span>
                 </button>
-                <small>{i%3===0||i===activity.length-1?label:""}</small>
+                <small>{i===0||i===Math.floor(activity.length/2)||i===activity.length-1?label:""}</small>
               </div>;
             })}
-          </div></>:<div className="ci-empty"><ChartColumn size={26}/><b>No recorded creation dates</b><small>Activity will appear as CNS dates are recorded.</small></div>}
+          </div>}</>:<div className="ci-empty"><ChartColumn size={26}/><b>No recorded creation dates</b><small>Activity will appear as CNS dates are recorded.</small></div>}
       </section>
       <section className="ci-pane ci-reconciliation">
         <div className="ci-heading"><div><h3><ShieldCheck size={18}/> ERP reconciliation</h3><small>Status across selected requirements</small></div></div>

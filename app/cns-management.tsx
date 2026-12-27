@@ -9,6 +9,7 @@ import {BatchList} from "./monthly-forms";
 import {MismatchReview} from "./cns-review";
 import {FieldFilters,filterData,reviewRows,type Filters} from "./cns-field-filters";
 import {useState,useEffect,useMemo} from "react";
+import {searchTextIndex,searchTermsFor,matchesSearch,suggestionsFor} from "../lib/cns-search";
 import {RefreshCw,SlidersHorizontal,ChevronRight,Columns3,Download,Search,Save as SaveIcon,X,FileUp,FileSpreadsheet,Printer} from "lucide-react";
 import {businessKey,sourceNames,displayTime,type Source,type Fields,type Job,type Log} from "../lib/cns-model";
 import {canImport,canEdit,type Command} from "../lib/cns-command";
@@ -219,13 +220,18 @@ export default function CnsManagement(session:SessionProps){
   const [field,setField]=useState("ERP Reconciliation");
   const controls=useMemo(()=>filterData(data?.state,index,headings,active,field,extra),[data,index,headings,active,field,extra]);
   const searchOptions=useMemo(()=>Array.from(new Set(list.flatMap(j=>[j.trip,j.cns,...[13,15,17].map(i=>String(index.get(j)?.[i]??""))]).filter(Boolean))).sort(),[list,index]);
-  const suggestions=searchOptions.filter(v=>!searchTerms.includes(v)&&v.toLowerCase().includes(q.trim().toLowerCase())).slice(0,30);
+  const suggestions=useMemo(()=>suggestionsFor(searchOptions,searchTerms,q,searchOpen),[searchOptions,searchTerms,q,searchOpen]);
+  // Normalize once per data revision rather than joining every column per keystroke.
+  const searchIndex=useMemo(()=>searchTextIndex(index),[index]);
   function addSearch(value:string){const terms=value.split(/[,;\n]+/).map(v=>v.trim()).filter(Boolean);setSearchTerms(old=>Array.from(new Set([...old,...terms])));search("");go(0);}
-  const filtered=useMemo(()=>list.filter(j=>{
-    const row=index.get(j)!,day=String(row[basis]).slice(0,10);
-    return (!from||day>=from)&&(!to||!!day&&day<=to)&&(searchTerms.length?searchTerms.some(term=>row.join(" ").toLowerCase().includes(term.toLowerCase())):!q||row.join(" ").toLowerCase().includes(q.toLowerCase()))&&
-      controls.matches(j);
-  }),[q,searchTerms,from,to,basis,index,list,controls]);
+  const filtered=useMemo(()=>{
+    const terms=searchTermsFor(q,searchTerms);
+    return list.filter(j=>{
+      const row=index.get(j)!,day=String(row[basis]).slice(0,10);
+      return (!from||day>=from)&&(!to||!!day&&day<=to)&&
+        matchesSearch(searchIndex.get(j)!,terms)&&controls.matches(j);
+    });
+  },[q,searchTerms,from,to,basis,index,list,controls,searchIndex]);
   if(!data)return <CnsShell {...session} page={tab} navigate={view}>{error?<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>:<div className="loading" role="status"><div/><div/></div>}</CnsShell>;
   const {state,rights}=data,s=state.settings;
   const save=async(cmd:Command)=>{
@@ -485,7 +491,7 @@ export default function CnsManagement(session:SessionProps){
         {!exceptions&&showColumns&&<div id="cn-column-fields"><div className="cn-fields">{headings.map((h,k)=><label key={k}><span><input type="checkbox" disabled={k===14||!update&&[8,cnsNumber,cnsDate,erpColumn].includes(k)} checked={displayed.includes(k)} onChange={e=>columns(e.target.checked?[...visible,k]:visible.filter(x=>x!==k))}/> {h}</span></label>)}</div>
           <details><summary>Additional source fields</summary><div className="cn-fields">{[...labels].map(h=><label key={h}><span><input type="checkbox" checked={extra.includes(h)} onChange={e=>rawCols(e.target.checked?[...extra,h]:extra.filter(x=>x!==h))}/> {h}</span></label>)}</div></details>
         </div>}
-        <div className="scroll cn-table"><table aria-label={exceptions?"CNS mismatches":"CNS requirements"}><thead><tr>
+        <div className="scroll cn-table" role="region" tabIndex={0} aria-label={exceptions?"Scrollable CNS mismatches":"Scrollable CNS requirements"}><table aria-label={exceptions?"CNS mismatches":"CNS requirements"}><thead><tr>
           <th><input aria-label="Select page" type="checkbox" checked={!!chunk.length&&chunk.every(j=>marked.has(keyOf(j)))} onChange={e=>{const next=new Set(marked);for(const j of chunk)if(e.target.checked)next.add(keyOf(j));else next.delete(keyOf(j));select([...next]);}}/></th>
           {exceptions?[...mismatchHeaders,"Review Decision"].map(h=><th key={h}>{h}</th>):<>
             {displayed.map(k=><th key={k}><button onClick={()=>{reverse(k===sort&&!desc);order(k);go(0);}}>{update&&category==="1069"&&[13,15].includes(k)?headings[k]+" · Second leg":headings[k]} {sort===k?(desc?"↓":"↑"):""}</button></th>)}

@@ -50,6 +50,15 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     throw new Error("Session ended.");
   }
   if (url==="workspace" && input.action==="cns") {
+    if(["outlookRead","outlookSave","outlookSend"].includes(String(input.op))){
+      if(user.role!=="Admin")throw new Error("Administrator access required.");
+      const {data,error}=await connect().functions.invoke("cns-online-mail",{body:input});
+      if(error){
+        const detail=await error.context?.json?.().catch(()=>null);
+        throw new Error(detail?.error||"Online mail bridge is not yet activated.");
+      }
+      return data;
+    }
     if(input.op==="team"||input.op==="grant"||input.op==="links"){
       const {data,error}=await connect().rpc("cns_support",{organization,request:input});
       if(error)throw new Error("Check your CNS permissions and database migration.");
@@ -112,3 +121,4 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
   }
   throw new Error("This action is unavailable for your role.");
 }
+

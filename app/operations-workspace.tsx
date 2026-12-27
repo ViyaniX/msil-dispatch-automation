@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState,type FormEvent,type ReactNode} from "react";
-import {Download,Plus,Search,Truck,CalendarDays,ClipboardCheck,Clock3,Wallet,LayoutDashboard} from "lucide-react";
+import {Download,Plus,Search,Truck,CalendarDays,ClipboardCheck,Clock3,Wallet,LayoutDashboard,ArrowUpRight,TriangleAlert} from "lucide-react";
 import {billing,displayDate,type Job} from "../lib/cns-model";
 import {dispatchData,type ArchiveRow} from "../lib/dispatch-data";
 import {fiscal} from "../lib/monthly";
@@ -8,17 +8,18 @@ import {canManageOperations,carrierKey,dateOk,deliveryKey,deliveryStatus,fleetKe
 import {request,type Save,type Workspace} from "./cns-import";
 import {Dialog,Empty,message} from "./ui";
 import type {Sheet} from "../lib/cns-reports";
+import {overviewCns,overviewTrend} from "../lib/overall-overview";
 import "./operations.css";
 
 export const opsPages=[
-  {id:8,label:"Operations Overview",Icon:LayoutDashboard},
+  {id:8,label:"Overall Overview",Icon:LayoutDashboard},
   {id:9,label:"Dedicated Fleet",Icon:Truck},
   {id:10,label:"Daily Target vs Achievement",Icon:CalendarDays},
   {id:11,label:"Pending POD",Icon:ClipboardCheck},
   {id:12,label:"On-Time Delivery",Icon:Clock3},
   {id:13,label:"Freight & Billing",Icon:Wallet},
 ];
-type Props=Workspace&{save:Save;today:string;page:number;navigate:(page:number)=>void};
+type Props=Workspace&{save:Save;today:string;page:number;navigate:(page:number)=>void;openCns:(page:0|4,from:string,to:string,origin:string)=>void};
 const money=(n:number|null)=>n===null?"—":new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(n/100);
 const number=(n:number)=>n.toLocaleString("en-IN");
 const ratio=(n:number|null)=>n===null?"—":n.toFixed(1)+"%";
@@ -90,15 +91,15 @@ function EditEntry({entry,today,save,close}:{entry:OperationsInput;today:string;
   </Dialog>;
 }
 
-export function OperationsWorkspace({state,rights,save,today,page,navigate}:Props){
-  const [archive,setArchive]=useState<ArchiveRow[]>(),[loadError,fail]=useState("");
+export function OperationsWorkspace({state,rights,save,today,page,navigate,openCns}:Props){
+  const [archive,setArchive]=useState<ArchiveRow[]>(),[loadError,fail]=useState(""),[archiveAttempt,retryArchive]=useState(0);
   const [query,search]=useState(""),[origin,chooseOrigin]=useState(""),[filterState,setFilterState]=useState({page,value:"All"}),[editing,edit]=useState<OperationsInput>();
   const filter=filterState.page===page?filterState.value:"All";
   function chooseFilter(value:string,targetPage=page){setFilterState({page:targetPage,value});}
   const [planDay,setPlanDay]=useState(today),[from,setFrom]=useState(fiscal(today.slice(0,7))+"-04-01"),[to,setTo]=useState(today);
   const [exporting,setExporting]=useState(false),[error,setError]=useState("");
-  useEffect(()=>{let live=true;request<{rows:ArchiveRow[]}>({op:"dispatchArchive"}).then(v=>{if(live)setArchive(v.rows);}).catch(e=>{if(live)fail(message(e));});return ()=>{live=false;};},[]);
-  const all=useMemo(()=>archive?dispatchData(state,archive,today):[],[state,archive,today]);
+  useEffect(()=>{let live=true;request<{rows:ArchiveRow[]}>({op:"dispatchArchive"}).then(v=>{if(live)setArchive(v.rows);}).catch(e=>{if(live)fail(message(e));});return ()=>{live=false;};},[archiveAttempt]);
+  const all=useMemo(()=>archive||loadError?dispatchData(state,archive??[],today):[],[state,archive,loadError,today]);
   const entries=useMemo(()=>operationsEntries(state),[state]);
   const trips=useMemo(()=>projectTrips(all),[all]);
   const jobs=useMemo(()=>Object.values(state.jobs).filter(j=>j.active),[state.jobs]);
@@ -111,6 +112,9 @@ export function OperationsWorkspace({state,rights,save,today,page,navigate}:Prop
   const rangeValid=dateOk(from)&&dateOk(to)&&from<=to&&to<=today;
   const actual=useMemo(()=>targetReport(all,entries.targets,from,to,origin),[all,entries.targets,from,to,origin]);
   const todayActual=useMemo(()=>targetReport(all,entries.targets,today,today,origin),[all,entries.targets,today,origin]);
+  const cns=useMemo(()=>overviewCns(jobs,from,to,origin),[jobs,from,to,origin]);
+  const trend=useMemo(()=>overviewTrend(all,from,to,origin),[all,from,to,origin]);
+  const peak=Math.max(1,...trend.map(m=>m.BID+m.TVPB));
   const fyActual=useMemo(()=>targetReport(all,entries.targets,fiscal(today.slice(0,7))+"-04-01",today,origin),[all,entries.targets,today,origin]);
   const observed=useMemo(()=>{
     const records=new Map<string,{trips:Set<string>;origins:Set<string>;last:string;cbus:number}>();
@@ -171,8 +175,8 @@ export function OperationsWorkspace({state,rights,save,today,page,navigate}:Prop
     try{const sheet=sheets[page]();sheet.rows=sheet.rows.map(row=>row.map(safe));const {workbook,download}=await import("../lib/cns-export");const file="TLI_"+sheet.name.replace(/\W+/g,"_")+"_"+today+".xlsx";const buffer=await (await workbook([sheet],Date.now())).xlsx.writeBuffer();await save({op:"export",file,reason:"Local operations report"});download(new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),file);}
     catch(e){setError(message(e));}finally{setExporting(false);}
   }
-  if(loadError)return <p className="error" role="alert">Dispatch data unavailable: {loadError}. Reload CNS to retry.</p>;
-  if(!archive)return <p role="status">Loading operation records…</p>;
+  if(loadError&&page!==8)return <p className="error" role="alert">Dispatch archive unavailable: {loadError}. <button className="link" onClick={()=>{fail("");retryArchive(a=>a+1);}}>Retry</button></p>;
+  if(!archive&&!loadError)return <p role="status">Loading operation records…</p>;
   const options=page===9?["Dedicated","Unverified",...fleetStatuses]:page===10?["Planned","Missing target"]:page===11?["Over 30 days","POD not recorded","Received","Delivery date unknown","Review movement"]:page===12?["On time","Late delivered","Overdue · delivery unrecorded","Missing dates","Review movement"]:["ERP matched","Freight missing","Bill Prepared","ERP Billing Pending","Not recorded","Pending","Partial","Received"];
   const searchHits=query.trim()?[
     ...scopedFleet.filter(r=>includes(query,[r.vehicle])).slice(0,8).map(r=>({key:"f"+r.vehicle,title:r.vehicle,detail:r.master?.status||"Observed carrier · unverified",page:9})),
@@ -189,22 +193,81 @@ export function OperationsWorkspace({state,rights,save,today,page,navigate}:Prop
         <button className="link" onClick={()=>{search("");chooseOrigin("");chooseFilter("All");setFrom(fiscal(today.slice(0,7))+"-04-01");setTo(today);}}>Reset filters</button>
         {page!==8&&<button className="outline" disabled={exporting||!rangeValid} onClick={exportData}><Download size={16}/>{exporting?"Preparing…":"Export Excel"}</button>}
       </div>
+      {page===8&&<div className="cn-tools overview-period">
+        <button className="outline" aria-pressed={from===today&&to===today} onClick={()=>{setFrom(today);setTo(today);}}>Today</button>
+        <button className="outline" aria-pressed={from===today.slice(0,7)+"-01"&&to===today} onClick={()=>{setFrom(today.slice(0,7)+"-01");setTo(today);}}>This month</button>
+        <button className="outline" aria-pressed={from===fiscal(today.slice(0,7))+"-04-01"&&to===today} onClick={()=>{setFrom(fiscal(today.slice(0,7))+"-04-01");setTo(today);}}>Financial year</button>
+      </div>}
       <small>{page===11?"POD ageing is as of today and includes all dispatch periods.":page===13?"Period uses CNS date, or dispatch date when CNS is not created.":page===9?"Fleet master is independent of dates; activity uses the selected period.":"Actuals count only confirmed CBU records with dispatch dates."}</small>
     </section>
+    {loadError&&page===8&&<div className="overview-notice" role="alert"><TriangleAlert size={18}/><span>Historical dispatch data could not load. Dispatch, fleet activity and delivery figures below cover live imports only.</span><button className="link" onClick={()=>{fail("");retryArchive(a=>a+1);}}>Retry archive</button></div>}
     {!rangeValid&&<p className="error" role="alert">Choose a valid date range ending no later than today.</p>}
     {error&&<p className="error" role="alert">{error}</p>}
-    {rangeValid&&(page===8?<><div className="ops-grid">
-      <Metric label="Today · confirmed CBUs" value={number(todayActual.actual)} detail={todayActual.configured?number(todayActual.planTotal)+" planned across "+todayActual.configured+" origin(s)":"Internal targets not recorded"} onClick={()=>move(10)}/>
-      <Metric label="FY confirmed CBUs" value={number(fyActual.actual)} detail={fyActual.configured?ratio(fyActual.attainment)+" on configured plan dates":"FY target coverage not available"} onClick={()=>move(10)}/>
-      <Metric label="Dedicated fleet" value={number(dedicated.length)} detail={number(dedicated.filter(r=>r.master?.status==="Available").length)+" reported available"} onClick={()=>move(9)}/>
-      <Metric label="POD age > 30 days" value={number(overdue.length)} detail="Delivered, POD not recorded" onClick={()=>{move(11);chooseFilter("Over 30 days",11);}}/>
-      <Metric label="On-time delivery" value={ratio(comparable.length?onTime*100/comparable.length:null)} detail={comparable.length+" of "+otd.length+" movements comparable"} onClick={()=>move(12)}/>
-      <Metric label="Recorded freight" value={money(freightKnown.length?freightTotal:null)} detail={matched.length+" ERP-matched CNS · period"} onClick={()=>move(13)}/>
-      <Metric label="Recorded receipts" value={money(billingRows.some(r=>r.p?.amountPaise)?received:null)} detail="Manual payment reconciliation" onClick={()=>move(13)}/>
-      <Metric label="CNS pending · period" value={number(billingRows.filter(r=>!r.j.cns||!r.j.created).length)} detail="Open existing CNS register" onClick={()=>navigate(2)}/>
-    </div>
-      {query.trim()?<section className="panel ops-results"><h3>Search results</h3>{searchHits.length?searchHits.map(r=><button className="outline" key={r.key} onClick={()=>move(r.page)}><strong>{r.title}</strong><small>{r.detail}</small></button>):<Empty>No matching operational records.</Empty>}</section>:<section className="panel"><div className="cn-tools between"><h3>Dispatch performance · selected period</h3><button className="link" onClick={()=>move(10)}>View internal plans</button></div><div className="ops-grid ops-trend">{(["BID","TVPB"] as const).filter(inOrigin).map(o=>{const m=targetReport(all,entries.targets,from,to,o);return <div key={o}><strong>{o==="BID"?"BID · Primary":"TVPB · Secondary"}</strong><span>{number(m.actual)} confirmed CBUs</span><progress max={Math.max(1,m.planTotal,m.comparable)} value={m.comparable}/><small>{m.configured?number(m.comparable)+" / "+number(m.planTotal)+" CBUs on "+m.configured+" planned dates":"No internal target recorded"}</small></div>;})}</div></section>}
-    </>:page===9?<><div className="ops-grid">
+    {rangeValid&&(page===8?<div className="overview cn-stack">
+      <div className="overview-heading"><div><strong>Reporting period</strong><small>{date(from)} – {date(to)} · {origin||"BID + TVPB"} · Current status</small></div><button className="outline" onClick={()=>openCns(0,from,to,origin)}>CNS dashboard <ArrowUpRight size={15}/></button></div>
+      <div className="overview-kpis">
+        <Metric label="Confirmed dispatch" value={number(actual.actual)} detail="CBUs · selected period" onClick={()=>move(10)}/>
+        <Metric label="CNS created" value={number(cns.created)} detail={number(cns.required)+" required · dispatch cohort"} onClick={()=>openCns(0,from,to,origin)}/>
+        <Metric label="ERP matched CNS" value={number(cns.matched)} detail={number(cns.verification+cns.exception)+" created, not matched"} onClick={()=>openCns(0,from,to,origin)}/>
+        <Metric label="On-time delivery" value={ratio(comparable.length?onTime*100/comparable.length:null)} detail={number(comparable.length)+" / "+number(otd.length)+" comparable movements"} onClick={()=>move(12)}/>
+      </div>
+      {query.trim()?<section className="panel ops-results"><h3>Search results</h3>{searchHits.length?searchHits.map(r=><button className="outline" key={r.key} onClick={()=>move(r.page)}><strong>{r.title}</strong><small>{r.detail}</small></button>):<Empty>No matching operational records.</Empty>}</section>:null}
+      <div className="overview-layout">
+        <section className="panel overview-panel">
+          <div className="overview-heading"><h3>Dispatch trend</h3><button className="link" onClick={()=>move(10)}>View plan <ArrowUpRight size={14}/></button></div>
+          <div className="overview-legend"><span><i className="overview-bid"/>BID · Primary</span><span><i className="overview-tvp"/>TVPB · Secondary</span><small>Confirmed CBUs · latest 12 months in selection</small></div>
+          <div className="overview-chart" role="group" aria-label="Monthly confirmed dispatch">
+            {trend.map(m=><div className="overview-chart-row" key={m.month}>
+              <span>{new Date(m.month+"-01T00:00:00Z").toLocaleDateString("en-IN",{month:"short",year:"2-digit",timeZone:"UTC"})}</span>
+              <div className="overview-bar" title={m.month+": BID "+number(m.BID)+", TVPB "+number(m.TVPB)} aria-hidden="true"><i className="overview-bid" style={{width:100*m.BID/peak+"%"}}/><i className="overview-tvp" style={{width:100*m.TVPB/peak+"%"}}/></div>
+              <strong title={"BID "+number(m.BID)+" · TVPB "+number(m.TVPB)}>{number(m.BID+m.TVPB)}</strong><span className="overview-sr">BID {m.BID}, TVPB {m.TVPB}</span>
+            </div>)}
+          </div>
+          <div className="overview-pair">
+            <div><small>Today · confirmed</small><strong>{number(todayActual.actual)}</strong><small>{todayActual.configured?number(todayActual.planTotal)+" internal target":"No plan recorded"}</small></div>
+            <div><small>FY · confirmed</small><strong>{number(fyActual.actual)}</strong><small>{fyActual.configured?ratio(fyActual.attainment)+" on planned origin-days":"No target coverage"}</small></div>
+          </div>
+          <div className="overview-detail"><span>Selected period internal plan</span><strong>{actual.configured?number(actual.planTotal)+" CBUs":"Not recorded"}</strong></div>
+          <div className="overview-detail"><span>Attainment on planned dates</span><strong>{ratio(actual.attainment)}</strong></div>
+        </section>
+        <section className="panel overview-panel">
+          <div className="overview-heading"><h3>CNS completion & reconciliation</h3><button className="link" onClick={()=>openCns(0,from,to,origin)}>View CNS <ArrowUpRight size={14}/></button></div>
+          <div className="overview-rate"><strong>{ratio(cns.creationRate)}</strong><span>Creation rate</span></div>
+          <div className="overview-progress" role="img" aria-label={cns.required?number(cns.created)+" created out of "+number(cns.required)+" required":"No CNS requirements in selected period"}>
+            {cns.required>0&&<i style={{width:100*cns.created/cns.required+"%"}}/>}
+          </div>
+          <div className="overview-pair"><div><small>Pending CNS</small><strong>{number(cns.pending)}</strong></div><div><small>ERP exceptions</small><strong>{number(cns.exception)}</strong></div></div>
+          <div className="scroll cn-table overview-movement" role="region" tabIndex={0} aria-label="CNS movement breakdown"><table><thead><tr><th>Movement</th><th>Required</th><th>Created</th><th>Matched</th></tr></thead><tbody>{cns.groups.map(g=><tr key={g.label}><td>{g.label}</td><td>{number(g.required)}</td><td>{number(g.created)}</td><td>{number(g.matched)}</td></tr>)}</tbody></table></div>
+          <small>CNS cohort uses recorded dispatch dates and current status. {number(cns.undated)} undated requirements excluded.</small>
+        </section>
+      </div>
+      <div className="overview-bottom">
+        <section className="panel overview-panel"><div className="overview-heading"><h3>Dedicated fleet</h3><button className="link" onClick={()=>move(9)}>Fleet <ArrowUpRight size={14}/></button></div><div className="overview-big">{number(dedicated.length)} <small>registered active</small></div>
+          <div className="overview-detail"><span>Reported available</span><strong>{number(dedicated.filter(r=>r.master?.status==="Available").length)}</strong></div>
+          <div className="overview-detail"><span>On trip</span><strong>{number(dedicated.filter(r=>r.master?.status==="On trip").length)}</strong></div>
+          <div className="overview-detail"><span>Maintenance / off duty</span><strong>{number(dedicated.filter(r=>r.master?.status==="Maintenance"||r.master?.status==="Off duty").length)}</strong></div>
+          <div className="overview-detail"><span>Observed, not registered</span><strong>{number(scopedFleet.filter(r=>!r.master).length)}</strong></div>
+        </section>
+        <section className="panel overview-panel"><div className="overview-heading"><h3>Delivery & POD</h3><button className="link" onClick={()=>move(11)}>POD <ArrowUpRight size={14}/></button></div><div className="overview-big">{number(overdue.length)} <small>POD age &gt; 30 days</small></div>
+          <div className="overview-detail"><span>Late delivered · period</span><strong>{number(comparable.length-onTime)}</strong></div>
+          <div className="overview-detail"><span>Delivery not comparable · period</span><strong>{number(otd.length-comparable.length)}</strong></div>
+          <div className="overview-detail"><span>POD not recorded · all periods</span><strong>{number(scopedTracks.filter(r=>r.podStatus==="POD not recorded").length)}</strong></div>
+          <button className="outline" onClick={()=>{move(11);chooseFilter("Over 30 days",11);}}>View aged PODs</button>
+        </section>
+        <section className="panel overview-panel"><div className="overview-heading"><h3>Freight & billing</h3><button className="link" onClick={()=>move(13)}>Billing <ArrowUpRight size={14}/></button></div><div className="overview-big">{money(freightKnown.length?freightTotal:null)} <small>recorded freight</small></div>
+          <div className="overview-detail"><span>ERP bill prepared</span><strong>{number(billingRows.filter(r=>r.flag==="Bill Prepared").length)}</strong></div>
+          <div className="overview-detail"><span>Billing pending</span><strong>{number(billingRows.filter(r=>r.flag==="ERP Billing Pending").length)}</strong></div>
+          <div className="overview-detail"><span>Recorded receipts</span><strong>{money(billingRows.some(r=>r.p?.amountPaise)?received:null)}</strong></div>
+          <small>Period uses CNS date or dispatch when uncreated. Freight is not confirmed payment.</small>
+        </section>
+      </div>
+      <section className="panel overview-panel"><h3>Requires attention</h3><div className="overview-attention">
+        <button className="outline" onClick={()=>openCns(0,from,to,origin)}><span>Pending CNS</span><strong>{number(cns.pending)}</strong><ArrowUpRight size={16}/></button>
+        <button className="outline" onClick={()=>openCns(4,from,to,origin)}><span>ERP exceptions</span><strong>{number(cns.exception)}</strong><ArrowUpRight size={16}/></button>
+        <button className="outline" onClick={()=>{move(11);chooseFilter("Over 30 days",11);}}><span>POD above 30 days</span><strong>{number(overdue.length)}</strong><ArrowUpRight size={16}/></button>
+        <button className="outline" onClick={()=>{move(12);chooseFilter("Missing dates",12);}}><span>Delivery data to review</span><strong>{number(otd.length-comparable.length)}</strong><ArrowUpRight size={16}/></button>
+      </div></section>
+    </div>:page===9?<><div className="ops-grid">
       <Metric label="Registered dedicated" value={number(dedicated.length)} detail="Excludes retired vehicles"/>
       <Metric label="Reported available" value={number(dedicated.filter(r=>r.master?.status==="Available").length)} detail="Manually maintained status"/>
       <Metric label="Observed, unverified" value={number(scopedFleet.filter(r=>!r.master).length)} detail="Not counted as dedicated"/>

@@ -300,3 +300,90 @@
 .cn-search-options{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:30;max-height:240px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 5px 18px #0002;padding:4px}
 .cn-search-options button,.cn-search-options span{display:block;width:100%;text-align:left;padding:8px;border:0;background:transparent;color:var(--ink)}
 .cn-search-options button:hover,.cn-search-options button:focus-visible{background:var(--soft)}
+
+/* Responsive workspace refinement — reuse the existing Transystem theme tokens. */
+@media screen {
+  .stage{min-width:0}
+  .cns-main{max-width:none;min-width:0}
+  .cns-main>*{min-width:0;max-width:100%}
+  .cn-header{gap:12px}
+  .cn-header .portal-heading{min-width:0}
+  .cn-header h1{overflow-wrap:anywhere}
+  .cn-header .tools{flex:none}
+  .cn-header .cn-actions{flex-shrink:0}
+  .cn .cn-register .scroll,.cn .cn-summary .scroll{max-width:100%;overscroll-behavior-inline:contain}
+  .cn .cn-register .scroll:focus-visible{outline-offset:-3px}
+  .cn .cn-register .cn-table{max-height:65dvh}
+  .cn .cn-register :is(td,th):last-child{z-index:1}
+  .cn .cn-register th:last-child{z-index:3}
+  .cn .cn-multi-search .cn-search-chip{max-width:100%;overflow-wrap:anywhere}
+  .cn-search-options button{overflow-wrap:anywhere}
+  .cn-search-options{overscroll-behavior:contain}
+  .mobile-dock{display:none}
+}
+@media screen and (min-width:1001px) {
+  .shell.compact{--nav:76px}
+  .cn-header{height:68px}
+  .cn-header .cn-actions{padding-right:10px}
+}
+@media screen and (min-width:1500px) {
+  .shell{--pad:clamp(24px,2vw,44px);--gap:20px}
+  .cns-main{padding-top:22px}
+}
+@media screen and (max-width:1000px) {
+  .shell.drawer aside{width:min(320px,92vw);overscroll-behavior:contain}
+  .shell.drawer .scrim{display:block}
+  body:has(.shell.drawer){overflow:hidden}
+  .cn-header .crumb{gap:8px;margin-left:0}
+  .cn-header .crumb>.divider{display:none}
+  .cn-header .icon,.cn-header .avatar{width:40px;height:40px}
+  .cn-header .cn-actions .icon{width:40px;height:40px}
+  .cn-header .cn-actions .primary,.cn-header .cn-actions .outline{min-height:40px}
+}
+@media screen and (max-width:740px) {
+  .shell{--pad:12px;--gap:12px;--dock-height:64px}
+  .cns-main{padding-bottom:calc(var(--dock-height) + env(safe-area-inset-bottom,0px) + 18px)}
+  .stage .cn-header{min-height:60px;padding:8px var(--pad);gap:6px}
+  .cn-header h1{font-size:clamp(15px,4.5vw,19px);line-height:1.22}
+  .cn-header .portal-heading small{display:none}
+  .cn-header .tools{gap:2px}
+  .cn-header .avatar{margin-left:0;font-size:12px}
+  .cn-header .cn-actions:not(:has(>button:only-child)){order:3;flex-basis:100%;border:0;padding:0;justify-content:flex-end}
+  .cn-header .cn-actions:has(>button:nth-child(2):last-child) .outline{font-size:12px;padding-inline:12px;gap:6px;width:auto}
+  .cn-header .cn-actions>button{min-height:40px}
+  .cn .cn-filterbar{padding:10px;gap:8px}
+  .cn .cn-filterbar .cn-search{flex:1 1 100%;min-width:0}
+  .cn .cn-filterbar select{flex:1 1 calc(50% - 4px);width:0;min-width:0;height:44px}
+  .cn .cn-filterbar .cn-range{width:100%;flex:1 1 100%;gap:8px}
+  .cn .cn-range input[type=date]{flex:1 1 calc(50% - 4px);min-width:0;width:0;height:44px}
+  .cn .cn-range button{min-height:44px;white-space:normal}
+  .cn .cn-multi-search .cn-search-chips{min-height:44px}
+  .cn .cn-filterbar input[type=search]{font-size:16px}
+  .cn .cn-movements button{min-height:58px}
+  .cn .cn-tools>.outline,.cn .cn-tools>.primary,.cn .cn-record-tools>button,.cn .cn-register .toolbar button{min-height:44px;height:auto;white-space:normal;padding-block:8px;line-height:1.35}
+  .cn .cn-record-tools>strong{flex:1 1 100%;line-height:1.4}
+  .cn .cn-register :is(td,th):last-child{position:static;z-index:auto}
+  .cn .cn-register th:last-child{position:sticky;top:0;right:auto;z-index:2}
+  .cn .cn-register .cn-table{max-height:58dvh}
+  .cn .cn-register .toolbar{gap:8px;padding:10px}
+  .cn .cn-register .toolbar small{flex:1;text-align:center}
+  .cn .cn-popup,.cn .cn-permission~.prod-saved{bottom:calc(var(--dock-height) + env(safe-area-inset-bottom,0px) + 12px)}
+  .cn .error[role=alert]{bottom:calc(var(--dock-height) + env(safe-area-inset-bottom,0px) + 62px)}
+  .shell .mobile-dock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;z-index:7;bottom:0;left:0;right:0;min-height:var(--dock-height);padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));background:var(--panel);border-top:1px solid var(--line);box-shadow:var(--shadow);gap:2px}
+  .shell .mobile-dock button{display:flex;flex-direction:column;justify-content:center;gap:4px;width:100%;height:auto;min-height:52px;margin:0;padding:5px 2px;border-radius:8px;font-size:11px;font-weight:560;line-height:1.2;text-align:center;white-space:normal;color:var(--muted)}
+  .shell .mobile-dock button[aria-current=page]{color:var(--blue);background:var(--tint);font-weight:680}
+  .shell .mobile-dock button[aria-current=page] svg{color:var(--blue)}
+}
+@media screen and (max-width:390px) {
+  .cn-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cn-score{border:0!important}
+  .cn-score:nth-child(n+3){border-top:1px solid var(--rule)!important}
+  .cn-score:nth-child(even){border-left:1px solid var(--rule)!important}
+}
+@media screen and (pointer:coarse) {
+  .shell aside nav button,.shell .page-finder{min-height:44px}
+  .cn-search-options button{min-height:44px}
+}
+@media print {
+  .mobile-dock{display:none!important}
+}

@@ -11,13 +11,13 @@
   background:linear-gradient(180deg,#021f35f2,#00385799 28%,transparent 53%,transparent 78%,#00182fd6)}
 .entrance .welcome-copy{position:absolute;top:8%;left:7%;right:4%}
 .entrance .welcome-copy span{display:flex;align-items:center;gap:12px;text-transform:uppercase;font-size:clamp(11px,1vw,15px);font-weight:650;letter-spacing:.17em}
-.entrance .welcome-copy span:before{content:"";width:36px;height:5px;background:#b9d3ec;transform:skew(-32deg)}
+.entrance .welcome-copy span:before{content:"";width:36px;height:5px;background:linear-gradient(90deg,#00b4ef 65%,#b5db3d 65%);transform:skew(-32deg)}
 .entrance .welcome-copy h1{font-size:clamp(40px,5.5vw,112px);font-weight:720;letter-spacing:-.065em;line-height:1.01;margin-top:20px}
-.entrance .welcome-copy em{color:#d5e7f6;font-style:normal}
+.entrance .welcome-copy em{color:#c5ea57;font-style:normal}
 .entrance .road-mark{position:absolute;right:8%;bottom:0;display:flex;gap:7px;transform:skew(-31deg)}
-.entrance .road-mark i{height:clamp(35px,5vw,96px);width:clamp(11px,1.3vw,25px);background:#89abc9}
+.entrance .road-mark i{height:clamp(35px,5vw,96px);width:clamp(11px,1.3vw,25px);background:#00b4ed}
 .entrance .road-mark i:first-child{background:#ffffff56}
-.entrance .road-mark i:last-child{background:#d7e6f2}
+.entrance .road-mark i:last-child{background:#b4d737}
 .entrance .login{width:min(94%,490px);align-self:center;justify-self:center;display:grid;min-width:0;
   gap:clamp(25px,4.6vh,52px);padding:clamp(24px,3vw,46px);border-radius:22px;
   background:white;border:1px solid #dce7ec;box-shadow:0 22px 65px -34px #0b385837,0 2px 5px #05273c05}

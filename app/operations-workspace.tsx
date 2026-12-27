@@ -39,7 +39,7 @@ function Table({name,heads,rows}:{name:string;heads:string[];rows:{key:string;ce
   </section>;
 }
 function Metric({label,value,detail,onClick}:{label:string;value:ReactNode;detail:string;onClick?:()=>void}){
-  const content=<><small>{label}</small><strong>{value}</strong><span>{detail}</span></>;
+  const content=<><small>{label}{onClick&&<ArrowUpRight size={15} aria-hidden="true"/>}</small><strong>{value}</strong><span>{detail}</span></>;
   return onClick?<button className="ops-metric panel" onClick={onClick}>{content}</button>:<div className="ops-metric panel">{content}</div>;
 }
 function Status({value}:{value:string}){return <span className={"ops-status "+(/^(Received|Available|On time|Bill Prepared)$/.test(value)?"ops-good":/Late|Overdue|Review|Maintenance|Pending|unrecorded|not recorded/i.test(value)?"ops-warn":"")}>{value}</span>;}
@@ -96,6 +96,7 @@ export function OperationsWorkspace({state,rights,save,today,page,navigate,openC
   const [query,search]=useState(""),[origin,chooseOrigin]=useState(""),[filterState,setFilterState]=useState({page,value:"All"}),[editing,edit]=useState<OperationsInput>();
   const filter=filterState.page===page?filterState.value:"All";
   function chooseFilter(value:string,targetPage=page){setFilterState({page:targetPage,value});}
+  const [trendMode,setTrendMode]=useState<"Volume"|"Share">("Volume");
   const [planDay,setPlanDay]=useState(today),[from,setFrom]=useState(fiscal(today.slice(0,7))+"-04-01"),[to,setTo]=useState(today);
   const [exporting,setExporting]=useState(false),[error,setError]=useState("");
   useEffect(()=>{let live=true;request<{rows:ArchiveRow[]}>({op:"dispatchArchive"}).then(v=>{if(live)setArchive(v.rows);}).catch(e=>{if(live)fail(message(e));});return ()=>{live=false;};},[archiveAttempt]);
@@ -204,7 +205,7 @@ export function OperationsWorkspace({state,rights,save,today,page,navigate,openC
     {!rangeValid&&<p className="error" role="alert">Choose a valid date range ending no later than today.</p>}
     {error&&<p className="error" role="alert">{error}</p>}
     {rangeValid&&(page===8?<div className="overview cn-stack">
-      <div className="overview-heading"><div><strong>Reporting period</strong><small>{date(from)} – {date(to)} · {origin||"BID + TVPB"} · Current status</small></div><button className="outline" onClick={()=>openCns(0,from,to,origin)}>CNS dashboard <ArrowUpRight size={15}/></button></div>
+      <div className="overview-heading portal-period"><div><strong>Reporting period</strong><small>{date(from)} – {date(to)} · {origin||"BID + TVPB"} · Current status</small></div><button className="outline" onClick={()=>openCns(0,from,to,origin)}>CNS dashboard <ArrowUpRight size={15}/></button></div>
       <div className="overview-kpis">
         <Metric label="Confirmed dispatch" value={number(actual.actual)} detail="CBUs · selected period" onClick={()=>move(10)}/>
         <Metric label="CNS created" value={number(cns.created)} detail={number(cns.required)+" required · dispatch cohort"} onClick={()=>openCns(0,from,to,origin)}/>
@@ -215,12 +216,15 @@ export function OperationsWorkspace({state,rights,save,today,page,navigate,openC
       <div className="overview-layout">
         <section className="panel overview-panel">
           <div className="overview-heading"><h3>Dispatch trend</h3><button className="link" onClick={()=>move(10)}>View plan <ArrowUpRight size={14}/></button></div>
-          <div className="overview-legend"><span><i className="overview-bid"/>BID · Primary</span><span><i className="overview-tvp"/>TVPB · Secondary</span><small>Confirmed CBUs · latest 12 months in selection</small></div>
+          <div className="portal-chart-mode" role="group" aria-label="Dispatch chart display">
+            {(["Volume","Share"] as const).map(mode=><button type="button" key={mode} aria-pressed={trendMode===mode} onClick={()=>setTrendMode(mode)}>{mode}</button>)}
+          </div>
+          <div className="overview-legend"><span><i className="overview-bid"/>BID · Primary</span><span><i className="overview-tvp"/>TVPB · Secondary</span><small>{trendMode==="Volume"?"Confirmed CBUs":"Share of monthly CBUs"} · latest 12 months in selection</small></div>
           <div className="overview-chart" role="group" aria-label="Monthly confirmed dispatch">
             {trend.map(m=><div className="overview-chart-row" key={m.month}>
               <span>{new Date(m.month+"-01T00:00:00Z").toLocaleDateString("en-IN",{month:"short",year:"2-digit",timeZone:"UTC"})}</span>
-              <div className="overview-bar" title={m.month+": BID "+number(m.BID)+", TVPB "+number(m.TVPB)} aria-hidden="true"><i className="overview-bid" style={{width:100*m.BID/peak+"%"}}/><i className="overview-tvp" style={{width:100*m.TVPB/peak+"%"}}/></div>
-              <strong title={"BID "+number(m.BID)+" · TVPB "+number(m.TVPB)}>{number(m.BID+m.TVPB)}</strong><span className="overview-sr">BID {m.BID}, TVPB {m.TVPB}</span>
+              <div className="overview-bar" title={m.month+": BID "+number(m.BID)+", TVPB "+number(m.TVPB)} aria-hidden="true"><i className="overview-bid" style={{width:100*m.BID/(trendMode==="Volume"?peak:Math.max(1,m.BID+m.TVPB))+"%"}}/><i className="overview-tvp" style={{width:100*m.TVPB/(trendMode==="Volume"?peak:Math.max(1,m.BID+m.TVPB))+"%"}}/></div>
+              <strong title={"BID "+number(m.BID)+" · TVPB "+number(m.TVPB)}>{trendMode==="Volume"?number(m.BID+m.TVPB):m.BID+m.TVPB?ratio(100*m.BID/(m.BID+m.TVPB))+" BID":"—"}</strong><span className="overview-sr">BID {m.BID}, TVPB {m.TVPB}</span>
             </div>)}
           </div>
           <div className="overview-pair">

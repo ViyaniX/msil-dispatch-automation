@@ -1,13 +1,14 @@
 // Run locally on the user-owned project PC with Node 24.
 // Default is read-only inventory. --apply requires a stopped local app, backup,
-// approved Supabase service secret in process environment, and explicit org/admin.
-import {DatabaseSync} from "node:sqlite";
-import {resolve} from "node:path";
+// authorized online Admin sign-in (password entered privately), or server-side credentials.
+import {DatabaseSync,backup} from "node:sqlite";
+import {resolve,dirname,join} from "node:path";
 import {randomUUID} from "node:crypto";
-import {existsSync} from "node:fs";
+import {existsSync,mkdirSync} from "node:fs";
 import {createInterface} from "node:readline/promises";
 const argv=process.argv.slice(2);
 const apply=argv.includes("--apply");
+const adminLogin=argv.includes("--admin");
 const path=resolve(process.env.TLI_LOCAL_DB||"data/access/accounts.sqlite");
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 if(!existsSync(path))throw Error("Local CNS database not found. Run from the project folder.");
@@ -20,6 +21,16 @@ const specs=[
 ];
 const counts={};
 try{
+ if(apply){
+   const dir=join(dirname(path),"private-migration-backups");
+   mkdirSync(dir,{recursive:true});
+   const file=join(dir,"accounts-before-cloud-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+randomUUID()+".sqlite");
+   await backup(db,file);
+   const copy=new DatabaseSync(file,{readOnly:true});
+   try{if(copy.prepare("pragma integrity_check").get().integrity_check!=="ok")throw Error("Backup integrity check failed.");}
+   finally{copy.close();}
+   console.log("Verified local-only backup:",file);
+ }
  db.exec("begin");
  if(db.prepare("pragma integrity_check").get().integrity_check!=="ok")throw Error("SQLite integrity check failed.");
  for(const s of specs)counts[s.entity]=Number(db.prepare("select count(*) n from cns_"+({batch:"batches",change:"changes",evidence:"evidence",requirement:"requirements"}[s.entity])).get().n);
@@ -27,14 +38,35 @@ try{
  console.log("Local snapshot counts:",counts,"CNS:",totals);
  if(!apply){console.log("Dry run only. No data uploaded. Stop the local app and back up its database before applying.");process.exitCode=0;}
  else{
-  const organization=process.env.NEXT_PUBLIC_TLI_ORG_ID||process.env.TLI_ORG_ID;
+  let organization=process.env.NEXT_PUBLIC_TLI_ORG_ID||process.env.TLI_ORG_ID;
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL||process.env.SUPABASE_URL;
-  const key=process.env.TLI_DB_SECRET||process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const actor=process.env.TLI_MIGRATION_ADMIN_ID;
+  let key=process.env.TLI_DB_SECRET||process.env.SUPABASE_SERVICE_ROLE_KEY;
+  let actor=process.env.TLI_MIGRATION_ADMIN_ID;
+  let accessToken;
   const run=process.env.TLI_MIGRATION_RUN_ID||randomUUID();
-  if(!organization||!uuid.test(organization)||!actor||!uuid.test(actor)||!uuid.test(run)||
-     !url||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)||!key||key.startsWith("sb_publishable_"))
-    throw Error("Set the approved cloud URL, organization ID, online administrator UUID and server secret locally. Never paste secrets in chat.");
+  if(!uuid.test(run)||!url||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url))
+    throw Error("Set the approved cloud project URL. Never paste secrets in chat.");
+  if(adminLogin){
+    key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||process.env.SUPABASE_ANON_KEY;
+    if(!key||key.startsWith("sb_secret_"))throw Error("Set the cloud publishable key, not a database secret.");
+    const user=(process.env.TLI_MIGRATION_USERNAME||"").trim().toLowerCase();
+    const pw=process.env.TLI_MIGRATION_PASSWORD;
+    if(!user||!pw)throw Error("Enter your online Admin username and password privately using the documented PowerShell prompt.");
+    const email=user.includes("@")?user:user+"@transystem.co.in";
+    const login=await fetch(url+"/auth/v1/token?grant_type=password",{method:"POST",redirect:"error",headers:{apikey:key,"Content-Type":"application/json"},body:JSON.stringify({email,password:pw})});
+    delete process.env.TLI_MIGRATION_PASSWORD;
+    if(!login.ok)throw Error("Online Admin sign-in failed. No data transferred.");
+    const token=await login.json();accessToken=token.access_token;actor=token.user?.id;
+    if(!accessToken||!actor||!uuid.test(actor))throw Error("Online session unavailable.");
+    const member=await fetch(url+"/rest/v1/memberships?select=org_id&role=eq.Admin&active=eq.true&user_id=eq."+encodeURIComponent(actor),{redirect:"error",headers:{apikey:key,Authorization:"Bearer "+accessToken}});
+    if(!member.ok)throw Error("Could not verify online administrator membership.");
+    const memberships=await member.json();
+    const eligible=memberships.map(x=>x.org_id).filter(x=>uuid.test(x));
+    if(organization&&!eligible.includes(organization)||!organization&&eligible.length!==1)throw Error("Select the verified cloud organization first.");
+    organization=organization||eligible[0];
+  }
+  if(!organization||!uuid.test(organization)||!actor||!uuid.test(actor)||!key||(!adminLogin&&key.startsWith("sb_publishable_")))
+    throw Error("Cloud organization, online Admin and approved credential are required.");
   console.log("Target:",url,"organization:",organization,"migration run:",run);
   const rl=createInterface({input:process.stdin,output:process.stdout});
   const answer=await rl.question("Confirm local app stopped, verified backup, and empty intended cloud workspace. Type MIGRATE: ");
@@ -42,8 +74,9 @@ try{
   if(answer!=="MIGRATE")throw Error("Cancelled; nothing uploaded.");
   const rpc=async command=>{
     const headers={apikey:key,"Content-Type":"application/json"};
-    if(!key.startsWith("sb_secret_"))headers.Authorization="Bearer "+key;
-    const res=await fetch(url+"/rest/v1/rpc/cns_local_migrate",{method:"POST",redirect:"error",headers,body:JSON.stringify({organization,command:{...command,run}})});
+    if(adminLogin)headers.Authorization="Bearer "+accessToken;
+    else if(!key.startsWith("sb_secret_"))headers.Authorization="Bearer "+key;
+    const res=await fetch(url+"/rest/v1/rpc/"+(adminLogin?"cns_local_migrate_admin":"cns_local_migrate"),{method:"POST",redirect:"error",headers,body:JSON.stringify({organization,command:{...command,run}})});
     if(!res.ok)throw Error("Migration RPC failed (HTTP "+res.status+"). Review private database logs; use the same run ID to resume. No automatic overwrite.");
     return await res.json();
   };
@@ -65,4 +98,4 @@ try{
     console.log("Operational CNS snapshot committed atomically:",done.counts);
   }else console.log("This migration run was already completed. No data changed.");
  }
-}finally{db.exec("rollback");db.close();}
+}finally{if(db.isTransaction)db.exec("rollback");db.close();}

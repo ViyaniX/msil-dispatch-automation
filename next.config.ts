@@ -13,7 +13,18 @@ for (const [name, value] of Object.entries(process.env)) {
 // Only local development uses the JSON-backed route.ts handlers.
 const local = process.env.NODE_ENV === "development" || process.env.LOCAL_PILOT === "1";
 const nextConfig: NextConfig = {
-  ...(local ? {} : { output: "export", pageExtensions: ["tsx"] }),
+  ...(local ? {
+    async headers() {
+      return [{ source:"/:path*", headers:[
+        {key:"Content-Security-Policy",value:"frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"},
+        {key:"X-Frame-Options",value:"DENY"},
+        {key:"X-Content-Type-Options",value:"nosniff"},
+        {key:"Referrer-Policy",value:"no-referrer"},
+        {key:"Permissions-Policy",value:"camera=(), microphone=(), geolocation=(), payment=()"},
+      ] }];
+    },
+  } : { output: "export", pageExtensions: ["tsx"] }),
+  poweredByHeader: false,
   devIndicators: false,
 };
 

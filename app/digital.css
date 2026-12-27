@@ -1,63 +1,81 @@
-.entrance{
-  display:grid;grid-template-columns:minmax(420px,40%) 1fr;align-items:stretch;
-  padding:16px;background:#fff;min-height:100svh;
+/* Account access: existing carrier artwork and company identity. */
+.shell.entrance{
+  display:grid;grid-template-columns:minmax(0,1.34fr) minmax(415px,1fr);
+  min-height:100svh;background:#f4f8fa;padding:clamp(12px,1.4vw,26px);align-items:stretch;
+  gap:clamp(12px,2vw,42px);color:#0b2739;color-scheme:light
 }
-.welcome{position:relative;isolation:isolate;grid-column:2;grid-row:1;overflow:hidden;border-radius:26px;background:#052b40;color:white}
-.carrier-scene{position:absolute;inset:0;object-fit:cover;object-position:0 57%;width:100%;height:100%;z-index:-2}
-.welcome::before{content:"";position:absolute;inset:0;z-index:-1;
-  background:linear-gradient(180deg,#021e33ef,#003c60a6 22%,transparent 43%,transparent 77%,#001a2fd4)}
-.welcome-copy{position:absolute;top:9%;left:7%;right:4%}
-.welcome-copy span{display:flex;align-items:center;gap:13px;font-size:clamp(11px,1vw,16px);letter-spacing:.19em;font-weight:650;text-transform:uppercase}
-.welcome-copy span::before{content:"";width:34px;height:4px;background:linear-gradient(90deg,#00b4ef 60%,#b1d337 60%);transform:skew(-30deg)}
-.welcome-copy h1{font-size:clamp(44px,5.6vw,110px);font-weight:710;line-height:1.08;letter-spacing:-.06em;margin-top:15px}
-.welcome-copy em{font-style:normal;color:#c6e758}
-.road-mark{position:absolute;bottom:0;right:5%;display:flex;gap:6px;transform:skew(-34deg)}
-.road-mark i{width:clamp(14px,1.55vw,40px);height:clamp(40px,5vw,100px);background:#00aeeb}
-.road-mark i:first-child{background:#ffffff61}
-.road-mark i:last-child{background:#aed034}
-.login{grid-column:1;grid-row:1;display:flex;flex-direction:column;justify-content:space-between;gap:40px;margin-inline:auto;
-  width:min(77%,410px);padding:clamp(30px,5vh,74px) 0 clamp(22px,4vh,50px);transform:translateX(-8px)}
-.login-brand{display:flex;align-items:center;gap:17px}
-.login-brand .company-logo{width:clamp(84px,6.8vw,115px);border-radius:0}
-.login-brand span{padding-left:17px;border-left:1px solid #d6e3e9;color:#1b3949;font-size:clamp(12px,1vw,15px);line-height:1.48;font-weight:630;letter-spacing:-.018em}
-.login .stack{gap:27px}
-.login h2{font-size:clamp(32px,2.8vw,44px);letter-spacing:-.055em;line-height:1.15;font-weight:725;margin-bottom:9px}
-.login p{font-size:14px;line-height:1.55}
-.login label{font-size:13px;font-weight:610;color:#233c49;gap:9px}
-.login .primary,.login input:not([type=checkbox]){width:100%;height:clamp(48px,6vh,56px);font-size:15px;border-radius:10px}
-.login .login-field input:not([type=checkbox]){font-weight:435;padding-inline:44px;border-color:#ccdae1;background:#fafdfe}
-.login .login-field input:focus{outline:3px solid #00ace526;outline-offset:0;border-color:var(--blue);background:white}
-.login-field{position:relative;display:flex;align-items:center}
-.login-field>svg{position:absolute;left:15px;color:var(--muted)}
-.login-field button{position:absolute;right:10px}
-.login .primary{margin-top:5px;font-weight:650;gap:14px;box-shadow:0 5px 14px #007eab26}
-.login-footer{display:flex;align-items:center;gap:7px;font-size:12px;color:#526876;padding-top:21px;border-top:1px solid var(--line)}
-.login-footer span{margin-left:auto}
-.login-footer b{color:#183f51}
-.login .sms-note{padding:12px 14px;font-size:13px;border-radius:10px;background:var(--soft);color:var(--text)}
-.login-body>.error{margin-top:14px}
-@media(min-width:941px) and (max-aspect-ratio:16/10){
-  .carrier-scene{height:auto;top:60%;transform:translateY(-50%);width:156%;mask-image:linear-gradient(transparent,#000 19%,#000 88%,transparent)}
-  .welcome{background:linear-gradient(#05456a,#0084b1 34%,#041e34 67%)}
+.entrance .welcome{position:relative;isolation:isolate;min-width:0;overflow:hidden;border-radius:24px;
+  background:linear-gradient(180deg,#03253c,#086389 46%,#06293c);color:#fff}
+.entrance .carrier-scene{position:absolute;inset:0;object-fit:cover;object-position:53% 65%;width:100%;height:100%;z-index:-2}
+.entrance .welcome:before{content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(180deg,#021f35f2,#00385799 28%,transparent 53%,transparent 78%,#00182fd6)}
+.entrance .welcome-copy{position:absolute;top:8%;left:7%;right:4%}
+.entrance .welcome-copy span{display:flex;align-items:center;gap:12px;text-transform:uppercase;font-size:clamp(11px,1vw,15px);font-weight:650;letter-spacing:.17em}
+.entrance .welcome-copy span:before{content:"";width:36px;height:5px;background:linear-gradient(90deg,#00b4ef 65%,#b5db3d 65%);transform:skew(-32deg)}
+.entrance .welcome-copy h1{font-size:clamp(40px,5.5vw,112px);font-weight:720;letter-spacing:-.065em;line-height:1.01;margin-top:20px}
+.entrance .welcome-copy em{color:#c5ea57;font-style:normal}
+.entrance .road-mark{position:absolute;right:8%;bottom:0;display:flex;gap:7px;transform:skew(-31deg)}
+.entrance .road-mark i{height:clamp(35px,5vw,96px);width:clamp(11px,1.3vw,25px);background:#00b4ed}
+.entrance .road-mark i:first-child{background:#ffffff56}
+.entrance .road-mark i:last-child{background:#b4d737}
+.entrance .login{width:min(94%,490px);align-self:center;justify-self:center;display:grid;min-width:0;
+  gap:clamp(25px,4.6vh,52px);padding:clamp(24px,3vw,46px);border-radius:22px;
+  background:white;border:1px solid #dce7ec;box-shadow:0 22px 65px -34px #0b385837,0 2px 5px #05273c05}
+.entrance .login-brand{display:flex;gap:16px;align-items:center}
+.entrance .login-brand .company-logo{width:85px;height:auto;border-radius:0}
+.entrance .login-brand span{border-left:1px solid #d4e3e8;padding-left:16px;font-size:13px;line-height:1.45;color:#16394c;font-weight:650}
+.entrance .login-body,.entrance .login .stack,.entrance .login form{min-width:0}
+.entrance .login .stack{gap:25px}
+.entrance .login h2{font-size:clamp(32px,2.75vw,42px);line-height:1.12;font-weight:730;margin-bottom:8px}
+.entrance .login p{font-size:14px;line-height:1.55}
+.entrance .login label,.entrance .access-password{display:grid;gap:8px;color:#183b4c;font-weight:600;font-size:13px}
+.entrance .login .primary,.entrance .login input:not([type=checkbox]){height:51px;min-width:0;width:100%;border-radius:11px;font-size:15px}
+.entrance .login-field{position:relative;display:flex;align-items:center;min-width:0}
+.entrance .login-field>svg{position:absolute;left:15px;color:#597583}
+.entrance .login-field:focus-within>svg{color:var(--blue)}
+.entrance .login .login-field input:not([type=checkbox]){padding:0 45px 0 43px;font-weight:450;border-color:#cbdbe2}
+.entrance .login .login-field input:not([type=checkbox]):focus{background:white;outline:3px solid #00ace523;outline-offset:0;border-color:#0088b6}
+.entrance .login-field button{position:absolute;right:4px;width:42px;height:42px}
+.entrance .login .primary{font-weight:650;gap:12px;margin-top:3px}
+.entrance .login-footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-top:1px solid #dfe9ed;padding-top:19px;font-size:12px}
+.entrance .login-footer svg{color:#007b88}
+.entrance .login-footer span{margin-left:auto}
+.entrance .login-footer b{color:#183b4c}
+.entrance .login .sms-note{padding:12px;font-size:13px;background:var(--soft);border-radius:9px}
+.entrance .login-body>.error{margin-top:12px}
+.entrance #caps-warning{color:#905300}
+.entrance .access-progress{display:flex;align-items:center;gap:10px;min-height:100px}
+@media(prefers-reduced-motion:no-preference){
+  .access-progress svg,.access-spinner{animation:access-spin .9s linear infinite}
 }
-@media(max-width:940px){
-  .entrance{display:flex;flex-direction:column;padding:10px;gap:24px}
-  .welcome{width:100%;height:min(77vw,370px);border-radius:18px}
-  .carrier-scene{object-position:0 58%}
-  .welcome-copy{top:9%;left:6%}
-  .welcome-copy h1{font-size:clamp(30px,8vw,56px);margin-top:6px}
-  .welcome-copy span{font-size:10px;gap:9px}
-  .login{transform:none;gap:24px;width:min(91%,440px);padding:0 0 20px}
-  .login-brand .company-logo{width:68px}
-  .login-brand span{font-size:12px}
-  .login .stack,.login form{gap:16px}
-  .login-footer{font-size:11px;padding-top:16px}
-  .login h2{font-size:28px}
+@keyframes access-spin{to{transform:rotate(360deg)}}
+@media(min-width:901px) and (max-aspect-ratio:3/2){
+  .entrance .carrier-scene{height:auto;top:58%;transform:translateY(-50%);mask-image:linear-gradient(transparent,#000 17%,#000 88%,transparent)}
 }
-@media(max-height:660px) and (min-width:941px){
-  .login{gap:20px;padding-block:12px}
-  .login-brand .company-logo{width:72px}
-  .login .stack,.login form{gap:14px}
+@media(max-width:900px){
+  .shell.entrance{display:flex;flex-direction:column;gap:0;padding:0 0 max(16px,env(safe-area-inset-bottom));min-height:100svh}
+  .shell.entrance .welcome{height:clamp(180px,34svh,370px);border-radius:0;width:100%}
+  .entrance .carrier-scene{object-position:50% 62%}
+  .entrance .welcome-copy{top:10%;left:6%}
+  .entrance .welcome-copy h1{font-size:clamp(29px,7.5vw,52px);margin-top:6px}
+  .entrance .welcome-copy span{font-size:10px;gap:8px}
+  .entrance .road-mark{display:none}
+  .shell.entrance .login{width:min(calc(100% - 28px),510px);padding:22px;gap:22px;border-radius:18px;margin:-22px auto 0;position:relative}
+  .entrance .login-brand .company-logo{width:63px}
+  .entrance .login-brand span{font-size:12px}
+  .entrance .login .stack,.entrance .login form{gap:16px}
+  .entrance .login h2{font-size:27px}
+  .entrance .login-footer{padding-top:14px;font-size:11px}
+}
+@media(max-width:380px),(max-height:660px){
+  .shell.entrance .login{gap:16px;padding:18px}
+  .entrance .login .stack,.entrance .login form{gap:14px}
+  .entrance .login-brand{gap:10px}
+  .entrance .login-brand span{padding-left:10px}
+}
+@media(max-height:500px) and (max-width:900px){
+  .shell.entrance .welcome{height:108px}
+  .entrance .welcome-copy h1{font-size:28px}
 }
 
 /* Workspace navigation */

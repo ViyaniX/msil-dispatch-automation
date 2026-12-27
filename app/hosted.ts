@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type Role, type Session } from "../lib/permissions";
 import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
+import {readHostedWorkspace} from "./hosted-paged-read";
 
 const organization = process.env.NEXT_PUBLIC_TLI_ORG_ID;
 let client: SupabaseClient | undefined;
@@ -50,6 +51,13 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     throw new Error("Session ended.");
   }
   if (url==="workspace" && input.action==="cns") {
+    if(input.op==="read"){
+      return readHostedWorkspace(organization!,async params=>{
+        const {data,error}=await connect().rpc("cns_read_page",{organization,...params});
+        if(error)throw new Error(error.code==="40001"?"Workspace changed during loading. Retry.":"Workspace page could not be loaded. Check your connection or permissions.");
+        return data;
+      });
+    }
     if(["outlookRead","outlookSave","outlookSend"].includes(String(input.op))){
       if(user.role!=="Admin")throw new Error("Administrator access required.");
       const {data,error}=await connect().functions.invoke("cns-online-mail",{body:input});

@@ -485,3 +485,7 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 - Added searchable standard/source columns without changing their original indices, an accessible creation-activity table with drill-down, and separate billing download, Outlook routing and manual delivery panels. Existing email configuration requests, delivery confirmations and filters are unchanged.
 - Available Node tests passed (16/16). Playwright Babel transformed the edited components and responsive spec. CSS braces checked. Added browser scenarios for login breakpoints, password visibility and the column picker. Full npm lint/typecheck/test/build unavailable (eslint, Next and Vitest missing). Browser scenarios pending because there is no Chromium binary in the workspace.
 - Only development/responsive-ux was updated. Windows installation and hosted release remain separate.
+
+### Corporate workspace palette and CNS summary
+- Replaced multicolour KPI tiles, gradient banner, duplicate counts and the highlighted action panel with a single grouped summary. Preserved count drill-downs, ready queue, filters and ERP calculations. Neutralized overview, navigation, profile, billing and sign-in accents in the shared styles. Kept the original logo and carrier photo.
+- 16 available Node tests passed. Component syntax transform and CSS brace checks passed. Sampled light and dark theme text pairs met 4.5:1 contrast. Browser rendering and complete Next build remain unverified due to the previously noted missing binaries. Development branch only.

@@ -37,7 +37,7 @@ test("local operations menu, dedicated fleet save and persistent daily target",a
     await page.reload();
     await page.getByRole("button",{name:"Dedicated Fleet",exact:true}).click();
     await expect(page.getByRole("table",{name:"Fleet register"})).toContainText("KA01ZZ1234");
-    for(const name of ["Pending POD","On-Time Delivery","Freight & Billing","Operations Overview"]){
+    for(const name of ["Pending POD","On-Time Delivery","Freight & Billing","Overall Overview"]){
       await page.getByRole("button",{name,exact:true}).click();
       await expect(page.getByRole("heading",{name,level:1})).toBeVisible();
     }

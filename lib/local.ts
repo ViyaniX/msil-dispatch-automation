@@ -20,7 +20,9 @@ export async function check(request: NextRequest, command: Command | "request" |
   const denied=rejectLocalRequest(request);
   if(denied)return denied;
   const result = command === "request" || command === "verify" ? await smsAccess(command,input) : access(command,request.cookies.get(cookie)?.value || "",input);
-  if(command==="workspace")await afterCnsCommit(result,input);
+  const operation=input as {action?:string;op?:string}|undefined;
+  // Operations trackers do not issue CNS and must not prepare or submit mail.
+  if(command==="workspace"&&!(operation?.action==="cns"&&operation.op==="operationsSave"))await afterCnsCommit(result,input);
   const response = NextResponse.json(result.body,{status:result.status,headers:{"Cache-Control":"private, no-store"}});
   if (result.token !== undefined) response.cookies.set(cookie,result.token,{
     httpOnly:true, sameSite:"strict", path:"/api", maxAge:result.token ? sessionSeconds : 0,

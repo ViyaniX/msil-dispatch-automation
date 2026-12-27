@@ -13,16 +13,18 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
     const token=access("password","",{username:"admin",password},"next",root).token!;
     await page.route("**/api/**",route=>{
       const req=route.request(),path=req.url().split("/").pop();
+      if(req.postDataJSON()?.op==="dispatchArchive")return route.fulfill({json:{rows:[]}});
       if(path==="data")return route.fulfill({json:{records:[],audit:[]}});
       const response=access(path==="session"?"session":"workspace",token,req.postDataJSON()||{},"next",root);
       return route.fulfill({json:response.body,status:response.status});
     });
     await page.setViewportSize({width:390,height:850});
     await page.goto("/");
-    await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Overall Overview",level:1})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Dispatch trend"})).toBeVisible();
     const quick=page.getByRole("navigation",{name:"Quick navigation"});
     await expect(quick).toBeVisible();
-    await expect(quick.getByRole("button",{name:"Dashboard",exact:true})).toHaveAttribute("aria-current","page");
+    await expect(quick.getByRole("button",{name:"Overview",exact:true})).toHaveAttribute("aria-current","page");
     await quick.getByRole("button",{name:"CNS Update",exact:true}).click();
     await expect(page.getByRole("heading",{name:"CNS Created Data Update",level:1})).toBeVisible();
     await quick.getByRole("button",{name:"Reports",exact:true}).click();
@@ -34,7 +36,7 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog",{name:"Workspace navigation"})).toHaveCount(0);
     await expect(opener).toBeFocused();
-    await quick.getByRole("button",{name:"Dashboard",exact:true}).click();
+    await quick.getByRole("button",{name:"Overview",exact:true}).click();
     for(const width of [320,360,390,740,768,1000,1024,1440,1920]){
       await page.setViewportSize({width,height:850});
       await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);

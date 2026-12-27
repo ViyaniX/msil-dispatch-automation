@@ -47,6 +47,12 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
     await expect(page.getByRole("heading",{name:"CNS Created Data Update",level:1})).toBeVisible();
     await quick.getByRole("button",{name:"Reports",exact:true}).click();
     await expect(page.getByRole("heading",{name:"Reports & Export",level:1})).toBeVisible();
+    await page.getByRole("button",{name:"Columns",exact:true}).click();
+    const picker=page.locator("#cn-column-fields");
+    await picker.getByLabel("Find a column").fill("Trip No");
+    await expect(picker.locator(".cn-fields").first().getByText("Trip No",{exact:true})).toBeVisible();
+    await picker.getByRole("button",{name:"Done"}).click();
+    await expect(picker).toHaveCount(0);
     const opener=quick.getByRole("button",{name:"Open all modules"});
     await opener.click();
     await expect(page.getByRole("dialog",{name:"Workspace navigation"})).toBeVisible();
@@ -70,5 +76,21 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
   }finally{
     if(mode===undefined)delete process.env.TLI_LOCAL_LOGIN;else process.env.TLI_LOCAL_LOGIN=mode;
     rmSync(root,{recursive:true,force:true});
+  }
+});
+
+test("password access fits phones and desktops without sending credentials",async({page})=>{
+  await page.route("**/api/session",route=>route.fulfill({json:{user:null,localLogin:true,setup:false}}));
+  await page.goto("/");
+  const password=page.getByLabel("Password",{exact:true});
+  await expect(password).toHaveAttribute("type","password");
+  await page.getByRole("button",{name:"Show password"}).click();
+  await expect(password).toHaveAttribute("type","text");
+  await page.getByRole("button",{name:"Hide password"}).click();
+  await expect(password).toHaveAttribute("type","password");
+  for(const width of [320,390,768,900,901,1280,1920]){
+    await page.setViewportSize({width,height:800});
+    await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeEnabled();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
   }
 });

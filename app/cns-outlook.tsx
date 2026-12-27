@@ -15,8 +15,9 @@ export function Outlook({revision,notify}:{revision:number;notify:(s:string)=>vo
     return ()=>{live=false;};
   },[revision]);
   if(hosted)return <p>Automatic Outlook delivery requires the local server.</p>;
-  return <section className="panel cn-stack">
-    <h3>Outlook email setup · Auto Mail {config?.enabled?"ON":"OFF"}</h3>
+  return <section className="panel cn-stack mail-settings">
+    <div className="mail-heading"><h3>Outlook email setup</h3>
+      {config?<span className="badge" data-enabled={config.enabled}>Auto Mail {config.enabled?"ON":"OFF"}</span>:!error&&<small role="status">Loading settings…</small>}</div>
     {config&&<form className="cn-stack" onSubmit={async e=>{
       e.preventDefault();
       const data=new FormData(e.currentTarget);
@@ -28,23 +29,26 @@ export function Outlook({revision,notify}:{revision:number;notify:(s:string)=>vo
         set(result);notify("Outlook settings saved. Automatic sending is "+(result.enabled?"on.":"off.")+(result.cloudQueue?" Allow OneDrive to sync the updated draft.":""));
       }catch(e){fail(message(e));}finally{wait(false);}
     }} key={config.version}>
-      <p>Automatic and manual delivery share the same pending CNS list and duplicate protection. Only CNS created after initial setup qualify.</p>
-      <p>{config.ready?"Sender · "+config.sender:"Server setup required. Configure the OneDrive queue folder and Outlook sender in .env.local."}</p>
-      <p>{config.cloudQueue?"Auto Mail · 5:30–6:00 PM IST. Reports must sync to OneDrive before the scheduled run. Send Mail Now uploads directly to the Outlook queue, without waiting for the scheduler.":"Cloud scheduler not configured. Manual delivery remains available; complete setup before enabling automatic mail."}</p>
-      <div className="cn-tools">
+      <div className="mail-routing">
+        <div><small>Sender</small><strong>{config.ready?config.sender:"Setup required"}</strong>
+          {!config.ready&&<p>Configure the OneDrive folder and sender in .env.local.</p>}</div>
+        <div><small>Automatic delivery window</small><strong>{config.cloudQueue?"5:30–6:00 PM IST":"Scheduler unavailable"}</strong>
+          {config.cloudQueue&&<p>Reports must sync to OneDrive before the scheduled run.</p>}</div>
+      </div>
+      <div className="cn-tools mail-fields">
         <label>Billing recipients<input name="to" defaultValue={config.to} placeholder="Separate with commas" maxLength={1000}/></label>
-        <label>Cc<input name="cc" defaultValue={config.cc} maxLength={1000}/></label>
+        <label>Cc<input name="cc" placeholder="Separate with commas" defaultValue={config.cc} maxLength={1000}/></label>
         <label>Email subject<input name="subject" readOnly value={config.subject}/><small>Report date and new CNS count are appended automatically.</small></label>
         <label>Auto Mail<select name="enabled" defaultValue={config.enabled?"on":"off"}><option value="off">OFF</option><option value="on" disabled={!config.autoReady}>ON</option></select></label>
         <button disabled={busy} className="primary">Save Outlook settings</button>
       </div>
-      <p>Last submission · {config.status}</p>
+      <div className="mail-last"><small>Last submission</small><strong>{config.status||"No submission recorded"}</strong></div>
+      <h3>Manual delivery</h3>
       <div className="cn-tools"><button type="button" className="outline" disabled={busy||!config.ready||!config.to} onClick={async()=>{
         if(!confirm("Send newly reportable CNS to saved recipients "+config.to+(config.cc?" (Cc "+config.cc+")":"")+"? Unsaved settings will not be used."))return;
         wait(true);fail("");try{const result=await request<{mailNotice?:string}>({op:"outlookSend",version:config.version});notify(result.mailNotice||"Check Outlook submission status.");set(await request<Settings>({op:"outlookRead"}));}catch(e){fail(message(e));}finally{wait(false);}
-      }}>{busy?"Please wait…":"Send Mail Now"}</button><small>Manual sending works even when Auto Mail is OFF. Save recipients first. OneDrive sync and Outlook processing still take time; queued is not proof of delivery.</small></div>
+      }}>{busy?"Please wait…":"Send Mail Now"}</button><small>Uses saved recipients, even with Auto Mail off. Both modes share the same pending list and duplicate checks. Only CNS created after setup qualify. A queued request does not confirm delivery.</small></div>
     </form>}
     {error&&<p role="alert" className="error">{error}</p>}
   </section>;
 }
-

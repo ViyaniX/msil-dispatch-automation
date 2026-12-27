@@ -97,7 +97,8 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     };
     await page.goto("/");
     await expect(page).toHaveTitle("TLI MSIL Digital");
-    await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Overall Overview",level:1})).toBeVisible();
+    await click("CNS Productivity Dashboard");
     await expect(page.getByText("Operations overview",{exact:true})).toHaveCount(0);
     const menu=page.getByRole("navigation",{name:"Main navigation"});
     const productivity=menu.getByRole("button",{name:"Productivity",exact:true});
@@ -142,7 +143,8 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await expect(options.getByRole("button").last()).toHaveAccessibleName("Dispatch Data");
     await expect(menu.getByRole("button",{name:/Historical/})).toHaveCount(0);
     await parent.press("Enter");
-    await expect(menu.getByRole("button")).toHaveCount(2);
+    await expect(options.getByRole("button")).toHaveCount(0);
+    await expect(menu.getByRole("button",{name:"Overall Overview",exact:true})).toBeVisible();
     await expect(parent).toHaveAttribute("aria-expanded","false");
     await parent.press("Space");
     await expect(options.getByRole("button",{name:"CNS Productivity Dashboard"})).toHaveAttribute("aria-current","page");
@@ -347,7 +349,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await click("Cancel");
     await expect(page.getByRole("table",{name:"CNS requirements"})).toContainText("000009");
     await page.reload();
-    await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Overall Overview",level:1})).toBeVisible();
     await click("CNS Created Data Update");
     await page.getByLabel("CNS status",{exact:true}).selectOption("CNS Created");
     await expect(basis.locator("option:checked")).toHaveText("Dispatch Date");

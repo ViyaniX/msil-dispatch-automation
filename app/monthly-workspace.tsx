@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
+import {compareText} from "../lib/cns-search";
 import {Download,Printer} from "lucide-react";
 import {displayDate,type State} from "../lib/cns-model";
 import {groupBy} from "../lib/cns-engine";
@@ -92,33 +93,40 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
   const [status,stage]=useState("Open"),[exporting,wait]=useState(false),[error,fail]=useState("");
   const reporting=tab===6,reviewing=tab===9;
   const editable=rights.role==="Admin"||rights.role==="Operations"&&rights.update;
-  const months=fyMonths(year||current),years=distinct([String(current),String(current-1),...all.map(r=>String(fiscal(r.month)||""))]).reverse();
+  const months=useMemo(()=>fyMonths(year||current),[year,current]);
+  const years=useMemo(()=>distinct([String(current),String(current-1),...all.map(r=>String(fiscal(r.month)||""))]).reverse(),[all,current]);
   const clear=()=>{select([]);go(0);};
   const reset=()=>{missingOnly(false);chooseApproval("");setCutoff("");filter({});search("");from("");to("");setOrigin("");setMonth("");clear();};
   const validDate=asOf||today;
-  const scoped=all.filter(r=>(!incomplete||!r.cns||!r.created||r.linked.some(j=>!j.cns||!j.created))&&(!approval||approvalStatus(r,decisions)===approval)&&(!origin||r.cluster===origin)&&Object.entries(criteria).every(([k,v])=>!v||r[k as Column]===v)&&
-    (!query||[r.vin,r.load,r.trip,r.vehicle,r.dealer,r.city,r.cns,r.batch].join(" ").toLowerCase().includes(query.trim().toLowerCase())));
+  const searchIndex=useMemo(()=>new Map(all.map(r=>[r,[r.vin,r.load,r.trip,r.vehicle,r.dealer,r.city,r.cns,r.batch].join(" ").toLowerCase()])),[all]);
+  const fieldValues=useMemo(()=>new Map(filterFields.map(k=>[k,distinct(all.map(r=>String(r[k])))])),[all]);
+  const scoped=useMemo(()=>{
+    const needle=query.trim().toLowerCase(),checks=Object.entries(criteria).filter(([,v])=>!!v);
+    return all.filter(r=>(!incomplete||!r.cns||!r.created||r.linked.some(j=>!j.cns||!j.created))&&(!approval||approvalStatus(r,decisions)===approval)&&(!origin||r.cluster===origin)&&checks.every(([k,v])=>r[k as Column]===v)&&
+      (!query||searchIndex.get(r)!.includes(needle)));
+  },[all,incomplete,approval,decisions,origin,criteria,query,searchIndex]);
   const [cutoff,setCutoff]=useState("");
-  const dated=scoped.filter(r=>{
+  const dated=useMemo(()=>scoped.filter(r=>{
     const d=basis==="dispatch"?r.dispatch:r.invoice;
     return (reporting||!cutoff||(r.dispatch||r.invoice||r.month+"-01")<=cutoff)&&(!start||d>=start)&&(!end||!!d&&d<=end);
-  });
-  const fy=dated.filter(r=>(!year&&!reporting)||fiscal(r.month)===(year||current));
-  const toDate=fy.filter(r=>!r.month||(r.dispatch||r.invoice||r.month+"-01")<=validDate);
+  }),[scoped,basis,reporting,cutoff,start,end]);
+  const fy=useMemo(()=>dated.filter(r=>(!year&&!reporting)||fiscal(r.month)===(year||current)),[dated,year,reporting,current]);
+  const toDate=useMemo(()=>fy.filter(r=>!r.month||(r.dispatch||r.invoice||r.month+"-01")<=validDate),[fy,validDate]);
   const base=reporting?toDate:fy;
-  const rows=(month==="Unknown"?dated.filter(r=>!r.month):base.filter(r=>!month||r.month===month))
-    .sort((a,b)=>(desc?-1:1)*String(a[sort]).localeCompare(String(b[sort]),"en",{numeric:true}));
+  const rows=useMemo(()=>(month==="Unknown"?dated.filter(r=>!r.month):base.filter(r=>!month||r.month===month))
+    .sort((a,b)=>(desc?-1:1)*compareText(a[sort],b[sort])),[month,dated,base,desc,sort]);
   const selected=new Set(marked),selection=rows.filter(r=>selected.has(r.key));
-  const reviewKeys=new Set(rows.map(r=>r.key));
-  const reviews=issuesOf(state).filter(i=>(reviewKeys.has(i.key)||state.rows[i.key]?.meta?.removed&&status==="resolved"&&!query&&!year&&!month&&!origin&&!start&&!end&&!Object.values(criteria).some(Boolean))&&
-    (status==="Open"?i.status!=="resolved":i.status===status));
+  const reviewKeys=useMemo(()=>new Set(rows.map(r=>r.key)),[rows]);
+  const issues=useMemo(()=>issuesOf(state),[state]);
+  const reviews=useMemo(()=>issues.filter(i=>(reviewKeys.has(i.key)||state.rows[i.key]?.meta?.removed&&status==="resolved"&&!query&&!year&&!month&&!origin&&!start&&!end&&!Object.values(criteria).some(Boolean))&&
+    (status==="Open"?i.status!=="resolved":i.status===status)),[issues,reviewKeys,state.rows,status,query,year,month,origin,start,end,criteria]);
   const filtered=reviewing?reviews:rows;
   const p=Math.min(page,Math.max(0,Math.ceil(filtered.length/sizes)-1)),chunk=rows.slice(p*sizes,(p+1)*sizes);
-  const mGroups:[string,RecordRow[]][]=months.map(m=>[m,toDate.filter(r=>r.month===m)]);
-  const movement=[...groupBy(rows,groupLabel)];
-  const periods=Object.entries(ranges(validDate)).map(([label,day])=>[label,dated.filter(r=>{const d=r.dispatch||r.invoice;return d>=day&&d<=validDate;})] as [string,RecordRow[]]);
-  const t=totals(rows);
-  const snapshots=Object.values(state.work||{}).filter((v):v is Snapshot=>v.kind==="sob"&&(!origin||v.cluster===origin)&&(!criteria.group||criteria.group===v.group));
+  const mGroups=useMemo((): [string,RecordRow[]][]=>reporting?months.map(m=>[m,toDate.filter(r=>r.month===m)]):[],[reporting,months,toDate]);
+  const movement=useMemo(()=>reporting?[...groupBy(rows,groupLabel)]:[],[reporting,rows]);
+  const periods=useMemo(()=>reporting?Object.entries(ranges(validDate)).map(([label,day])=>[label,dated.filter(r=>{const d=r.dispatch||r.invoice;return d>=day&&d<=validDate;})] as [string,RecordRow[]]):[],[reporting,validDate,dated]);
+  const t=useMemo(()=>totals(rows),[rows]);
+  const snapshots=useMemo(()=>reporting?Object.values(state.work||{}).filter((v):v is Snapshot=>v.kind==="sob"&&(!origin||v.cluster===origin)&&(!criteria.group||criteria.group===v.group)):[],[reporting,state.work,origin,criteria.group]);
   function monthChange(value:string){
     setMonth(value);clear();if(value&&value!=="Unknown")setYear(fiscal(value));
     if(value&&value!=="Unknown"){const last=span(value+"-01")[1];setDay(last<today?last:today);}
@@ -137,7 +145,7 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
         sheets.unshift(summarySheet(mGroups),summarySheet(periods,"Period totals"),summarySheet(movement,"Group and movement"));
         sheets.push(registerSheet(periods[0][1],"Daily MIS"),registerSheet(toDate,"April to date"),registerSheet(fy,"FY report"),
           registerSheet(items.filter(r=>!r.issued||r.conflict),"CNS exceptions"),registerSheet(items,"Billing readiness"),
-          reviewSheet(issuesOf(state).filter(i=>reviewKeys.has(i.key)),state));
+          reviewSheet(issues.filter(i=>reviewKeys.has(i.key)),state));
       }
       const book=await workbook(sheets,new Date().getTime());
       const file="TLI "+(reviewing?"Mismatch review":report?"Dispatch and CNS":"Register")+" "+(month||fyName(year))+".xlsx";
@@ -174,7 +182,7 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
           <label>From<input type="date" value={start} onChange={e=>{from(e.target.value);clear();}}/></label>
           <label>To<input type="date" value={end} onChange={e=>{to(e.target.value);clear();}}/></label>
           {filterFields.map(k=><label key={k}>{columns[k]}<select value={criteria[k]||""} onChange={e=>{filter({...criteria,[k]:e.target.value});clear();}}>
-            <option value="">All</option>{distinct(all.map(r=>String(r[k]))).map(v=><option key={v}>{v}</option>)}</select></label>)}
+            <option value="">All</option>{fieldValues.get(k)!.map(v=><option key={v}>{v}</option>)}</select></label>)}
         </div>
       </details>
       {!reporting&&cutoff&&<button className="link" onClick={()=>setCutoff("")}>Through {cutoff} ×</button>}

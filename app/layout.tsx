@@ -4,6 +4,7 @@ import "@fontsource-variable/inter/index.css";
 import "./globals.css";
 import "./responsive.css";
 import "./digital.css";
+import "./portal.css";
 
 
 export const metadata: Metadata = {

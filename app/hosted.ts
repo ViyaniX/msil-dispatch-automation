@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type Role, type Session } from "../lib/permissions";
 import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
-import {readHostedWorkspace} from "./hosted-paged-read";
+import {readHostedWorkspace} from "../lib/cns-paged-read";
 
 const organization = process.env.NEXT_PUBLIC_TLI_ORG_ID;
 let client: SupabaseClient | undefined;
@@ -51,13 +51,12 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     throw new Error("Session ended.");
   }
   if (url==="workspace" && input.action==="cns") {
-    if(input.op==="read"){
-      return readHostedWorkspace(organization!,async params=>{
+    const loadState=()=>readHostedWorkspace(organization!,async params=>{
         const {data,error}=await connect().rpc("cns_read_page",{organization,...params});
         if(error)throw new Error(error.code==="40001"?"Workspace changed during loading. Retry.":"Workspace page could not be loaded. Check your connection or permissions.");
         return data;
       });
-    }
+    if(input.op==="read")return loadState();
     if(["outlookRead","outlookSave","outlookSend"].includes(String(input.op))){
       if(user.role!=="Admin")throw new Error("Administrator access required.");
       const {data,error}=await connect().functions.invoke("cns-online-mail",{body:input});
@@ -72,7 +71,7 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
       if(error)throw new Error("Check your CNS permissions and database migration.");
       return data;
     }
-    if(process.env.NEXT_PUBLIC_CNS_BACKEND==="cloudflare"){
+    if(process.env.NEXT_PUBLIC_CNS_BACKEND==="cloudflare" && input.op==="history"){
       const {data:{session:active}}=await connect().auth.getSession();
       if(!active)throw new Error("Session ended.");
       const response=await fetch("/api/cns",{
@@ -91,6 +90,10 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     if(error){
       const detail=await error.context?.json?.().catch(()=>null);
       throw new Error(detail?.error||"CNS service unavailable. Check permissions and deploy the CNS migration and Edge Function.");
+    }
+    if(data?.refresh){
+      try{const loaded=await loadState();return {...loaded,log:data.log};}
+      catch{throw new Error("Changes saved. Refresh the workspace to see the updated records; do not submit again.");}
     }
     return data;
   }

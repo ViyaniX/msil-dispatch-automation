@@ -69,3 +69,54 @@ it("normalizes accidental outer whitespace on the server credential and logs onl
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/sensitive response|sb_secret|user-token/);
   }finally{warn.mockRestore();}
 });
+
+it("previews, commits and updates a synthetic import through paginated server commands without publishing workspace data",async()=>{
+  const editor={role:"Admin",actor:rights.actor,create:true,update:true};
+  const state={...initial(),work:{}} as import("./cns-model").State;
+  let writes=0;
+  const send=vi.fn<typeof fetch>(async(endpoint,opts)=>{
+    const name=String(endpoint).split("/").pop(),args=JSON.parse(String(opts?.body));
+    if(name==="cns_rights")return Response.json(editor);
+    if(name==="cns_read_page"){
+      expect(new Headers(opts?.headers).get("authorization")).toBe("Bearer user-token");
+      const counts={jobs:Object.keys(state.jobs).length,rows:Object.keys(state.rows).length,work:Object.keys(state.work!).length};
+      if(args.section==="meta")return Response.json({version:state.version,rights:editor,logs:state.logs,settings:state.settings,counts});
+      expect(args.expected_version).toBe(state.version);
+      const section=args.section as "jobs"|"rows"|"work";
+      return Response.json({version:state.version,data:Object.fromEntries(Object.entries(state[section]!).slice(args.page_offset,args.page_offset+1000))});
+    }
+    if(name==="cns_command_links"){
+      expect(args.expected_version).toBe(state.version);
+      expect(new Headers(opts?.headers).get("apikey")).toBe(config.secret);
+      return Response.json([]);
+    }
+    if(name==="cns_save"){
+      expect(args.expected).toBe(state.version);
+      expect(args.rights).toEqual(editor);
+      const collections:Record<string,Record<string,unknown>>={source:state.rows,job:state.jobs,dispatch:state.work!};
+      for(const change of args.changes){if(change.entity==="settings")state.settings=change.after;else collections[change.entity][change.key]=change.after;}
+      state.version++;state.logs.unshift(args.entry);writes++;
+      return new Response(null,{status:204});
+    }
+    throw Error("Unexpected RPC");
+  });
+  const headers=["Trip No","VIN Number","Load No","Regn No","Invoice Date","Dealer Name","Destination City","Exclusive Group","TRIP FREIGHT"];
+  const cells=["TEST001","VINTEST001","LOAD1","XX01","2026-06-01","Synthetic Dealer","Synthetic City","GUJ","80"];
+  const row={line:2,cells,fields:{trip:cells[0],vin:cells[1],load:cells[2],vehicle:cells[3],invoice:cells[4],dealer:cells[5],city:cells[6],group:cells[7],tripFreight:cells[8]}};
+  const request=(op:string,fields:object={})=>workspaceRequest(new Request(config.origin+"/workspace",{method:"POST",headers:{origin:config.origin,authorization:"Bearer user-token","content-type":"application/json"},body:JSON.stringify({organization,request:{action:"cns",op,version:state.version,...fields}})}),{...config,paged:true},send);
+  const data={source:"IMP-01",file:"synthetic.csv",headers,rows:[row]};
+  const preview=await request("preview",data);
+  expect(preview.status).toBe(200);expect((await preview.json()).log.inserted).toBe(1);expect(writes).toBe(0);
+  const committed=await request("commit",data);
+  expect(committed.status).toBe(200);expect(await committed.json()).toMatchObject({refresh:true,log:{inserted:1}});expect(writes).toBe(1);
+  expect(await request("commit",data)).toHaveProperty("status",409);
+  const job=Object.values(state.jobs).find(job=>job.active)!;
+  expect(job.trip).toBe("TEST001");
+  const updated=await request("manual",{rows:[{line:1,fields:{trip:job.trip,code:job.code,cns:"TESTCNS001",created:"2026-06-01"}}]});
+  expect(updated.status).toBe(200);expect(await updated.json()).toMatchObject({refresh:true,log:{updated:1}});
+  expect(Object.values(state.jobs).find(job=>job.active)?.cns).toBe("TESTCNS001");
+  expect(writes).toBe(2);
+  const stale=await request("manual",{version:0,rows:[{line:1,fields:{trip:job.trip,code:job.code,cns:"TESTCNS002",created:"2026-06-01"}}]});
+  expect(stale.status).toBe(400);expect(writes).toBe(2);
+  expect(send.mock.calls.some(([endpoint])=>String(endpoint).endsWith("cns_load"))).toBe(false);
+});

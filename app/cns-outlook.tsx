@@ -13,7 +13,7 @@ export function Outlook({revision,notify}:{revision:number;notify:(s:string)=>vo
     }).catch(e=>{if(live)fail(message(e));});
     return ()=>{live=false;};
   },[revision]);
-  return <section className="panel cn-stack">
+  return <section className="panel cn-stack cn-mail-settings">
     <h3>Outlook email setup · Auto Mail {config?.enabled?"ON":"OFF"}</h3>
     {config&&<form className="cn-stack" onSubmit={async e=>{
       e.preventDefault();
@@ -30,8 +30,8 @@ export function Outlook({revision,notify}:{revision:number;notify:(s:string)=>vo
       <p>{config.ready?"Sender · "+config.sender:hosted?"Online mail bridge needs activation before sending.":"Server setup required. Configure the OneDrive queue folder and Outlook sender in .env.local."}</p>
       <p>{hosted?"Automatic delivery · 5:30–6:00 PM IST. Manual requests are picked up by the cloud flow. Queued is not proof of delivery.":config.cloudQueue?"Auto Mail · 5:30–6:00 PM IST. Reports must sync to OneDrive before the scheduled run. Send Mail Now uploads directly to the Outlook queue, without waiting for the scheduler.":"Cloud scheduler not configured. Manual delivery remains available; complete setup before enabling automatic mail."}</p>
       <div className="cn-tools">
-        <label>Billing recipients<input name="to" defaultValue={config.to} placeholder="Separate with commas" maxLength={1000}/></label>
-        <label>Cc<input name="cc" defaultValue={config.cc} maxLength={1000}/></label>
+        <label>Billing recipients<input name="to" defaultValue={config.to} type="text" inputMode="email" autoComplete="off" placeholder="Separate with commas" maxLength={1000}/></label>
+        <label>Cc<input name="cc" inputMode="email" autoComplete="off" placeholder="Separate with commas" defaultValue={config.cc} maxLength={1000}/></label>
         <label>Email subject<input name="subject" readOnly value={config.subject}/><small>Report date and new CNS count are appended automatically.</small></label>
         <label>Auto Mail<select name="enabled" defaultValue={config.enabled?"on":"off"}><option value="off">OFF</option><option value="on" disabled={!config.autoReady}>ON</option></select></label>
         <button disabled={busy||!config.ready} className="primary">Save Outlook settings</button>

@@ -392,3 +392,41 @@
   .cn .cn-drop { padding:14px 10px; }
   .cn .cn-browse { min-height:44px; }
 }
+
+/* Small-screen ergonomics for operational data entry and email settings. */
+@media screen and (max-width:1000px) {
+  .shell.drawer .stage { touch-action:none; }
+  .shell.drawer aside { width:min(330px,calc(100vw - 36px)); padding-bottom:env(safe-area-inset-bottom); }
+  .shell.drawer .brand { gap:10px; padding:18px 14px; }
+  .shell.drawer .brand strong { font-size:17px; white-space:normal; }
+  .shell.drawer .workspace { padding:12px 14px; }
+}
+@media screen and (max-width:740px) {
+  .cn-header .cn-actions { border-right:0; }
+  .cn-header .cn-actions button { min-width:44px; }
+  .cn .cn-stack form,.cn .cn-tools form { min-width:0; }
+  .cn .cn-tools>label { width:100%; }
+  .cn .cn-tools>label input { text-overflow:ellipsis; }
+  .cn .cn-tools>button { min-height:44px; }
+  .cn .cn-table { max-height:56dvh; -webkit-overflow-scrolling:touch; }
+  .cn .cn-table :is(th,td):first-child { max-width:120px; white-space:normal; overflow-wrap:anywhere; }
+  .cn .cn-table :is(th,td) { padding:10px 9px; }
+  .cn .cn-table input[type=checkbox],.cn .cn-review input[type=checkbox] { width:20px;height:20px; }
+  .cn .cn-calendar { min-width:38px;min-height:38px; }
+  .cn .cn-date-field input[type=text] { padding-right:42px; }
+  .cn .cn-register .toolbar { justify-content:space-between;gap:6px; }
+  .cn .cn-register .toolbar button { margin:0; }
+  .cn .cn-summary .cn-table :is(td,th):first-child { max-width:124px; }
+  .cn .cn-mail-settings .cn-tools { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
+  .cn .cn-mail-settings .cn-tools label { width:100%; }
+  .cn .cn-mail-settings .cn-tools label:nth-child(3),.cn .cn-mail-settings .cn-tools>small,.cn .cn-mail-settings .cn-tools>button { grid-column:1/-1; }
+  .cn .cn-mail-settings .cn-tools input,.cn .cn-mail-settings .cn-tools select { width:100%; }
+  .cn .cn-mail-settings .cn-tools button { width:100%; }
+  .cn dialog,.shell dialog { max-height:calc(100dvh - 16px);max-width:calc(100vw - 16px); }
+}
+@media screen and (max-width:480px) {
+  .cn .cn-mail-settings .cn-tools { grid-template-columns:minmax(0,1fr); }
+  .cn .cn-table :is(th,td):first-child { max-width:98px; }
+  .cn .cn-filterbar select[aria-label="CNS status"] { width:100%; }
+  .cn .cn-filterbar .cn-range button { width:100%; }
+}

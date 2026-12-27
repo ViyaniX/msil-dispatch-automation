@@ -20,3 +20,5 @@ jobs:
       - run: node --test scripts/cns-online-mail.test.mjs
       - run: npm test -- --no-file-parallelism --testTimeout=30000
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: PW_CHANNEL=chromium npm run test:e2e -- e2e/mobile.spec.ts

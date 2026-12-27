@@ -1,3 +1,4 @@
+import {readHostedWorkspace} from "./cns-paged-read.ts";
 import {hashInput,monthlyRequest} from "./monthly-command.ts";
 import {readWorkspaceBody,requestTooLarge} from "./cns-limits.ts";
 import {initial,type State} from "./cns-model.ts";
@@ -5,7 +6,7 @@ import {allowed,Invalid,runCns,type Rights} from "./cns-command.ts";
 import type {DispatchRecord} from "./types.ts";
 
 type ServiceConfig={
-  origin?:string; organization?:string; url?:string; publicKey?:string; secret?:string;
+  origin?:string; organization?:string; url?:string; publicKey?:string; secret?:string; paged?:boolean;
 };
 const uuid=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const operations=new Set(["dispatchCns","dispatchEdit","dispatchReview","dispatchRollback","sob","read","history","preview","commit","manual","correct","review","bulkReview","note","config","export","verify","mapPrimaryTpt","reprocessSecondary","directDealers"]);
@@ -51,7 +52,7 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
     if((rights.role==="Management"&&!["history","read","export"].includes(request.op))||
        (["config","correct","review","bulkReview","mapPrimaryTpt"].includes(request.op)&&rights.role!=="Admin"))
       return reply({error:"Access denied."},403);
-    async function rpc(name:"cns_load"|"cns_save",args:object){
+    async function rpc(name:"cns_load"|"cns_save"|"cns_command_links",args:object){
       stage=name;
       upstreamStatus=undefined;
       const privileged=new Headers({apikey:secret!,"Content-Type":"application/json"});
@@ -59,14 +60,33 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
       const res=await send(url+"/rest/v1/rpc/"+name,{method:"POST",redirect:"error",
         headers:privileged,body:JSON.stringify({organization,...args})});
       upstreamStatus=res.status;
-      if(!res.ok)throw new Error("Database request failed.");
+      if(!res.ok){if(res.status===409)throw new Invalid("Data changed. Refresh and preview again.");throw new Error("Database request failed.");}
       return name==="cns_save"?null:res.json();
     }
     if(request.op==="history"){
       if(typeof request.key!=="string"||!request.key||request.key.length>512)throw new Invalid("Invalid history key.");
       return reply(await rpc("cns_load",{history_key:request.key}));
     }
-    const {links,...state}:State&{links:DispatchRecord[]}=await rpc("cns_load",{});
+    let state:State, links:DispatchRecord[];
+    if(config.paged){
+      stage="cns_read_page";
+      const loaded=await readHostedWorkspace(organization,async params=>{
+        const response=await send(url+"/rest/v1/rpc/cns_read_page",{
+          method:"POST",redirect:"error",headers:{apikey:publicKey,Authorization:auth,"Content-Type":"application/json"},
+          body:JSON.stringify({organization,...params})
+        });
+        if(!response.ok)throw new Error("Workspace page failed.");
+        return response.json();
+      });
+      state=loaded.state;
+      if(loaded.rights.actor!==rights.actor||loaded.rights.role!==rights.role||
+         loaded.rights.create!==rights.create||loaded.rights.update!==rights.update)throw new Invalid("Access denied.");
+      links=await rpc("cns_command_links",{expected_version:state.version});
+      if(!Array.isArray(links))throw new Error("Invalid dispatch links.");
+    }else{
+      const loaded:State&{links:DispatchRecord[]}=await rpc("cns_load",{});
+      ({links,...state}=loaded);
+    }
     stage="workspace-state";
     state.organization=organization;
     state.settings??=initial().settings;
@@ -77,7 +97,7 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
     if(request.op==="preview")return reply({log:result.log,changes:result.changes.slice(0,100),total:result.changes.length,proposals:result.proposals});
     if(monthlyRequest(request)&&!result.changes.length)return reply({error:"Already imported. No new records."},409);
     await rpc("cns_save",{rights,expected:state.version,entry:result.log,changes:result.changes});
-    return reply({state:result.state,rights,log:result.log});
+    return reply(config.paged?{refresh:true,rights,log:result.log}:{state:result.state,rights,log:result.log});
   }catch(e){
     if(e instanceof Invalid)return reply({error:e.message},e.message==="Access denied."?403:400);
     if(e instanceof SyntaxError)return reply({error:"Invalid request."},400);

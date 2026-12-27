@@ -20,8 +20,8 @@ async function equalSecret(a:string,b:string){
   for(let i=0;i<aa.length;i++)difference|=aa[i]^bb[i];
   return difference===0;
 }
-async function rpc(command:Record<string,unknown>){
-  const response=await fetch(url+"/rest/v1/rpc/cns_online_mail",{method:"POST",redirect:"error",
+async function rpc(command:Record<string,unknown>,functionName="cns_online_mail"){
+  const response=await fetch(url+"/rest/v1/rpc/"+functionName,{method:"POST",redirect:"error",
     headers:{apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"},body:JSON.stringify({organization,command})});
   if(!response.ok)throw Error("Mail database request failed");
   return response.json();
@@ -34,33 +34,57 @@ Deno.serve(async req=>{
   if(!origin||!uuid.test(organization)||!url||!anon||!service||service===anon)return reply({error:"Mail bridge not configured."},503);
   try{
     if(req.method==="GET"){
-      // URL-only OneDrive connector requires a dedicated, revocable capability.
-      // Never serve a package unless activated. Never log URL, token, or payload.
+      // The RSS connector cannot send custom authorization headers. Use a
+      // 256-bit, single-use capability; only its digest is stored in Postgres.
+      // The next key is returned to the trusted flow in a secured RSS response.
       const query=new URL(req.url).searchParams;
-      if(!ready()||query.get("key")?.length!==64||!await equalSecret(query.get("key")!,pull))return reply({error:"Not found."},404);
-      if(query.get("action")==="receipt"){
+      if(!ready())return reply({error:"Not found."},404);
+      const action=query.get("action");
+      const rss=(value:unknown)=>{
+        const encoded=Buffer.from(JSON.stringify(value),"utf8").toString("base64");
+        const xml='<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>TLI private mail queue</title><link>https://msil.viyanix.com</link><description>Private mail queue</description><item><title>Queue result</title><guid isPermaLink="false">'+crypto.randomUUID()+'</guid><description>'+encoded+'</description></item></channel></rss>';
+        if(new TextEncoder().encode(xml).byteLength>4500000)throw Error("RSS mail package exceeds safe connector limit");
+        h.set("Content-Type","application/rss+xml; charset=utf-8");
+        return new Response(xml,{status:200,headers:h});
+      };
+      if(action==="receipt"){
+        // Receipt is bound to one batch and can only finalize that exact
+        // batch once. A replay of the same result is harmless and returns no data.
         const batch=query.get("batch")||"",receipt=query.get("receipt")||"",status=query.get("status");
-        if(!uuid.test(batch)||!uuid.test(receipt)||!["Sent","Review required"].includes(status||""))return reply({error:"Invalid receipt."},400);
-        return reply(await rpc({op:"receipt",batch,receipt,status}));
+        if(!uuid.test(batch)||!uuid.test(receipt)||!["Sent","Review required"].includes(status||""))return reply({error:"Not found."},404);
+        return rss(await rpc({op:"receipt",batch,receipt,status}));
       }
-      if(query.get("action")!=="pull")return reply({error:"Not found."},404);
+      const key=query.get("key")||"";
+      if(action!=="rss"||! /^[a-f0-9]{64}$/.test(key))return reply({error:"Not found."},404);
+      const sha=async (v:string)=>Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))).toString("hex");
+      const hash=await sha(key),bootstrap=await equalSecret(key,pull);
+      if(!await rpc({op:"check",hash,bootstrap},"cns_online_mail_pull_key"))return reply({error:"Not found."},404);
       const s=await rpc({op:"snapshot"});
-      if(s.payload)return reply(s.payload);
-      if(!Array.isArray(s.jobs)||!s.jobs.length)return reply(idle);
-      const jobs:Job[]=s.jobs,all:Job[]=s.all;
-      if(!jobs.every(matchedForBilling)||!all.every(matchedForBilling)||typeof s.today!=="string")throw Error("Invalid report snapshot");
-      const batch=crypto.randomUUID(),receipt=crypto.randomUUID(),keys=jobs.map(j=>[j.trip,j.code,j.cns]);
-      const attachments:{Name:string;ContentBytes:string}[]=[];
-      // Sequential generation limits peak memory. No freight fields.
-      for(const {name,items} of reportScopes(all,jobs,s.today)){
-        const file=await (await workbook(sharedCnsSheets(items),Date.now(),true)).xlsx.writeBuffer();
-        attachments.push({Name:name,ContentBytes:Buffer.from(file).toString("base64")});
+      let payload=s.payload||idle;
+      if(!s.payload&&Array.isArray(s.jobs)&&s.jobs.length){
+        const jobs:Job[]=s.jobs,all:Job[]=s.all;
+        if(!jobs.every(matchedForBilling)||!all.every(matchedForBilling)||typeof s.today!=="string")throw Error("Invalid report snapshot");
+        const batch=crypto.randomUUID(),receipt=crypto.randomUUID(),keys=jobs.map(j=>[j.trip,j.code,j.cns]);
+        const attachments:{Name:string;ContentBytes:string}[]=[];
+        for(const {name,items} of reportScopes(all,jobs,s.today)){
+          const file=await (await workbook(sharedCnsSheets(items),Date.now(),true)).xlsx.writeBuffer();
+          attachments.push({Name:name,ContentBytes:Buffer.from(file).toString("base64")});
+        }
+        const draft={batchId:batch,receipt,enabled:!s.manual,manual:!!s.manual,dueDate:s.today,itemKeys:keys.map(k=>JSON.stringify(k)),
+          to:s.to,cc:s.cc,subject:reportSubject(jobs,s.today),body:reportHtml(jobs,s.today),attachments};
+        // Fail before reservation if the same complete package cannot fit a
+        // standard RSS connector. Never truncate billing rows or attachments.
+        rss({nextKey:"0".repeat(64),payload:draft});
+        const result=await rpc({op:"reserve",version:s.version,revision:s.revision,batch,receipt,keys,payload:draft});
+        payload=result.payload;
       }
-      const payload={batchId:batch,receipt,enabled:!s.manual,manual:!!s.manual,dueDate:s.today,itemKeys:keys.map(k=>JSON.stringify(k)),
-        to:s.to,cc:s.cc,subject:reportSubject(jobs,s.today),body:reportHtml(jobs,s.today),attachments};
-      if(new TextEncoder().encode(JSON.stringify(payload)).byteLength>45000000)throw Error("Mail package too large");
-      const result=await rpc({op:"reserve",version:s.version,revision:s.revision,batch,receipt,keys,payload});
-      return reply(result.payload);
+      const nextKey=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
+      const response=rss({nextKey,payload});
+      // Consume only after the complete response has been prepared. A race
+      // between overlapping requests can produce at most one successful fetch.
+      // Failed delivery of a rotated key is fail-closed and requires a reset.
+      if(!await rpc({op:"rotate",hash,bootstrap,next:await sha(nextKey)},"cns_online_mail_pull_key"))return reply({error:"Not found."},404);
+      return response;
     }
     if(req.headers.get("origin")!==origin)return reply({error:"Use the authorized portal."},403);
     h.set("Access-Control-Allow-Origin",origin);h.set("Access-Control-Allow-Headers","authorization, apikey, content-type, x-client-info");

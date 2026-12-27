@@ -25,6 +25,7 @@ import {currentMonthIST,displayCell,displayDate,enteredDate,istDay,monthRange,mo
 import {fiscal,fyMonths,fyName} from "../lib/monthly";
 import {CnsDate} from "./cns-date";
 import {Outlook} from "./cns-outlook";
+import {OperationsWorkspace} from "./operations-workspace";
 import "./cns.css";
 
 import {CnsShell,type SessionProps} from "./cns-shell";
@@ -394,7 +395,7 @@ export default function CnsManagement(session:SessionProps){
     </div>}
     {notice&&!error&&<div className="prod-saved cn-popup" role="status">{notice}<button className="icon" aria-label="Dismiss notification" onClick={()=>notify("")}><X size={16}/></button></div>}
     {error&&<p role="alert" className="error">{error}</p>}
-    {tab===7?<section className="cn-stack">
+    {tab>=8&&!hosted?<OperationsWorkspace {...data} save={save} today={istDay(now)} page={tab} navigate={navigate}/>:tab===7?<section className="cn-stack">
       <div className="panel cn-stack"><h2>CNS Email Reporting</h2><p>Share only CNS Created and ERP Matched records with the billing team. New CNS appear in the email body; monthly and FY reports contain consolidated matched records. No freight amounts are included.</p>
       <div className="cn-tools"><strong>{list.filter(matchedForBilling).length} ERP-matched CNS</strong></div>
       <div className="cn-tools">{["Monthly","Financial Year"].map(period=><button key={period} className="outline" disabled={busy} onClick={async()=>{

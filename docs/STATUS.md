@@ -479,3 +479,9 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 - Added keyboard page search with multi-word matching, skip link, device-local compact tables above 740px, and Volume/Share controls for confirmed monthly dispatch. Share normalizes each month with data and displays BID percentage. No data shows a dash.
 - 16/16 available Node tests passed. Playwright Babel transformed layout, shell, operations, dashboard and responsive spec successfully. Extended the responsive spec for search, chart controls and density. Full browser execution pending. npm lint/typecheck/test/build could not start because eslint, Next and Vitest are absent here. Run these plus npm run test:e2e with project dependencies before rollout.
 - Development branch only. No production deployment, migration or email send.
+
+### 28 Dec 2026 — Sign-in and workspace refinement
+- Retained the existing carrier image, company logo and authentication paths. Added a responsive access card, touch-friendly inputs, keyboard Caps Lock feedback and progress indicators. Refined the account panel and sidebar controls.
+- Added searchable standard/source columns without changing their original indices, an accessible creation-activity table with drill-down, and separate billing download, Outlook routing and manual delivery panels. Existing email configuration requests, delivery confirmations and filters are unchanged.
+- Available Node tests passed (16/16). Playwright Babel transformed the edited components and responsive spec. CSS braces checked. Added browser scenarios for login breakpoints, password visibility and the column picker. Full npm lint/typecheck/test/build unavailable (eslint, Next and Vitest missing). Browser scenarios pending because there is no Chromium binary in the workspace.
+- Only development/responsive-ux was updated. Windows installation and hosted release remain separate.

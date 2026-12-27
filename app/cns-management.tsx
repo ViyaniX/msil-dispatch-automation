@@ -162,6 +162,8 @@ export default function CnsManagement(session:SessionProps){
   const headings=podView?podHeads:heads;
   const [drafts,edit]=useState<Record<string,Fields>>({}),[source,pickSource]=useState<Source>("IMP-01");
   const [extra,rawCols]=useState<string[]>([]);
+  const [columnSearch,findColumn]=useState("");
+  const matchesColumn=(title:string)=>title.toLowerCase().includes(columnSearch.trim().toLowerCase());
   const [showFilters,toggleFilters]=useState(false),[showColumns,toggleColumns]=useState(false);
   const edited=Object.keys(drafts).length;
   useEffect(()=>{
@@ -404,7 +406,7 @@ export default function CnsManagement(session:SessionProps){
     {notice&&!error&&<div className="prod-saved cn-popup" role="status">{notice}<button className="icon" aria-label="Dismiss notification" onClick={()=>notify("")}><X size={16}/></button></div>}
     {error&&<p role="alert" className="error">{error}</p>}
     {tab>=8&&!hosted?<OperationsWorkspace {...data} save={save} today={istDay(now)} page={tab} navigate={navigate} openCns={openOverviewCns}/>:tab===7?<section className="cn-stack">
-      <div className="panel cn-stack"><h2>CNS Email Reporting</h2><p>Share only CNS Created and ERP Matched records with the billing team. New CNS appear in the email body; monthly and FY reports contain consolidated matched records. No freight amounts are included.</p>
+      <div className="panel cn-stack billing-reports"><h2>Billing reports</h2><p>Only newly created, ERP-matched CNS appear in the email. Both attachments include consolidated matched records and exclude freight amounts.</p>
       <div className="cn-tools"><strong>{list.filter(matchedForBilling).length} ERP-matched CNS</strong></div>
       <div className="cn-tools">{["Monthly","Financial Year"].map(period=><button key={period} className="outline" disabled={busy} onClick={async()=>{
         wait(true);fail("");try{
@@ -495,10 +497,16 @@ export default function CnsManagement(session:SessionProps){
           {exceptions&&<button className="primary" disabled={busy||!bulkEligible.length} onClick={approveSelected}>Approve selected mismatches ({bulkEligible.length})</button>}
           {exceptions&&<button className="outline" disabled={busy||!ordered.length} onClick={()=>generate("xlsx",13,ordered,"Filtered")}>Export mismatches</button>}
           {!!chosen.length&&<button className="link" onClick={()=>select([])}><X size={14}/>Clear selected ({chosen.length})</button>}
-          {!exceptions&&<button className="outline" aria-expanded={showColumns} aria-controls="cn-column-fields" onClick={()=>toggleColumns(!showColumns)}><Columns3 size={15}/>Columns</button>}
+          {!exceptions&&<button className="outline" aria-expanded={showColumns} aria-controls="cn-column-fields" onClick={()=>{findColumn("");toggleColumns(!showColumns);}}><Columns3 size={15}/>Columns</button>}
         </div>
-        {!exceptions&&showColumns&&<div id="cn-column-fields"><div className="cn-fields">{headings.map((h,k)=><label key={k}><span><input type="checkbox" disabled={k===14||!update&&[8,cnsNumber,cnsDate,erpColumn].includes(k)} checked={displayed.includes(k)} onChange={e=>columns(e.target.checked?[...visible,k]:visible.filter(x=>x!==k))}/> {h}</span></label>)}</div>
-          <details><summary>Additional source fields</summary><div className="cn-fields">{[...labels].map(h=><label key={h}><span><input type="checkbox" checked={extra.includes(h)} onChange={e=>rawCols(e.target.checked?[...extra,h]:extra.filter(x=>x!==h))}/> {h}</span></label>)}</div></details>
+        {!exceptions&&showColumns&&<div id="cn-column-fields">
+          <div className="column-picker-header">
+            <input type="search" aria-label="Find a column" placeholder="Find a column" value={columnSearch} onChange={e=>findColumn(e.target.value)}/>
+            <small role="status">{headings.filter(matchesColumn).length} standard · {[...labels].filter(matchesColumn).length} source</small>
+            <button className="outline" onClick={()=>{findColumn("");toggleColumns(false);}}>Done</button>
+          </div>
+          <div className="cn-fields">{headings.map((h,k)=>matchesColumn(h)&&<label key={k}><span><input type="checkbox" disabled={k===14||!update&&[8,cnsNumber,cnsDate,erpColumn].includes(k)} checked={displayed.includes(k)} onChange={e=>columns(e.target.checked?[...visible,k]:visible.filter(x=>x!==k))}/> {h}</span></label>)}</div>
+          <details key={columnSearch.trim()?"search":"browse"} open={columnSearch.trim()?true:undefined}><summary>Additional source fields</summary><div className="cn-fields">{[...labels].filter(matchesColumn).map(h=><label key={h}><span><input type="checkbox" checked={extra.includes(h)} onChange={e=>rawCols(e.target.checked?[...extra,h]:extra.filter(x=>x!==h))}/> {h}</span></label>)}</div></details>
         </div>}
         <div className="scroll cn-table" role="region" tabIndex={0} aria-label={exceptions?"Scrollable CNS mismatches":"Scrollable CNS requirements"}><table aria-label={exceptions?"CNS mismatches":"CNS requirements"}><thead><tr>
           <th><input aria-label="Select page" type="checkbox" checked={!!chunk.length&&chunk.every(j=>marked.has(keyOf(j)))} onChange={e=>{const next=new Set(marked);for(const j of chunk)if(e.target.checked)next.add(keyOf(j));else next.delete(keyOf(j));select([...next]);}}/></th>

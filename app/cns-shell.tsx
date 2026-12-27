@@ -26,6 +26,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     catch { setProfile(true); setLogoutError("Sign out failed. Check your connection and retry."); }
   }
   const [dark, setDark] = useState(false);
+  const [dense,setDense]=useState(false);
   const [compact, collapse] = useState(false);
   const [productivity,setProductivity]=useState(true);
   const [expanded,setExpanded] = useState(true);
@@ -67,9 +68,11 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   const [profile, setProfile] = useState(false);
   const [finder,setFinder]=useState(false);
   const [query,setQuery]=useState("");
-  const matches=pages.filter(({label})=>label.toLowerCase().includes(query.toLowerCase().trim()));
+  const [highlight,setHighlight]=useState(0);
+  const words=query.toLowerCase().trim().split(/\s+/);
+  const matches=pages.filter(({label})=>words.every(word=>label.toLowerCase().includes(word)));
   function findPage(){
-    setQuery("");setFinder(true);toggle(false);
+    setQuery("");setHighlight(0);setFinder(true);toggle(false);
   }
 
   useEffect(() => {
@@ -81,6 +84,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     };
     const frame = requestAnimationFrame(() => {
       setDark(localStorage.getItem("tli-theme") === "dark");
+      setDense(localStorage.getItem("tli-density")==="compact");
       collapse(localStorage.getItem("tli-nav") === "compact");
     });
     window.addEventListener("keydown", onKey);
@@ -92,7 +96,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     window.scrollTo(0,0);
   }
 
-  return <div className={"shell" + (compact ? " compact" : "") + (drawer ? " drawer" : "")} data-theme={dark ? "dark" : "light"}>
+  return <div className={"shell" + (compact ? " compact" : "") + (drawer ? " drawer" : "")} data-page={page} data-density={dense?"compact":"comfortable"} data-theme={dark ? "dark" : "light"}>
     {drawer && <button aria-label="Close menu" className="scrim" tabIndex={-1} onClick={() => toggle(false)}/>}
     <aside id="workspace-navigation" ref={drawerRef} role={drawer?"dialog":undefined} aria-modal={drawer?true:undefined} aria-label="Workspace navigation">
       <div className="brand">
@@ -144,6 +148,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
       </div>
     </aside>
     <div className="stage" inert={drawer||undefined}>
+      <a className="portal-skip" href="#portal-content">Skip to workspace</a>
       <header className="cn-header">
         <div className="flex crumb">
           <button className="icon desktop" aria-label="Toggle sidebar" onClick={() => {
@@ -164,7 +169,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           <button className="avatar" aria-label="My account" onClick={() => setProfile(true)}>{identity.slice(0,2).toUpperCase()}</button>
         </div>
       </header>
-      <main className="cns-main">
+      <main id="portal-content" tabIndex={-1} className="cns-main">
         {children}
       </main>
       <nav className="mobile-dock" aria-label="Quick navigation">
@@ -181,14 +186,30 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
       </nav>
     </div>
     {finder&&<Dialog title="Find a page" close={()=>setFinder(false)}>
-      <input autoFocus aria-label="Search pages" type="search" placeholder="Search pages" value={query}
-        onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&matches.length)go(matches[0].id);}}/>
-      <div className="page-results">{matches.map(({id:i,label,Icon})=>{
-        return <button key={i} onClick={()=>go(i)}><Icon size={17}/>{label}<ChevronRight size={16}/></button>;
-      })}{!matches.length&&<p>No matching page. Try “import” or “mismatch”.</p>}</div>
+      <input autoFocus aria-label="Search pages" type="text" placeholder="Search pages" value={query}
+        role="combobox" aria-autocomplete="list" aria-expanded={true} aria-controls="finder-results"
+        aria-activedescendant={matches.length?"finder-"+matches[highlight].id:undefined}
+        onChange={e=>{setQuery(e.target.value);setHighlight(0);}} onKeyDown={e=>{
+          if(!matches.length||e.nativeEvent.isComposing)return;
+          if(e.key==="Enter"){e.preventDefault();go(matches[highlight].id);}
+          if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+            e.preventDefault();
+            const next=(highlight+(e.key==="ArrowDown"?1:-1)+matches.length)%matches.length;
+            setHighlight(next);
+            document.getElementById("finder-"+matches[next].id)?.scrollIntoView({block:"nearest"});
+          }
+        }}/>
+      <div className="page-results" id="finder-results" role="listbox" aria-label="Pages">{matches.map(({id:i,label,Icon},index)=>{
+        return <button key={i} id={"finder-"+i} role="option" aria-selected={index===highlight} tabIndex={-1} onClick={()=>go(i)}><Icon size={17}/>{label}<ChevronRight size={16}/></button>;
+      })}</div>
+      <small role="status">{matches.length?matches.length+" pages · ↑ ↓ to select · Enter to open":"No matching page. Try “import” or “mismatch”."}</small>
     </Dialog>}
     {profile && <Dialog title="My account" close={() => setProfile(false)}>
       <p>{identity}<br/>{user.role} · T335<br/>Session expires {new Date(user.expires).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p>
+      <div className="portal-density"><div><strong>Compact tables</strong><small>Show more rows on larger screens</small></div>
+        <button type="button" role="switch" aria-label="Compact tables" aria-checked={dense} onClick={()=>{
+          setDense(!dense);localStorage.setItem("tli-density",dense?"comfortable":"compact");
+        }}><span/></button></div>
       {user.username && <PasswordSettings logout={logout}/>}
       {user.role==="Admin" && <Accounts user={user}/>}
       {logoutError && <p className="error" role="alert">{logoutError}</p>}

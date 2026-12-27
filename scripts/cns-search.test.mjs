@@ -18,3 +18,23 @@ test('suggestions keep ordering, exclude selected values, cap at 30 and skip clo
   assert.deepEqual(suggestionsFor(options,selected,query,open),before);
  }
 });
+
+import {compareCells,compareText,valuePage} from '../lib/cns-search.ts';
+test('cached numeric collation preserves previous register sort order in both directions',()=>{
+ const values=[...Array.from({length:9100},(_,i)=>'Trip '+((i*397)%9100)), 'T-01','T-1','É','e','',null,1,2,10];
+ const before=(a,b)=>typeof a==='number'&&typeof b==='number'?a-b:String(a).localeCompare(String(b),'en',{numeric:true});
+ for(const factor of [1,-1]){
+  assert.deepEqual([...values].sort((a,b)=>factor*compareCells(a,b)),[...values].sort((a,b)=>factor*before(a,b)));
+  assert.deepEqual([...values].sort((a,b)=>factor*compareText(a,b)),[...values].sort((a,b)=>factor*String(a).localeCompare(String(b),'en',{numeric:true})));
+ }
+});
+test('all filter values remain reachable without rendering thousands of checkboxes',()=>{
+ const values=Array.from({length:9100},(_,i)=>String(i));
+ const first=valuePage(values,0),last=valuePage(values,1000);
+ assert.equal(first.pages,91);
+ assert.equal(first.items.length,100);
+ assert.equal(last.current,90);
+ assert.equal(last.items.at(-1),'9099');
+ assert.deepEqual(Array.from({length:first.pages},(_,i)=>valuePage(values,i).items).flat(),values);
+ assert.deepEqual(valuePage([],15),{pages:1,current:0,items:[]});
+});

@@ -19,3 +19,17 @@ export function suggestionsFor(options:readonly string[],selected:readonly strin
   }
   return matches;
 }
+
+// Reuse a collator rather than constructing locale options for every comparison.
+const numericCollator=new Intl.Collator("en",{numeric:true});
+export function compareCells(a:unknown,b:unknown):number{
+  return typeof a==="number"&&typeof b==="number"?a-b:numericCollator.compare(String(a),String(b));
+}
+export function compareText(a:unknown,b:unknown):number{
+  return numericCollator.compare(String(a),String(b));
+}
+export function valuePage<T>(values:readonly T[],page:number,size=100){
+  const pages=Math.max(1,Math.ceil(values.length/size));
+  const current=Math.max(0,Math.min(page,pages-1));
+  return {pages,current,items:values.slice(current*size,(current+1)*size)};
+}

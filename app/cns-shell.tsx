@@ -151,12 +151,12 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
       <a className="portal-skip" href="#portal-content">Skip to workspace</a>
       <header className="cn-header">
         <div className="flex crumb">
-          <button className="icon desktop" aria-label="Toggle sidebar" onClick={() => {
+          <button className="icon desktop" title={compact?"Expand sidebar":"Collapse sidebar"} aria-expanded={!compact} aria-controls="workspace-navigation" aria-label="Toggle sidebar" onClick={() => {
             collapse(!compact); localStorage.setItem("tli-nav", compact ? "wide" : "compact");
           }}><PanelLeft size={19}/></button>
           <button className="icon mobile" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={drawer} onClick={openDrawer}><Menu size={21}/></button>
           <span className="divider"/>
-          <div className="portal-heading">
+          <div className="portal-heading" aria-live="polite">
             <small>Productivity <ChevronRight size={12}/> {page===8?"Overview":page>=9?"Operations Management":"CNS Management"}</small>
             <h1>{pages.find(p=>p.id===page)?.label}</h1>
           </div>
@@ -205,7 +205,9 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
       <small role="status">{matches.length?matches.length+" pages · ↑ ↓ to select · Enter to open":"No matching page. Try “import” or “mismatch”."}</small>
     </Dialog>}
     {profile && <Dialog title="My account" close={() => setProfile(false)}>
-      <p>{identity}<br/>{user.role} · T335<br/>Session expires {new Date(user.expires).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p>
+      <div className="profile-identity"><span aria-hidden="true">{identity.slice(0,2).toUpperCase()}</span>
+        <div><strong>{identity}</strong><small>{user.role} · T335</small></div></div>
+      <small>Session expires {new Date(user.expires).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</small>
       <div className="portal-density"><div><strong>Compact tables</strong><small>Show more rows on larger screens</small></div>
         <button type="button" role="switch" aria-label="Compact tables" aria-checked={dense} onClick={()=>{
           setDense(!dense);localStorage.setItem("tli-density",dense?"comfortable":"compact");

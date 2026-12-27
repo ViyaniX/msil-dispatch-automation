@@ -1,4 +1,4 @@
-import {useEffect,useState,type ReactNode} from "react";
+import {useEffect,useRef,useState,type ReactNode} from "react";
 import {ChevronRight,FileDown,FileUp,FolderKanban,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Search,Table2,Mail,LogOut,Menu,Moon,PanelLeft,Sun,UserRound,TriangleAlert,X} from "lucide-react";
 
 import {CompanyLogo} from "./company-logo";
@@ -28,6 +28,39 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   const [productivity,setProductivity]=useState(true);
   const [expanded,setExpanded] = useState(true);
   const [drawer, toggle] = useState(false);
+  const drawerRef=useRef<HTMLElement>(null);
+  const drawerTrigger=useRef<HTMLElement|null>(null);
+  function openDrawer(){
+    drawerTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    toggle(true);
+  }
+  // Do not leave the desktop workspace inert after a phone/tablet rotates.
+  useEffect(()=>{
+    const desktop=window.matchMedia("(min-width:1001px)");
+    const closeOnDesktop=()=>{if(desktop.matches)toggle(false);};
+    desktop.addEventListener("change",closeOnDesktop);
+    return ()=>desktop.removeEventListener("change",closeOnDesktop);
+  },[]);
+  useEffect(()=>{
+    if(!drawer)return;
+    const panel=drawerRef.current;
+    const frame=requestAnimationFrame(()=>panel?.querySelector<HTMLElement>(".brand button")?.focus());
+    const trap=(e:KeyboardEvent)=>{
+      if(e.key!=="Tab"||!panel)return;
+      const buttons=Array.from(panel.querySelectorAll<HTMLElement>("button:not(:disabled)")).filter(el=>el.getClientRects().length>0);
+      const first=buttons[0],last=buttons.at(-1);
+      if(!first||!last)return;
+      if(e.shiftKey&&(document.activeElement===first||!panel.contains(document.activeElement))){e.preventDefault();last.focus();}
+      else if(!e.shiftKey&&(document.activeElement===last||!panel.contains(document.activeElement))){e.preventDefault();first.focus();}
+    };
+    window.addEventListener("keydown",trap);
+    return ()=>{
+      cancelAnimationFrame(frame);
+      window.removeEventListener("keydown",trap);
+      const trigger=drawerTrigger.current;
+      if(trigger?.getClientRects().length)trigger.focus();
+    };
+  },[drawer]);
   const [profile, setProfile] = useState(false);
   const [finder,setFinder]=useState(false);
   const [query,setQuery]=useState("");
@@ -57,8 +90,8 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   }
 
   return <div className={"shell" + (compact ? " compact" : "") + (drawer ? " drawer" : "")} data-theme={dark ? "dark" : "light"}>
-    {drawer && <button aria-label="Close menu" className="scrim" onClick={() => toggle(false)}/>}
-    <aside>
+    {drawer && <button aria-label="Close menu" className="scrim" tabIndex={-1} onClick={() => toggle(false)}/>}
+    <aside id="workspace-navigation" ref={drawerRef} role={drawer?"dialog":undefined} aria-modal={drawer?true:undefined} aria-label="Workspace navigation">
       <div className="brand">
         <CompanyLogo/>
         <div><strong>TLI MSIL Digital</strong><small>Operations portal</small></div>
@@ -98,13 +131,13 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
         </div>
       </div>
     </aside>
-    <div className="stage">
+    <div className="stage" inert={drawer||undefined}>
       <header className="cn-header">
         <div className="flex crumb">
           <button className="icon desktop" aria-label="Toggle sidebar" onClick={() => {
             collapse(!compact); localStorage.setItem("tli-nav", compact ? "wide" : "compact");
           }}><PanelLeft size={19}/></button>
-          <button className="icon mobile" aria-label="Open navigation" onClick={() => toggle(true)}><Menu size={21}/></button>
+          <button className="icon mobile" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={drawer} onClick={openDrawer}><Menu size={21}/></button>
           <span className="divider"/>
           <div className="portal-heading">
             <small>Productivity <ChevronRight size={12}/> CNS Management</small>
@@ -122,6 +155,18 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
       <main className="cns-main">
         {children}
       </main>
+      <nav className="mobile-dock" aria-label="Quick navigation">
+        {[
+          {id:0,label:"Dashboard",Icon:LayoutDashboard},
+          {id:2,label:"CNS Update",Icon:ClipboardCheck},
+          {id:5,label:"Reports",Icon:FileDown}
+        ].map(({id,label,Icon})=><button key={id} type="button" aria-current={page===id?"page":undefined} onClick={()=>go(id)}>
+          <Icon size={20}/><span>{label}</span>
+        </button>)}
+        <button type="button" aria-label="Open all modules" aria-controls="workspace-navigation" aria-expanded={drawer} onClick={openDrawer}>
+          <Menu size={20}/><span>Menu</span>
+        </button>
+      </nav>
     </div>
     {finder&&<Dialog title="Find a page" close={()=>setFinder(false)}>
       <input autoFocus aria-label="Search pages" type="search" placeholder="Search pages" value={query}

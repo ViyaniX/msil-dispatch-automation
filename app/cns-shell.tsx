@@ -2,11 +2,12 @@ import {useEffect,useRef,useState,type ReactNode} from "react";
 import {ChevronRight,FileDown,FileUp,FolderKanban,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Search,Table2,Mail,LogOut,Menu,Moon,PanelLeft,Sun,UserRound,TriangleAlert,X} from "lucide-react";
 
 import {CompanyLogo} from "./company-logo";
-import {Dialog} from "./ui";
+import {Dialog,hosted} from "./ui";
+import {opsPages} from "./operations-workspace";
 import {Accounts,PasswordSettings} from "./access";
 import type {User} from "../lib/permissions";
 
-const pages=[
+const cnsPages=[
   {id:0,label:"CNS Productivity Dashboard",Icon:LayoutDashboard},
   {id:2,label:"CNS Created Data Update",Icon:ClipboardCheck},
   {id:4,label:"Mismatch Report",Icon:TriangleAlert},
@@ -15,6 +16,7 @@ const pages=[
   {id:1,label:"CNS Data Import",Icon:FileUp},
   {id:6,label:"Dispatch Data",Icon:Table2},
 ];
+const pages=hosted?cnsPages:[...cnsPages,...opsPages];
 export type SessionProps={user:User;logout:()=>Promise<void>};
 export function CnsShell({user,logout,page,navigate,actions,children}:SessionProps&{page:number;navigate:(page:number)=>void;actions?:ReactNode;children:ReactNode}){
   const identity=user.username || user.email;
@@ -27,6 +29,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   const [compact, collapse] = useState(false);
   const [productivity,setProductivity]=useState(true);
   const [expanded,setExpanded] = useState(true);
+  const [operationsExpanded,setOperationsExpanded]=useState(true);
   const [drawer, toggle] = useState(false);
   const drawerRef=useRef<HTMLElement>(null);
   const drawerTrigger=useRef<HTMLElement|null>(null);
@@ -113,13 +116,21 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           <ChevronRight className="cns-chevron" size={15}/>
         </button>
         <div id="cns-options" role="group" aria-labelledby="cns-menu-button" hidden={!expanded}>
-          {pages.map(({id:key,label,Icon})=>{
+          {cnsPages.map(({id:key,label,Icon})=>{
             return <button key={label} title={label} aria-label={label}
               aria-current={page===key?"page":undefined} onClick={()=>go(key)}>
               <Icon size={17}/><span>{label}</span>
             </button>;
           })}
         </div>
+        {!hosted&&<>
+          <button className="cns-menu-button" aria-label="Operations Management" aria-expanded={operationsExpanded} aria-controls="operations-options" onClick={()=>setOperationsExpanded(v=>!v)}>
+            <ChartNoAxesCombined size={19}/><span>Operations Management</span><ChevronRight className="cns-chevron" size={15}/>
+          </button>
+          <div id="operations-options" role="group" aria-label="Operations Management" hidden={!operationsExpanded}>
+            {opsPages.map(({id:key,label,Icon})=><button key={label} title={label} aria-label={label} aria-current={page===key?"page":undefined} onClick={()=>go(key)}><Icon size={17}/><span>{label}</span></button>)}
+          </div>
+        </>}
         </div>
       </nav>
       <div className="side-bottom">
@@ -140,7 +151,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           <button className="icon mobile" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={drawer} onClick={openDrawer}><Menu size={21}/></button>
           <span className="divider"/>
           <div className="portal-heading">
-            <small>Productivity <ChevronRight size={12}/> CNS Management</small>
+            <small>Productivity <ChevronRight size={12}/> {page>=8?"Operations Management":"CNS Management"}</small>
             <h1>{pages.find(p=>p.id===page)?.label}</h1>
           </div>
         </div>

@@ -1,5 +1,17 @@
 # TLI MSIL Digital · 26 December 2026
 
+## Responsive workspace and search development (27 December 2026)
+
+Isolated development branch `development/responsive-ux` based on local `development/business-logic` (610954ad). The existing Transystem palette, logo, light/dark theme, screen labels, permissions, filters, export behavior, CNS/ERP business rules and mail/database services are unchanged. No production deployment was requested or performed.
+
+- Expanded usable workspace width, slimmer desktop header, responsive filter groups, scroll-contained tables, compact phone dashboard, and quick navigation on phones.
+- Drawer keyboard focus trapping/restoration, Escape handling, inert background and desktop-resize dismissal; mobile actions retain text labels and 44px targets.
+- Cached lowercased search row text and capped suggestion scanning; preserve existing case-insensitive OR semantics and selection precedence.
+- Added local Playwright test for 320–1920px, mobile navigation, drawer focus and resize, using ephemeral synthetic local data.
+
+Verification: `node --test scripts/cns-search.test.mjs` passed 2 tests on Node 24, checking old/new search results on 9,100 synthetic rows plus suggestion ordering/cap/selection. The existing theme tokens were checked unchanged. Full Next.js build/lint/typecheck/Vitest and viewport tests remain pending: the execution workspace has only partial repository files, no installed project dependencies, and the Chromium executable is absent. A standalone CSS viewport check could not launch Chromium. Run the full suite and `npm run test:e2e -- responsive-cns.spec.ts` locally before accepting or merging. No measured rendering-speed claim is made.
+
+
 ## Project cleanup and verification (26 December 2026)
 
 Removed the unreachable ERP page, obsolete billing export, unused styles and fleet artwork, and redundant email summary calculations. Reports & Export and Mismatch Report retain reconciliation results. Manual and scheduled mail now share the attachment builder and queue receipt checks. Next.js generates its ignored type file during typecheck. The Flask and Next.js launchers remain supported.

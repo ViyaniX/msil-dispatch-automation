@@ -5,7 +5,7 @@ import type {Job} from "../lib/cns-model";
 import {displayDate,mismatch} from "../lib/cns-model";
 import {groupBy,isCnsEligible} from "../lib/cns-engine";
 import {creationActivity,dashboardCounts,dashboardMovements,isCreated,isPending,percent,type ActivityPeriod} from "../lib/cns-dashboard-metrics";
-import {ArrowUpRight,ArrowRight,FileCheck2,Clock3,ClipboardCheck,ShieldCheck,TriangleAlert,ChartColumn,ClipboardX,CheckCircle2,Layers3,Activity} from "lucide-react";
+import {ArrowUpRight,ArrowRight,ShieldCheck,TriangleAlert,ChartColumn,CheckCircle2,Layers3} from "lucide-react";
 
 const number=(n:number)=>n.toLocaleString("en-IN");
 const periods:ActivityPeriod[]=["Daily","Weekly","Monthly"];
@@ -28,12 +28,12 @@ export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,ite
   const ranked=groups.filter(g=>g.ready.length).sort((a,b)=>b.ready.length-a.ready.length);
   const recentTotal=activity.reduce((n,b)=>n+b.primary.length+b.secondary.length,0);
   const cards=[
-    {label:"Eligible CNS",items:c.eligible,icon:ClipboardCheck,tone:"cyan",detail:"Eligible for creation"},
-    {label:"CNS Created",items:c.created,icon:FileCheck2,tone:"lime",detail:"Number and date recorded"},
-    {label:"Pending CNS",items:c.pending,icon:Clock3,tone:"amber",detail:"Awaiting complete CNS"},
-    {label:"ERP Matched",items:c.matched,icon:ShieldCheck,tone:"good",detail:"Reconciled with ERP"},
-    {label:"ERP Mismatch",items:c.exceptions,icon:TriangleAlert,tone:"bad",detail:"Requires reconciliation"},
-    {label:"Non Eligible CNS",items:c.nonEligible,icon:ClipboardX,tone:"muted",detail:"Eligibility not met"},
+    {label:"Eligible CNS",items:c.eligible,detail:"Eligible for creation"},
+    {label:"CNS Created",items:c.created,detail:"Number and date recorded"},
+    {label:"Pending CNS",items:c.pending,detail:"Awaiting complete CNS"},
+    {label:"ERP Matched",items:c.matched,detail:"Reconciled with ERP"},
+    {label:"ERP Mismatch",items:c.exceptions,detail:"Requires reconciliation"},
+    {label:"Non Eligible CNS",items:c.nonEligible,detail:"Eligibility not met"},
   ];
   function row(label:string,items:Job[]){
     const rate=items.length?Math.round(100*items.filter(isCreated).length/items.length):null;
@@ -43,35 +43,29 @@ export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,ite
     })}<td><div className="movement-rate">{rate===null?"—":<><progress aria-label={label+" CNS creation rate"} value={rate} max={100}/>{rate}%</>}</div></td></tr>;
   }
   return <div className="cns-insight">
-    <section className="ci-command" aria-label="CNS performance">
-      <div className="ci-hero">
-        <div className="ci-hero-top"><span className="ci-hero-label"><Activity size={16}/> CNS creation performance</span><span className="ci-scope">Selected records</span></div>
-        <div className="ci-hero-main">
-          <div className="ci-rate"><strong>{jobs.length?complete.toFixed(1):"—"}{!!jobs.length&&<em>%</em>}</strong><span>Completion rate</span></div>
-          <div className="ci-hero-totals">
-            <button aria-label={"Total CNS Requirements "+number(jobs.length)} disabled={!jobs.length} onClick={()=>open("Total CNS Requirements",jobs)}><span>Total CNS Requirements</span><b>{number(jobs.length)}</b><ArrowUpRight size={16}/></button>
-            <div><span>Created / pending</span><b>{number(c.created.length)} <i>/</i> {number(c.pending.length)}</b></div>
+    <section className="work-summary" aria-label="CNS performance">
+      <div className="work-summary-top">
+        <div className="work-completion">
+          <div><h3>CNS completion</h3><strong>{jobs.length?complete.toFixed(1)+"%":"—"}</strong></div>
+          <div className="work-track" role="progressbar" aria-label="CNS creation completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={jobs.length?complete:undefined}>
+            <span style={{width:complete+"%"}}/>
           </div>
+          <button className="work-total" aria-label={"Total CNS Requirements "+number(jobs.length)} disabled={!jobs.length} onClick={()=>open("Total CNS Requirements",jobs)}>
+            {number(c.created.length)} of {number(jobs.length)} requirements completed <ArrowUpRight size={14}/>
+          </button>
         </div>
-        <div className="ci-hero-track" role="progressbar" aria-label="CNS creation completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={complete}><span style={{width:complete+"%"}}/></div>
-        <div className="ci-hero-foot"><span><i/> Created {number(c.created.length)}</span><span><i/> Pending {number(c.pending.length)}</span></div>
-      </div>
-      <div className="ci-focus">
-        <div className="ci-heading"><div><h3>Action centre</h3><small>What needs attention</small></div><Clock3 size={20}/></div>
-        <button className="ci-focus-main" disabled={!c.ready.length} onClick={()=>open("Eligible pending CNS",c.ready)}>
-          <div><strong>{number(c.ready.length)}</strong><span>Ready for CNS creation</span></div><span className="ci-focus-arrow"><ArrowUpRight size={20}/></span>
+        <button className="work-ready" disabled={!c.ready.length} onClick={()=>open("Eligible pending CNS",c.ready)}>
+          <span><strong>{number(c.ready.length)}</strong>Ready for CNS creation</span>
+          {!!c.ready.length&&<ArrowRight size={18}/>}
         </button>
-        <div className="ci-focus-sub">
-          <button disabled={!c.nonEligible.length} onClick={()=>open("Non Eligible CNS",c.nonEligible)}><span><ClipboardX size={16}/> Non-eligible</span><b>{number(c.nonEligible.length)}</b></button>
-          <button disabled={!c.exceptions.length} onClick={()=>open("ERP Mismatch",c.exceptions)}><span><TriangleAlert size={16}/> ERP mismatch</span><b>{number(c.exceptions.length)}</b></button>
-        </div>
       </div>
-    </section>
-    <section className="ci-metric-grid" aria-label="CNS key indicators">
-      {cards.map(({label,items,icon:Icon,tone,detail})=><button className="ci-kpi" data-tone={tone} key={label} disabled={!items.length} aria-label={label+" "+number(items.length)} onClick={()=>open(label,items)}>
-        <span className="ci-kpi-head"><span className="ci-kpi-icon"><Icon size={17}/></span><ArrowUpRight size={14}/></span>
-        <span className="ci-kpi-label">{label}</span><strong>{number(items.length)}</strong><small>{detail}</small>
-      </button>)}
+      <div className="work-metrics" role="group" aria-label="CNS key indicators">
+        {cards.map(({label,items,detail})=><button key={label} disabled={!items.length} title={detail}
+          className={items.length&&label==="ERP Mismatch"?"work-exception":undefined}
+          aria-label={label+" "+number(items.length)} onClick={()=>open(label,items)}>
+          <span>{label}</span><strong>{number(items.length)}</strong>
+        </button>)}
+      </div>
     </section>
     <div className="ci-analysis">
       <section className="ci-pane ci-movements">
@@ -94,7 +88,7 @@ export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,ite
         })}</div>
       </section>
       <section className="ci-pane ci-queue">
-        <div className="ci-heading"><div><h3>Pending priorities</h3><small>Eligible backlog ranked by volume</small></div><TriangleAlert size={19}/></div>
+        <div className="ci-heading"><div><h3>Pending priorities</h3><small>Eligible backlog ranked by volume</small></div>{ranked.length>0&&<TriangleAlert size={18}/>}</div>
         {ranked.length?<div className="ci-queue-rows">{ranked.map(g=><button key={g.name} onClick={()=>open(g.name+" · Eligible pending CNS",g.ready)}>
           <span className="ci-queue-marker"/><span><b>{g.name}</b><small>{g.detail}</small></span><strong>{number(g.ready.length)}</strong><ArrowRight size={15}/>
         </button>)}</div>:<div className="ci-empty"><CheckCircle2 size={26}/><b>No eligible backlog</b><small>{jobs.length?"No selected records are both eligible and pending.":"No selected requirements."}</small></div>}
@@ -128,7 +122,7 @@ export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,ite
       <section className="ci-pane ci-reconciliation">
         <div className="ci-heading"><div><h3><ShieldCheck size={18}/> ERP reconciliation</h3><small>Status across selected requirements</small></div></div>
         <div className="ci-recon-ring" style={{background:jobs.length?"conic-gradient(var(--cyan) 0 "+percent(c.matched.length,jobs.length)+"%, var(--bad) "+percent(c.matched.length,jobs.length)+"% "+percent(c.matched.length+c.exceptions.length,jobs.length)+"%, var(--line) "+percent(c.matched.length+c.exceptions.length,jobs.length)+"% 100%)":"var(--line)"}} aria-hidden="true"><div><strong>{jobs.length?percent(c.matched.length,jobs.length)+"%":"—"}</strong><small>ERP matched</small></div></div>
-        <div className="ci-recon-rows">{([{label:"ERP Matched",items:c.matched,tone:"cyan"},{label:"ERP Mismatch",items:c.exceptions,tone:"bad"},{label:"Other ERP statuses",items:c.unverified,tone:"muted"}]).map(r=><button key={r.label} data-tone={r.tone} disabled={!r.items.length} onClick={()=>open(r.label,r.items)}><i/><span>{r.label}</span><b>{number(r.items.length)}</b></button>)}</div>
+        <div className="ci-recon-rows">{([{label:"ERP Matched",items:c.matched,tone:"cyan"},{label:"ERP Mismatch",items:c.exceptions,tone:"bad"},{label:"Other ERP statuses",items:c.unverified,tone:"muted"}]).map(r=><button key={r.label} data-tone={r.items.length?r.tone:"muted"} disabled={!r.items.length} onClick={()=>open(r.label,r.items)}><i/><span>{r.label}</span><b>{number(r.items.length)}</b></button>)}</div>
       </section>
     </div>
     <section className="panel flush cn-summary ci-detail">

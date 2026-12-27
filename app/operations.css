@@ -1,0 +1,41 @@
+.ops{min-width:0}
+.ops-toolbar .cn-tools{align-items:end;flex-wrap:wrap}
+.ops-toolbar label{min-width:0}
+.ops-toolbar .ops-search{display:flex;flex-direction:row;align-items:center;gap:8px;flex:1 1 230px}
+.ops-search input{width:100%;min-width:0}
+.ops-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px}
+.ops-metric{display:flex;gap:8px;flex-direction:column;align-items:flex-start;text-align:left;min-width:0;color:var(--ink)}
+.ops-metric strong{font-size:clamp(1.3rem,2.3vw,1.9rem);font-variant-numeric:tabular-nums;color:var(--cyan,#008bac);overflow-wrap:anywhere}
+.ops-metric small,.ops-metric span{color:var(--muted);line-height:1.4}
+.ops-metric span{font-size:.78rem}
+button.ops-metric:hover{border-color:var(--cyan,#008bac)}
+.ops-table{min-width:0;display:grid;gap:12px}
+.ops-table .scroll{max-width:100%;min-width:0}
+.ops-table th,.ops-table td{vertical-align:middle}
+.ops-status{display:inline-block;padding:4px 8px;border-radius:5px;background:var(--soft);white-space:normal;font-size:.78rem}
+.ops-good{color:var(--green,#517c20);font-weight:600}
+.ops-warn{color:var(--amber,#a66608);font-weight:600}
+.ops-add{align-self:flex-start}
+.ops-form{display:grid;gap:12px}
+.ops-form label{display:grid;gap:5px}
+.ops-form input,.ops-form select{width:100%;min-width:0}
+.ops-results{display:flex;flex-direction:column;gap:8px}
+.ops-results button{justify-content:space-between;gap:8px;flex-wrap:wrap;text-align:left}
+.ops-trend>div{border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:8px}
+.ops-trend progress{width:100%;accent-color:var(--cyan,#008bac)}
+@media(max-width:740px){
+  .ops-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ops-metric{padding:12px}
+  .ops-toolbar .cn-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ops-toolbar .ops-search{grid-column:1/-1}
+  .ops-toolbar label input,.ops-toolbar label select{width:100%;min-width:0}
+  .ops-toolbar button{min-height:44px}
+  .ops-table .cn-tools{flex-wrap:wrap}
+  .ops-form input,.ops-form select,.ops-form button{min-height:44px}
+}
+#operations-options{margin-top:5px}
+#operations-options button{height:auto;min-height:43px;padding:9px 10px 9px 17px;gap:11px;font-size:12.5px}
+#operations-options button span{white-space:normal;text-align:left;line-height:1.45}
+#operations-options button[aria-current]{background:var(--tint);color:var(--blue);font-weight:680;box-shadow:inset 3px 0 var(--cyan)}
+#operations-options button[aria-current] svg{color:var(--blue)}
+@media(min-width:1001px){.compact #operations-options button{padding-inline:0}}

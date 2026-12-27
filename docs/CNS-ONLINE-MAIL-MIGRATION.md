@@ -51,3 +51,13 @@ No guarantee of instant manual delivery on the free plan: portal manual requests
 - Actual local migration, count reconciliation, mobile/desktop user acceptance, then configure and turn on online mail. No real data should enter a test environment.
 
 At the initial staging milestone, only Node syntax checks, synthetic template and dry-run inventory checks have passed; full dependency installation, SQL execution, Edge runtime, flow wiring, production migration, and live activation remain pending.
+
+### Online administrator login option
+
+After applying `20261227012000_cns_migration_admin.sql`, the workstation does not need a service secret. The authenticated wrapper resolves the active Admin via the existing workspace_role policy and restricts the migration to that organization and original migration actor. The script still refuses to overwrite a nonempty CNS target. With Node 24 and PowerShell, stop the local server and run in the project root:
+
+```powershell
+\.\\scripts\\migrate-local-cns.ps1 -ProjectUrl 'https://your-project-ref.supabase.co' -PublishableKey 'your-public-publishable-key'
+```
+
+The launcher privately prompts for the existing online username/password and removes the password from the child process environment after use. On apply, it generates and integrity-checks a private local SQLite backup before transferring any operational data. Do not upload the backup or expose credentials. Keep it under the ignored local data directory. Review the migration count summary and type MIGRATE only after confirming the target. The authenticated wrapper can be revoked after successful migration.

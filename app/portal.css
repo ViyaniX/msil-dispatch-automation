@@ -140,8 +140,8 @@
   .shell .dialog-content{padding:16px;gap:14px}
   .shell dialog :is(input:not([type=checkbox]),select,textarea),.shell.entrance .login input:not([type=checkbox]){font-size:16px;max-width:100%}
   .shell dialog .primary,.shell dialog .outline,.shell[data-page="7"] .cn-tools button{min-height:44px;height:auto;white-space:normal}
-  .shell.entrance .welcome{height:clamp(155px,47vw,265px)}
-  .shell.entrance .login{gap:20px}
+
+
   .shell.entrance .login-footer{flex-wrap:wrap}
   .shell .ci-hero-totals button span{padding-right:17px}
   .shell .ci-movement-count,.shell .ci-movement-name small,.shell .ci-queue-rows small,.shell .ci-kpi small{font-size:11px}
@@ -154,3 +154,57 @@
   .shell .ci-hero-totals>*{flex:1 1 95px}
 }
 @media print{.portal-skip,.portal-chart-mode{display:none}}
+
+@media screen {
+  .shell .profile-identity,.shell .mail-heading,.shell .column-picker-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .shell .profile-identity{padding:17px 19px;background:var(--banner);color:white;border-radius:13px}
+  .shell .profile-identity>span{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#c2e552;color:#09293d;font-weight:700}
+  .shell .profile-identity>div{min-width:0;overflow-wrap:anywhere}
+  .shell .profile-identity small{color:#c9edf6}
+  .shell .roles summary{min-height:40px}
+  .shell .column-picker-header{margin-bottom:16px}
+  .shell .column-picker-header input{flex:1 1 160px;max-width:380px}
+  .shell .column-picker-header button{margin-left:auto}
+  .shell #cn-column-fields .cn-fields{gap:6px}
+  .shell #cn-column-fields label{justify-content:center;min-height:38px;padding:7px 10px;overflow-wrap:anywhere;border-radius:7px;background:var(--soft)}
+  .shell #cn-column-fields label:has(:checked){background:var(--tint);color:var(--blue)}
+  .shell #cn-column-fields label:focus-within{outline:2px solid var(--cyan)}
+  .shell .billing-reports{background:var(--banner);border:0;color:white}
+  .shell .billing-reports :is(h2,strong){color:white}
+  .shell .billing-reports p{color:#d0e9f4;max-width:80ch}
+  .shell .billing-reports .outline{border-color:#ffffff3d;color:white;background:#ffffff12}
+  .shell .billing-reports .outline:hover:enabled{background:#ffffff25}
+  .shell .mail-heading{justify-content:space-between}
+  .shell .mail-heading .badge{padding:6px 11px;border-radius:20px}
+  .shell .mail-heading [data-enabled=true]{background:var(--mint);color:var(--good)}
+  .shell .mail-routing{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+  .shell .mail-routing>div,.shell .mail-last{display:grid;gap:5px;align-content:start;min-width:0;overflow-wrap:anywhere;padding:14px;background:var(--soft);border-radius:11px}
+  .shell .mail-last{border-left:3px solid var(--cyan)}
+  .shell .mail-routing p{font-size:12px}
+  .shell[data-page="7"] .cn-stack form>.mail-fields:has(input[name=to]){grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .shell .mail-fields label{font-weight:600}
+  .shell .mail-fields label:nth-child(3){grid-column:1/-1}
+  .shell .mail-fields input[readonly]{background:var(--soft)}
+  .shell .mail-fields :is(input,select){min-height:43px}
+  .shell .mail-fields .primary{min-height:43px}
+  .shell .mail-settings form>.cn-tools:last-child small{flex:1 1 245px}
+  .shell .mail-settings form>.cn-tools:last-child{align-items:center}
+  .shell .ci-pane .activity-toggle{align-self:flex-start}
+  .shell .activity-data{max-height:280px;border:1px solid var(--line);border-radius:10px}
+  .shell .activity-data :is(td,th){text-align:right;padding:8px 12px;height:38px}
+  .shell .activity-data :is(td,th):first-child{text-align:left}
+  .shell .activity-data button{min-width:36px}
+  .shell .ci-activity-col>small{display:block!important;font-size:11px}
+  .shell .cn-register .cn-record-tools>strong{font-variant-numeric:tabular-nums}
+  .shell .cn-export .cn-tools>strong{padding:5px 10px;background:var(--tint);color:var(--blue);border-radius:7px}
+  .shell .cn-start>svg{width:42px;height:42px;padding:9px;border-radius:11px;background:var(--tint)}
+}
+@media screen and (max-width:650px){
+  .shell[data-page="7"] .cn-stack form>.mail-fields:has(input[name=to]){grid-template-columns:minmax(0,1fr)}
+  .shell .mail-settings .cn-tools button,.shell .billing-reports .cn-tools button{width:100%}
+  .shell .mail-fields :is(input,select){font-size:16px}
+  .shell .column-picker-header input{flex-basis:100%;max-width:100%;font-size:16px}
+  .shell #cn-column-fields label,.shell .activity-toggle{min-height:44px}
+  .shell .cn-export .cn-tools>label{width:100%}
+  .shell .cn-export .cn-tools select{width:100%;min-height:44px}
+}

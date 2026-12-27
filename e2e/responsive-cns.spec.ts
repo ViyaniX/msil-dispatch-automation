@@ -1,0 +1,54 @@
+import {expect,test} from "@playwright/test";
+import {mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {access,provisionLocal} from "../lib/access";
+
+test("responsive workspace, mobile shortcuts and accessible drawer",async({page})=>{
+  const root=mkdtempSync(join(tmpdir(),"responsive-cns-")),mode=process.env.TLI_LOCAL_LOGIN;
+  try{
+    process.env.TLI_LOCAL_LOGIN="password";
+    provisionLocal(root);
+    const password=readFileSync(join(root,"local-logins.txt"),"utf8").match(/Password: (\S+)/)![1];
+    const token=access("password","",{username:"admin",password},"next",root).token!;
+    await page.route("**/api/**",route=>{
+      const req=route.request(),path=req.url().split("/").pop();
+      if(path==="data")return route.fulfill({json:{records:[],audit:[]}});
+      const response=access(path==="session"?"session":"workspace",token,req.postDataJSON()||{},"next",root);
+      return route.fulfill({json:response.body,status:response.status});
+    });
+    await page.setViewportSize({width:390,height:850});
+    await page.goto("/");
+    await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1})).toBeVisible();
+    const quick=page.getByRole("navigation",{name:"Quick navigation"});
+    await expect(quick).toBeVisible();
+    await expect(quick.getByRole("button",{name:"Dashboard",exact:true})).toHaveAttribute("aria-current","page");
+    await quick.getByRole("button",{name:"CNS Update",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"CNS Created Data Update",level:1})).toBeVisible();
+    await quick.getByRole("button",{name:"Reports",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"Reports & Export",level:1})).toBeVisible();
+    const opener=quick.getByRole("button",{name:"Open all modules"});
+    await opener.click();
+    await expect(page.getByRole("dialog",{name:"Workspace navigation"})).toBeVisible();
+    await expect(page.locator(".stage")).toHaveAttribute("inert","");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog",{name:"Workspace navigation"})).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await quick.getByRole("button",{name:"Dashboard",exact:true}).click();
+    for(const width of [320,360,390,740,768,1000,1024,1440,1920]){
+      await page.setViewportSize({width,height:850});
+      await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+      if(width<=740)await expect(quick).toBeVisible();
+      else await expect(quick).toBeHidden();
+    }
+    await page.setViewportSize({width:390,height:850});
+    await opener.click();
+    await expect(page.getByRole("dialog",{name:"Workspace navigation"})).toBeVisible();
+    await page.setViewportSize({width:1280,height:850});
+    await expect(page.locator(".stage")).not.toHaveAttribute("inert","");
+    await expect(page.getByRole("navigation",{name:"Main navigation"})).toBeVisible();
+  }finally{
+    if(mode===undefined)delete process.env.TLI_LOCAL_LOGIN;else process.env.TLI_LOCAL_LOGIN=mode;
+    rmSync(root,{recursive:true,force:true});
+  }
+});

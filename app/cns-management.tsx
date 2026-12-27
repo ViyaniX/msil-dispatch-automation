@@ -142,7 +142,7 @@ async function printReports(list:Sheet[],at:number){
 export default function CnsManagement(session:SessionProps){
   const [dispatchView,setDispatchView]=useState(8);
   const [staging,setStaging]=useState<"import"|"results"|null>(null);
-  const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
+  const [data,set]=useState<Workspace>(),[tab,view]=useState(hosted?0:8),[error,fail]=useState(""),[notice,notify]=useState("");
   const [now,clock]=useState(()=>Date.now()),[refresh,reload]=useState(0),[busy,wait]=useState(false);
   const [q,search]=useState(""),[range,setRange]=useState<{from:string;to:string}>(),[chosenBasis,date]=useState(heads.indexOf("Dispatch Date"));
   const [searchTerms,setSearchTerms]=useState<string[]>([]),[searchOpen,setSearchOpen]=useState(false);
@@ -208,32 +208,35 @@ export default function CnsManagement(session:SessionProps){
     const timer=setInterval(sync,60000);
     return ()=>{live=false;clearInterval(timer);};
   },[tab,edited]);
+  const cnsView=tab===0||tab===2||tab===4||tab===5;
   const list=useMemo(()=>data?Object.values(data.state.jobs).filter(j=>j.active):[],[data]);
-  const suggest=useMemo(()=>data?cnsDateDefaults(data.state):()=>"",[data]);
+  const suggest=useMemo(()=>data&&cnsView?cnsDateDefaults(data.state):()=>"",[data,cnsView]);
   const index=useMemo(()=>{
+    if(!cnsView)return new Map<Job,ReturnType<typeof values>>();
     const podDate=data&&podView?primaryPodDates(data.state):undefined;
     return new Map(list.map(j=>[j,values(j,data!.state.settings,0,podDate)]));
-  },[data,list,podView]);
+  },[data,list,podView,cnsView]);
   const currentFY=fiscal(istDay(now).slice(0,7));
   const firstFY=2026;
   const years=Array.from({length:currentFY-firstFY+1},(_,i)=>currentFY-i);
   const selected=selectedMonth(from,to);
   const month=selected&&!years.includes(fiscal(selected))?"custom":selected;
   const [field,setField]=useState("ERP Reconciliation");
-  const controls=useMemo(()=>filterData(data?.state,index,headings,active,field,extra,showFilters||showColumns),[data,index,headings,active,field,extra,showFilters,showColumns]);
-  const searchOptions=useMemo(()=>Array.from(new Set(list.flatMap(j=>[j.trip,j.cns,...[13,15,17].map(i=>String(index.get(j)?.[i]??""))]).filter(Boolean))).sort(),[list,index]);
+  const controls=useMemo(()=>filterData(cnsView?data?.state:undefined,index,headings,active,field,extra,showFilters||showColumns),[data,index,headings,active,field,extra,showFilters,showColumns,cnsView]);
+  const searchOptions=useMemo(()=>cnsView?Array.from(new Set(list.flatMap(j=>[j.trip,j.cns,...[13,15,17].map(i=>String(index.get(j)?.[i]??""))]).filter(Boolean))).sort():[],[list,index,cnsView]);
   const suggestions=useMemo(()=>suggestionsFor(searchOptions,searchTerms,q,searchOpen),[searchOptions,searchTerms,q,searchOpen]);
   // Normalize once per data revision rather than joining every column per keystroke.
   const searchIndex=useMemo(()=>searchTextIndex(index),[index]);
   function addSearch(value:string){const terms=value.split(/[,;\n]+/).map(v=>v.trim()).filter(Boolean);setSearchTerms(old=>Array.from(new Set([...old,...terms])));search("");go(0);}
   const filtered=useMemo(()=>{
+    if(!cnsView)return [];
     const terms=searchTermsFor(q,searchTerms);
     return list.filter(j=>{
       const row=index.get(j)!,day=String(row[basis]).slice(0,10);
       return (!from||day>=from)&&(!to||!!day&&day<=to)&&
         matchesSearch(searchIndex.get(j)!,terms)&&controls.matches(j);
     });
-  },[q,searchTerms,from,to,basis,index,list,controls,searchIndex]);
+  },[q,searchTerms,from,to,basis,index,list,controls,searchIndex,cnsView]);
   const exceptions=tab===4,update=tab===2;
   const ordered=useMemo(()=>tab===2||tab===4||tab===5?filtered.filter(j=>{
     if(drill&&!drill.keys.has(keyOf(j)))return false;
@@ -281,6 +284,11 @@ export default function CnsManagement(session:SessionProps){
     setStaging(null);setDispatchView(8);
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
     if(i===5){choose(exceptions?13:reportOptions[0]);scope("Filtered");}
+  }
+  function openOverviewCns(target:0|4,from:string,to:string,origin:string){
+    navigate(target);
+    search("");setSearchTerms([]);setSearchOpen(false);date(heads.indexOf("Dispatch Date"));
+    setRange({from,to});filter(origin?{"Dispatched From":[origin]}:{});
   }
   async function approveSelected(){
     if(!bulkEligible.length)return;
@@ -395,7 +403,7 @@ export default function CnsManagement(session:SessionProps){
     </div>}
     {notice&&!error&&<div className="prod-saved cn-popup" role="status">{notice}<button className="icon" aria-label="Dismiss notification" onClick={()=>notify("")}><X size={16}/></button></div>}
     {error&&<p role="alert" className="error">{error}</p>}
-    {tab>=8&&!hosted?<OperationsWorkspace {...data} save={save} today={istDay(now)} page={tab} navigate={navigate}/>:tab===7?<section className="cn-stack">
+    {tab>=8&&!hosted?<OperationsWorkspace {...data} save={save} today={istDay(now)} page={tab} navigate={navigate} openCns={openOverviewCns}/>:tab===7?<section className="cn-stack">
       <div className="panel cn-stack"><h2>CNS Email Reporting</h2><p>Share only CNS Created and ERP Matched records with the billing team. New CNS appear in the email body; monthly and FY reports contain consolidated matched records. No freight amounts are included.</p>
       <div className="cn-tools"><strong>{list.filter(matchedForBilling).length} ERP-matched CNS</strong></div>
       <div className="cn-tools">{["Monthly","Financial Year"].map(period=><button key={period} className="outline" disabled={busy} onClick={async()=>{

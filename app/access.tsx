@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowRight, Eye, EyeOff, UserRound, KeyRound, Smartphone, ShieldCheck, UserPlus } from "lucide-react";
+import { ArrowRight, LoaderCircle, Eye, EyeOff, UserRound, KeyRound, Smartphone, ShieldCheck, UserPlus } from "lucide-react";
 import {CompanyLogo} from "./company-logo";
 import Image from "next/image";
 import carrier from "./carrier.png";
@@ -56,10 +56,10 @@ export function Access({ children }: { children: (user: User, logout: () => Prom
       </div>
       <div className="road-mark" aria-hidden="true"><i/><i/><i/></div>
     </section>
-    <section className="login">
+    <section className="login" aria-label="Account access">
       <div className="login-brand"><CompanyLogo/><span>Transystem Logistics<br/>International Pvt. Ltd.</span></div>
       <div className="login-body">
-      {!session ? <p role="status">Checking access…</p> :
+      {!session ? <p className="access-progress" role="status"><LoaderCircle size={19}/>Checking access…</p> :
         session.localLogin ? <LocalLogin setup={session.setup} onLogin={next=>{setSession(next);fail("");}}/> :
         <Login key={String(session.setup)} ready={session.smsReady !== false} onLogin={next => {setSession(next); fail("");}}/>}
       {error && <div role="alert" className="error">{error} <button className="link" onClick={() => reload(retry+1)}>Retry</button></div>}
@@ -71,6 +71,7 @@ export function Access({ children }: { children: (user: User, logout: () => Prom
 
 function LocalLogin({setup,onLogin}:{setup:boolean;onLogin:(s:Session)=>void}) {
   const [visible,reveal]=useState(false);
+  const [caps,setCaps]=useState(false);
   const [busy,wait]=useState(false);
   const [error,fail]=useState("");
   async function submit(e:FormEvent<HTMLFormElement>) {
@@ -82,20 +83,24 @@ function LocalLogin({setup,onLogin}:{setup:boolean;onLogin:(s:Session)=>void}) {
     finally { wait(false); }
   }
   return <div className="stack">
-    <div><h2>Sign in</h2><p>Enter your work credentials to access TLI MSIL Digital.</p></div>
-    <form onSubmit={submit}>
+    <div><h2>Sign in</h2><p>Use your work account to continue.</p></div>
+    <form onSubmit={submit} aria-busy={busy}>
       <label>Username<span className="login-field"><UserRound size={17}/>
-        <input name="username" autoComplete="username" autoCapitalize="none" required maxLength={254} placeholder="Username or work email"/>
+        <input name="username" spellCheck={false} enterKeyHint="next" autoComplete="username" autoCapitalize="none" required maxLength={254} placeholder="Username or work email"/>
       </span></label>
-      <label>Password<span className="login-field"><KeyRound size={17}/>
-        <input name="password" type={visible?"text":"password"} required autoComplete="current-password" maxLength={256} placeholder="Enter your password" />
+      <div className="access-password"><label htmlFor="work-password">Password</label><span className="login-field"><KeyRound size={17}/>
+        <input id="work-password" name="password" enterKeyHint="go"
+          onKeyDown={e=>setCaps(e.getModifierState("CapsLock"))} onKeyUp={e=>setCaps(e.getModifierState("CapsLock"))}
+          onBlur={()=>setCaps(false)} aria-describedby={caps?"caps-warning":undefined} type={visible?"text":"password"} required autoComplete="current-password" maxLength={256} placeholder="Enter your password" />
         <button type="button" className="icon" onClick={()=>reveal(!visible)} aria-label={visible?"Hide password":"Show password"}>
           {visible?<EyeOff size={17}/>:<Eye size={17}/>}
         </button>
-      </span></label>
+      </span>
+        {caps&&<small id="caps-warning" role="status">Caps Lock is on</small>}
+      </div>
       {setup && <p className="sms-note">Sign-in setup is incomplete. Contact your administrator.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={setup || busy}>{busy?"Signing in…":"Sign in"}<ArrowRight size={17}/></button>
+      <button className="primary" disabled={setup || busy}>{busy?<><LoaderCircle className="access-spinner" size={18}/>Signing in…</>:<>Sign in<ArrowRight size={18}/></>}</button>
     </form>
   </div>;
 }

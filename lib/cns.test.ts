@@ -2,7 +2,8 @@ import {expect,it,vi} from "vitest";
 import {deliverOutlook,outlookSettings} from "./cns-outlook";
 import {cnsSchema} from "./cns-local";
 import * as XLSX from "xlsx";
-import {mkdtempSync,rmSync,readFileSync} from "node:fs";
+import {mkdtempSync,rmSync,readFileSync,mkdirSync} from "node:fs";
+import {cloudFolders,cloudName,draftName} from "./cns-cloud-mail";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {DatabaseSync} from "node:sqlite";
@@ -50,8 +51,12 @@ it("sends new CNS once and attaches freight-free monthly and fiscal reports",asy
     vi.stubEnv("TLI_GRAPH_CLIENT_SECRET","mock");vi.stubEnv("TLI_OUTLOOK_SENDER","sender@example.test");
     vi.stubEnv("TLI_MAIL_QUEUE_DIR",undefined);vi.stubEnv("TLI_MAIL_CLOUD_SCHEDULER",undefined);
     const clock=vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-06-02T17:29:00+05:30"));
-    const config={op:"outlookSave",enabled:true,to:"billing@example.test",cc:"",subject:"Billing",sender:"sender@example.test",version:0};
+    const config={op:"outlookSave",enabled:true,to:"billing@example.test",cc:"team@example.test",bcc:"Audit@example.test; audit@example.test, private@example.test",subject:"Billing",sender:"sender@example.test",version:0};
+    for(const bcc of ["wrong","BILLING@example.test",config.cc,Array.from({length:29},(_,i)=>i+"@example.test").join(",")]){
+      expect(outlookSettings(db,{...config,bcc},admin.actor,t).status).toBe(400);
+    }
     expect(outlookSettings(db,config,admin.actor,t).status).toBe(200);
+    expect(outlookSettings(db,{op:"outlookRead"},admin.actor,t).body).toMatchObject({bcc:"audit@example.test, private@example.test"});
     expect(outlookSettings(db,config,admin.actor,t).status).toBe(409);
     add("002",2);add("003",3,false);
     const send=vi.fn(async(url:Parameters<typeof fetch>[0],_options?:RequestInit)=>{
@@ -63,6 +68,8 @@ it("sends new CNS once and attaches freight-free monthly and fiscal reports",asy
     clock.mockReturnValue(Date.parse("2026-06-02T17:30:00+05:30"));
     expect(await deliverOutlook(path,send)).toContain("accepted 1");
     const {message}=JSON.parse(String(send.mock.calls[1][1]?.body));
+    expect(message.bccRecipients).toEqual(["audit@example.test","private@example.test"].map(address=>({emailAddress:{address}})));
+    expect(JSON.stringify([message.toRecipients,message.ccRecipients,message.subject,message.body])).not.toMatch(/audit@|private@/);
     expect(message.body.content).toContain(">002<");
     expect(message.body.content).not.toMatch(/>00[13]<|Cumulative CNS Summary|Freight/i);
     expect(message.attachments.map((file:{name:string})=>file.name)).toEqual(["MSIL_CNS_2026-06.xlsx","MSIL_CNS_FY_2026-2027.xlsx"]);
@@ -83,6 +90,15 @@ it("sends new CNS once and attaches freight-free monthly and fiscal reports",asy
     };
     expect(await deliverOutlook(path,timeout,true,1)).toContain("uncertain");
     expect(await deliverOutlook(path,send,true,1)).toContain("No new eligible");
+    for(const name of cloudFolders)mkdirSync(join(root,name));
+    vi.stubEnv("TLI_MAIL_QUEUE_DIR",root);
+    vi.stubEnv("TLI_MAIL_CLOUD_SCHEDULER","1");
+    add("005",5);
+    await deliverOutlook(path,send);
+    const draft=JSON.parse(readFileSync(join(root,"Scheduled",draftName),"utf8"));
+    expect(draft).toMatchObject({bcc:"audit@example.test;private@example.test",cc:config.cc,to:config.to});
+    await deliverOutlook(path,send,true,1);
+    expect(JSON.parse(readFileSync(join(root,"Pending",cloudName(draft.batchId)),"utf8")).bcc).toBe(draft.bcc);
     expect(send).toHaveBeenCalledTimes(2);
   }finally{vi.restoreAllMocks();vi.unstubAllEnvs();db.close();rmSync(root,{recursive:true,force:true});}
 });

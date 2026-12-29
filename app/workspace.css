@@ -1,4 +1,10 @@
 @media screen {
+  .shell[data-page="7"] form>.cn-tools.mail-fields:has(input[name=to]) {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+  }
+  .shell[data-page="7"] .mail-fields label:nth-child(3) { grid-column:auto }
+  .mail-fields #bcc-help, .mail-fields label:has([name=subject]) { grid-column:1/-1 }
+  .shell[data-page="7"] .mail-fields .primary { grid-column:span 2 }
   .shell[data-page] {
     --surface-radius: 13px;
     --shadow: 0 1px 3px #14294e08;
@@ -53,6 +59,8 @@
   .business-day { display:none }
 }
 @media screen and (max-width:740px) {
+  .shell[data-page="7"] form>.cn-tools.mail-fields:has(input[name=to]) { grid-template-columns:minmax(0,1fr) }
+  .shell[data-page="7"] .mail-fields .primary { grid-column:auto }
   .shell[data-page] .cn-header { min-height:60px;padding-block:calc(8px + env(safe-area-inset-top,0px)) 8px;gap:6px }
   .shell[data-page] .cn-header h1 { font-size:17px;line-height:1.22;letter-spacing:-.03em }
   .shell[data-page] .cn-header .crumb { gap:5px }

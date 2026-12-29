@@ -29,7 +29,8 @@ it("exports pending freight as a number and identifies every ERP discrepancy by 
   expect(sheet.getCell("H2").value).toBe("00123");
   expect(sheet.getCell("D2").value).toBe("CBBN");
   const saved=submit(state,"IMP-06",[{...erp,consignee:"Other",address:"Other",invoice:"2026-05-31"}],t+48*hour).state;
-  const report=exportSheets(13,active(saved),saved)[0];
+  const [summary,report]=exportSheets(13,active(saved),saved);
+  expect(summary.rows).toHaveLength(1);
   expect(report.rows.map(r=>r[report.header.indexOf("Mismatch Field")])).toEqual(["Consignee Name Mismatch","Consignee Address Mismatch","Invoice Date Mismatch"]);
   expect(report.rows.map(r=>r[report.header.indexOf("CNS Number")])).toEqual([erp.cns,erp.cns,erp.cns]);
 },30000);
@@ -76,6 +77,13 @@ it("sends new CNS once and attaches freight-free monthly and fiscal reports",asy
     for(const file of message.attachments){
       const book=XLSX.read(Buffer.from(file.contentBytes,"base64"));
       expect(book.SheetNames).toEqual(["Customer Summary","Consolidated Data","1068","1070","1069","Secondary"]);
+      for(const name of book.SheetNames.slice(1)){
+        const [header]=XLSX.utils.sheet_to_json<string[]>(book.Sheets[name],{header:1});
+        expect(header.slice(3,6)).toEqual(["Consignor Name","Consignee Name","Consignee Address"]);
+        expect(header.join(" ")).not.toMatch(/TCS/i);
+        if(name!=="1069")expect(header.join(" ")).not.toMatch(/SEC_TPT|Secondary transporter evidence/);
+        if(name==="1069")expect(header).toEqual(expect.arrayContaining(["SEC_TPT_CODE","SEC_TPTR_NAME"]));
+      }
       expect(book.Sheets["1068"].B2.v).toBe("001");
       expect(book.Sheets["1068"].B3.v).toBe("002");
       expect(book.Sheets["1068"].B4?.v||"").toBe("");

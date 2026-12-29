@@ -25,7 +25,7 @@ export const opsPages=[
   {id:12,label:"On-Time Delivery",Icon:Clock3},
   {id:13,label:"Freight & Billing",Icon:Wallet},
 ];
-type Props=Workspace&{save:Save;today:string;page:number;navigate:(page:number)=>void;openCns:(page:0|4,from:string,to:string,origin:string)=>void};
+type Props=Workspace&{save:Save;today:string;page:number;navigate:(page:number)=>void;openCns:(page:0|7|9|12,from:string,to:string,origin:string)=>void};
 const money=(n:number|null)=>n===null?"—":new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(n/100);
 const number=(n:number)=>n.toLocaleString("en-IN");
 const ratio=(n:number|null)=>n===null?"—":n.toFixed(1)+"%";

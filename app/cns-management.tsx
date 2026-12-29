@@ -15,7 +15,7 @@ import {RefreshCw,SlidersHorizontal,ChevronRight,Columns3,Download,Search,Save a
 import {businessKey,sourceNames,displayTime,type Source,type Fields,type Job,type Log} from "../lib/cns-model";
 import {canImport,canEdit,type Command} from "../lib/cns-command";
 import {canRecordCns,primaryPodDates,cnsDateDefaults,pendingDirectTrips} from "../lib/cns-engine";
-import {mismatch,mismatchHeaders,heads,podHeads,keyOf,values,reportNames,pick,exportSheets,matchedForBilling,sharedCnsSheets,inr,ready,type Sheet} from "../lib/cns-reports";
+import {mismatch,mismatchHeaders,heads,podHeads,keyOf,values,reportNames,pick,dashboardReport,reportEvidence,exportSheets,matchedForBilling,sharedCnsSheets,inr,ready,type Sheet} from "../lib/cns-reports";
 import type {DispatchRecord} from "../lib/types";
 import {Dialog,Empty,message} from "./ui";
 import {ImportCentre,Masters,request,type Workspace,type Save} from "./cns-import";
@@ -32,7 +32,7 @@ import "./cns.css";
 import {CnsShell,type SessionProps} from "./cns-shell";
 import {logoPath} from "./company-logo";
 const auditValue=(v:unknown)=>v&&typeof v==="object"?JSON.stringify(v):String(v??"-");
-const reportOptions=[3,4,5,6,7,9,12,13,18,15,20];
+const reportOptions=[3,4,5,6,7,9,12,13,18,15,20,2,21,22];
 const erpColumn=heads.indexOf("ERP Reconciliation"),dependenciesColumn=heads.indexOf("Dependencies");
 const cnsStatus=heads.indexOf("CNS Status"),cnsNumber=heads.indexOf("CNS Number"),cnsDate=heads.indexOf("CNS Date");
 const cols=[0,3,4,14,13,15,8,9,11,12,16,23,cnsDate,cnsNumber,cnsStatus];
@@ -156,10 +156,11 @@ export default function CnsManagement(session:SessionProps){
   const [report,choose]=useState(reportOptions[0]),[mode,scope]=useState("Filtered");
   const [drill,focus]=useState<{name:string;keys:Set<string>}>();
   const [category,chooseCategory]=useState("1068"),[stage,showStage]=useState("Pending CNS");
+  const [movement,setMovement]=useState("");
   const secondaryView=tab===2&&category==="Secondary";
-  const podView=tab===2&&category==="1069";
+  const podView=tab===2&&category==="1069"||tab===5&&movement==="1069";
   const [onwardBasis,setOnwardBasis]=useState(3);
-  const basis=secondaryView?secondaryBasis:podView?onwardBasis:chosenBasis;
+  const basis=secondaryView||movement==="Secondary"?secondaryBasis:podView?onwardBasis:chosenBasis;
   const headings=podView?podHeads:heads;
   const [drafts,edit]=useState<Record<string,Fields>>({}),[source,pickSource]=useState<Source>("IMP-01");
   const [extra,rawCols]=useState<string[]>([]);
@@ -243,6 +244,7 @@ export default function CnsManagement(session:SessionProps){
   const exceptions=tab===4,update=tab===2;
   const ordered=useMemo(()=>tab===2||tab===4||tab===5?filtered.filter(j=>{
     if(drill&&!drill.keys.has(keyOf(j)))return false;
+    if(tab===5&&movement&&(movement==="Secondary"?j.origin!=="TVPB":j.code!==movement))return false;
     if(exceptions)return mismatch(j);
     if(update){
       if(secondaryView?j.concern!=="Secondary":j.code!==category)return false;
@@ -253,10 +255,10 @@ export default function CnsManagement(session:SessionProps){
   }).sort((a,b)=>{
     const x=index.get(a)![sort],y=index.get(b)![sort];
     return (desc?-1:1)*compareCells(x,y);
-  }):[],[filtered,drill,exceptions,update,secondaryView,category,stage,index,sort,desc,tab]);
-  const exported=mode==="All"?list:ordered;
+  }):[],[filtered,drill,movement,exceptions,update,secondaryView,category,stage,index,sort,desc,tab]);
+  const exported=tab===5&&mode==="All"?[...list].sort((a,b)=>(desc?-1:1)*compareCells(index.get(a)![sort],index.get(b)![sort])):ordered;
   const exportList=useMemo(()=>tab===5&&data?pick(report,exported,data.state.settings):[],[tab,data,report,exported]);
-  if(!data)return <CnsShell {...session} page={tab} navigate={view}>{error?<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>:<div className="loading" role="status"><div/><div/></div>}</CnsShell>;
+  if(!data)return <CnsShell {...session} page={tab} navigate={view}>{error?<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>:<div className="loading" role="status" aria-label="Loading workspace"><div/><div/></div>}</CnsShell>;
   const {state,rights}=data,s=state.settings;
   const save=async(cmd:Command)=>{
     const result=await request<Workspace>({version:state.version,...cmd});
@@ -275,16 +277,23 @@ export default function CnsManagement(session:SessionProps){
   const verifyAllowed=canImport(rights,"IMP-06")&&(rights.role!=="Operations"||rights.update);
   const canWrite=canEdit(rights);
   function clearFilters(){
-    search("");setSearchTerms([]);setSearchOpen(false);setRange({from:"",to:""});filter({});focus(undefined);go(0);
+    search("");setSearchTerms([]);setSearchOpen(false);setRange({from:"",to:""});filter({});focus(undefined);setMovement("");go(0);
     toggleFilters(false);
   }
   function navigate(i:number){
-    setStaging(null);setDispatchView(8);
+    setStaging(null);setDispatchView(8);setMovement("");
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
     if(i===5){choose(exceptions?13:reportOptions[0]);scope("Filtered");}
   }
-  function openOverviewCns(target:0|4,from:string,to:string,origin:string){
-    navigate(target);
+  function selectReport(id:number){
+    if(id===report)return;
+    const specific=({3:"1068",4:"1070",5:"1069",6:"Secondary"} as Record<number,string>)[id];
+    if(movement&&specific&&movement!==specific)setMovement("");
+    choose(id);focus(undefined);go(0);
+  }
+  function openOverviewCns(target:0|7|9|12,from:string,to:string,origin:string){
+    navigate(target?5:0);
+    if(target)choose(target);
     search("");setSearchTerms([]);setSearchOpen(false);date(heads.indexOf("Dispatch Date"));
     setRange({from,to});filter(origin?{"Dispatched From":[origin]}:{});
   }
@@ -317,7 +326,8 @@ export default function CnsManagement(session:SessionProps){
       await save({op:"manual",rows});
     }catch(e){fail(message(e));}finally{wait(false);}
   }
-  const pageSize=30,max=Math.max(0,Math.ceil(ordered.length/pageSize)-1),p=Math.min(page,max),chunk=ordered.slice(p*pageSize,(p+1)*pageSize);
+  const preview=tab===5?exportList:ordered;
+  const pageSize=30,max=Math.max(0,Math.ceil(preview.length/pageSize)-1),p=Math.min(page,max),chunk=preview.slice(p*pageSize,(p+1)*pageSize);
   const visible=secondaryView?secondaryCols:regularCols,columns=secondaryView?setSecondaryCols:setRegularCols;
   const priority=update?[14,15,cnsDate,cnsNumber,cnsStatus].filter(k=>visible.includes(k)):[14,8,cnsNumber,cnsDate,erpColumn];
   const displayed=[...new Set([...priority,...visible,...(drill?.name==="Non Eligible CNS"?[dependenciesColumn,heads.indexOf("Freight Source")]:[])])];
@@ -378,7 +388,7 @@ export default function CnsManagement(session:SessionProps){
         if(!confirm("Recheck saved CNS against stored ERP data? Enabled Outlook automation may submit newly matched records."))return;
         wait(true);fail("");try{await save({op:"verify"});}catch(e){fail(message(e));}finally{wait(false);}
       }}>Re-run reconciliation</button>}
-      {tab<5&&tab!==1&&<button className="outline" aria-label="Export" title="Export" onClick={()=>navigate(5)}><Download size={15}/>Export</button>}</div>
+      {tab<5&&tab!==1&&<button className="outline" aria-label="Export" title="Export" onClick={()=>{navigate(5);if(update){setMovement(category);choose(stage==="Pending CNS"?7:stage==="CNS Created"?9:secondaryView?6:category==="1069"?5:category==="1070"?4:3);}else choose(exceptions?13:2);}}><Download size={15}/>Export</button>}</div>
     }><div className="cn cn-stack">
     {!!edited&&<div className="draft-notice" role="status">
       <span>{edited} unsaved CNS {edited===1?"entry":"entries"}</span>
@@ -395,8 +405,8 @@ export default function CnsManagement(session:SessionProps){
           const month=istDay(now).slice(0,7),year=fiscal(month);
           const items=list.filter(j=>matchedForBilling(j)&&(period==="Monthly"?j.created.startsWith(month):fiscal(j.created.slice(0,7))===year));
           const {workbook,download}=await import("../lib/cns-export");
-          const file=await (await workbook(sharedCnsSheets(items),now,true)).xlsx.writeBuffer();
-          download(new Blob([file],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"MSIL_CNS_"+(period==="Monthly"?month:"FY_"+fyName(year))+".xlsx");
+          const file=await (await workbook(sharedCnsSheets(items,reportEvidence(Object.values(state.rows),state.settings.branch)),now,true)).xlsx.writeBuffer();
+          download(new Blob([file],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"MSIL_CNS_"+(period==="Monthly"?month:"FY_"+year+"-"+(year+1))+".xlsx");
         }catch(e){fail(message(e));}finally{wait(false);}
       }}><FileSpreadsheet size={16}/>Download {period} Excel</button>)}</div></div>
       {rights.role==="Admin"?<Outlook revision={state.version} notify={notify}/>:<p>Only administrators can configure Outlook delivery.</p>}
@@ -415,6 +425,7 @@ export default function CnsManagement(session:SessionProps){
         </button>)}
       </div>}
       {secondaryView&&<SecondaryTools compact {...data} save={save} locked={busy||!!Object.keys(drafts).length}/>}
+      {tab===5&&mode==="All"?<div className="report-scope" role="status">Showing all active records for this report. <button className="link" onClick={()=>{scope("Filtered");go(0);}}>Restore filters</button></div>:<>
       <section className="panel quick-filters cn-filterbar" aria-label="CNS filters">
         <div className="filter-inputs">
         <div className="cn-search cn-multi-search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setSearchOpen(false);}}>
@@ -424,7 +435,7 @@ export default function CnsManagement(session:SessionProps){
           {searchOpen&&<div className="cn-search-options" aria-label="Search suggestions">{suggestions.map(v=><button type="button" key={v} onClick={()=>addSearch(v)}>{v}</button>)}{q.trim()&&!suggestions.includes(q.trim())&&<button type="button" onClick={()=>addSearch(q)}>Search for “{q.trim()}”</button>}{!suggestions.length&&!q.trim()&&<span>No more suggestions</span>}</div>}
         </div>
         {update&&<label>Status<select aria-label="CNS status" value={stage} onChange={e=>{showStage(e.target.value);go(0);}}><option>Pending CNS</option><option>CNS Created</option><option>All statuses</option></select></label>}
-        <label>Date basis<select aria-label="CNS date basis" value={basis} onChange={e=>{(secondaryView?setSecondaryBasis:podView?setOnwardBasis:date)(+e.target.value);go(0);}}>{[3,4,cnsDate,24].map(k=><option key={k} value={k}>{headings[k]}</option>)}</select></label>
+        <label>Date basis<select aria-label="CNS date basis" value={basis} onChange={e=>{(secondaryView||movement==="Secondary"?setSecondaryBasis:podView?setOnwardBasis:date)(+e.target.value);go(0);}}>{[3,4,cnsDate,24].map(k=><option key={k} value={k}>{headings[k]}</option>)}</select></label>
         {tab===0&&<label>Month<select aria-label="Dashboard month" title="Filter by month" value={month} onChange={e=>{
           const value=e.target.value;
           setRange(value?monthRange(value):{from:"",to:""});
@@ -449,7 +460,7 @@ export default function CnsManagement(session:SessionProps){
           }}/>
           {!update&&<OriginShortcuts value={active["Dispatched From"]?.join(",")??""}
             change={origin=>{filter({...active,"Dispatched From":origin?[origin]:[]});go(0);}}/>}
-          <small role="status">{(tab===0?filtered:ordered).length.toLocaleString("en-IN")} of {list.length.toLocaleString("en-IN")} {list.length===1?"requirement":"requirements"}</small>
+          <small role="status">{(tab===0?filtered:preview).length.toLocaleString("en-IN")} of {list.length.toLocaleString("en-IN")} {list.length===1?"requirement":"requirements"}</small>
         </div>
       </section>
       {from&&to&&from>to&&<p role="alert" className="error">The start date is later than the end date. <button className="link" onClick={()=>setRange({from:to,to:from})}>Swap dates</button></p>}
@@ -460,30 +471,33 @@ export default function CnsManagement(session:SessionProps){
         <button key={JSON.stringify([key,value])} aria-label={"Remove "+key+" "+value}
           onClick={()=>{filter({...active,[key]:values.filter(v=>v!==value)});go(0);}}>
           {key} · {value||"Blank"}<X size={13}/></button>))}</div>}
-      {drill&&<div className="cn-tools"><strong>{drill.name}</strong>{drill.name==="Non Eligible CNS"&&(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&<button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Recalculate freight for all existing requirements from stored source reports? CNS numbers and dates will be retained."))return;wait(true);fail("");try{await save({op:"reprocessFreight"});focus(undefined);choose(20);}catch(e){fail(message(e));}finally{wait(false);}}}>Reprocess stored freight</button>}{drill.name==="Non Eligible CNS"&&<button className="outline" disabled={busy||!ordered.length} onClick={()=>generate("xlsx",20,ordered,"Filtered")}>Download non-eligible Excel</button>}<button className="link" onClick={()=>focus(undefined)}>Remove selection</button></div>}
+      {drill&&mode==="Filtered"&&<div className="cn-tools"><strong>{drill.name}</strong>{drill.name==="Non Eligible CNS"&&(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&<button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Recalculate freight for all existing requirements from stored source reports? CNS numbers and dates will be retained."))return;wait(true);fail("");try{await save({op:"reprocessFreight"});focus(undefined);choose(20);}catch(e){fail(message(e));}finally{wait(false);}}}>Reprocess stored freight</button>}{drill.name==="Non Eligible CNS"&&<button className="outline" disabled={busy||!ordered.length} onClick={()=>generate("xlsx",20,ordered,"Filtered")}>Download non-eligible Excel</button>}<button className="link" onClick={()=>focus(undefined)}>Remove selection</button></div>}
+      </>}
       {tab===0?<>{!list.length?<section className="panel cn-start"><FileUp size={24}/><div><h3>No CNS requirements yet</h3>
         <p>Import monthly trips first, then add the corresponding TVPFret report.</p></div>
         <button className="primary" onClick={()=>navigate(1)}>Open CNS Data Import <ChevronRight size={15}/></button></section>
         :!filtered.length&&<section className="panel cn-start"><Search size={20}/><div><h3>No trips match these filters</h3><p>Check the date range or show all {list.length.toLocaleString("en-IN")} requirements.</p></div>
           <button className="outline" onClick={clearFilters}>Show all dates and trips</button></section>}
-        <Dashboard jobs={filtered} open={(name,items)=>{navigate(5);choose(name==="Non Eligible CNS"?20:15);focus({name,keys:new Set(items.map(keyOf))});}}/>
+        <Dashboard jobs={filtered} open={(name,items)=>{navigate(5);choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});}}/>
       </>:<>
         {tab===5&&<>
+          {movement&&mode==="Filtered"&&<button className="link report-movement" onClick={()=>{setMovement("");go(0);}}>Movement · {movement} <X size={14}/></button>}
           <div className="report-tabs" role="group" aria-label="Report categories">
             {[
               {label:"Movement reports",ids:[3,4,5,6]},
-              {label:"CNS status",ids:[7,9,20]},
-              {label:"ERP verification",ids:[12,13,18]},
+              {label:"CNS status",ids:[7,9,20,21,2]},
+              {label:"ERP verification",ids:[12,13,18,22]},
               {label:"Productivity summary",ids:[15]},
             ].map(({label,ids})=><button key={label} aria-pressed={ids.includes(report)}
-              onClick={()=>{if(!ids.includes(report))choose(ids[0]);}}>{label}</button>)}
+              onClick={()=>{if(!ids.includes(report))selectReport(ids[0]);}}>{label}</button>)}
           </div>
           <section className="panel cn-stack cn-export">
+            <div className="cn-report-heading" aria-live="polite"><div><h2>{reportNames[report]}</h2><small>{mode==="All"?"All active requirements · filters ignored":drill?"Selected records · "+drill.name:"Current filters"}</small></div><strong>{exportList.length.toLocaleString("en-IN")} records</strong></div>
             <div className="cn-tools">
-              <label>Report<select value={report} onChange={e=>choose(+e.target.value)}>{reportOptions.map(i=><option key={i} value={i}>{reportNames[i]}</option>)}</select></label>
-              <label>Scope<select value={mode} onChange={e=>scope(e.target.value)}><option>Filtered</option><option>All</option></select></label>
+              <label>Report<select value={report} onChange={e=>selectReport(+e.target.value)}>{reportOptions.map(i=><option key={i} value={i}>{reportNames[i]}</option>)}</select></label>
+              <label>Scope<select value={mode} onChange={e=>{scope(e.target.value);go(0);}}><option>Filtered</option><option>All</option></select></label>
               {["xlsx","csv","pdf"].map((f,i)=><button key={f} className={i?"outline":"primary"} disabled={busy||!exportList.length} onClick={()=>generate(f)}>{i===0?<FileSpreadsheet size={16}/>:i===2?<Printer size={16}/>:<Download size={16}/>}{["Download Excel","CSV · first sheet","Print / save PDF"][i]}</button>)}
-            <strong>{exportList.length} records</strong></div>
+            </div>
           </section>
           <details><summary>Source exports</summary>
             <select aria-label="Export source" value={source} onChange={e=>pickSource(e.target.value as Source)}>{Object.entries(sourceNames).filter(([k])=>k!=="BULK").map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
@@ -491,7 +505,7 @@ export default function CnsManagement(session:SessionProps){
         </>}
         <div className="panel flush cn-register">
         <div className="cn-record-tools">
-          <strong>{ordered.length.toLocaleString("en-IN")} {ordered.length===1?"record":"records"}</strong>
+          <strong>{preview.length.toLocaleString("en-IN")} {preview.length===1?"record":"records"}</strong>
           {exceptions&&<span className="cn-branch">{s.branch}</span>}
           {update&&<>
             {canWrite&&<button className="primary" aria-label={"Save All Edited Records ("+edited+")"} disabled={busy||!edited} onClick={()=>submit(Object.keys(drafts))}><SaveIcon size={15}/>Save all{edited?" ("+edited+")":""}</button>}
@@ -518,7 +532,9 @@ export default function CnsManagement(session:SessionProps){
             {extra.map(h=><td key={h}>{[...rawData.get(j.trip)?.get(h)??[]].join(" · ")||"—"}</td>)}
             {rowActions(j)}</tr>)}</tbody>
         </table></div>
-        {!chunk.length&&<Empty>{exceptions?"No mismatches found.":"No matching requirements."}</Empty>}
+        {!chunk.length&&<Empty>{exceptions?"No mismatches found.":"No matching requirements."}
+          {tab===5&&mode==="Filtered"&&<button className="link" onClick={()=>{scope("All");go(0);}}>Show all records for this report</button>}
+        </Empty>}
         <div className="toolbar between"><button className="outline" disabled={!p} onClick={()=>go(p-1)}>Previous</button><small>Page {p+1} of {max+1}</small><button className="outline" disabled={p===max} onClick={()=>go(p+1)}>Next</button></div></div>
       </>}
     </>}

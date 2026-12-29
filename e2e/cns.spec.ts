@@ -309,7 +309,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     expect(ws.H2.v).toBe("00003");
     expect(ws.A3).toBeUndefined();
     await click("Export");
-    await expect(page.getByRole("combobox",{name:"Report",exact:true})).toHaveValue("3");
+    await expect(page.getByRole("combobox",{name:"Report",exact:true})).toHaveValue("7");
     await click("CNS Email Reporting");
     await expect(page.getByRole("combobox",{name:"Auto Mail",exact:true})).toHaveValue("off");
     await page.getByLabel("Billing recipients").fill("billing@example.test");
@@ -405,6 +405,8 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await expect(options).toBeHidden();
     await parent.click();
     await expect(options.getByRole("button",{name:"Reports & Export"})).toHaveAttribute("aria-current","page");
+    await expect(page.getByRole("combobox",{name:"Report",exact:true})).toHaveValue("13");
+    await page.getByRole("combobox",{name:"Report",exact:true}).selectOption("12");
     await expect(page.getByRole("table",{name:"CNS requirements"})).toContainText("Matched");
     await menu.getByText("CNS Productivity Dashboard",{exact:true}).click();
     await expect(page.getByRole("table",{name:"CNS productivity summary"})).toBeVisible();
@@ -586,11 +588,11 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await expect(page.getByRole("table",{name:"CNS requirements"})).toContainText("000009");
     await expect(page.getByRole("heading",{level:1})).toHaveText("Reports & Export");
     const reports=page.getByRole("combobox",{name:"Report",exact:true});
-    await expect(reports).toHaveValue("15");
+    await expect(reports).toHaveValue("2");
     await expect(reports.locator("option")).toHaveText([
       "1068 CNS Report","1070 CNS Report","1069 CNS Report",
       "Primary TPT-wise Secondary CNS","Pending CNS Preparation","CNS Created Data",
-      "ERP Matched Records","ERP Mismatch Report","ERP Verification Pending","CNS Productivity Summary","Non Eligible CNS"
+      "ERP Matched Records","ERP Mismatch Report","ERP Verification Pending","CNS Productivity Summary","Non Eligible CNS","Complete CNS Register","Eligible CNS","Other ERP Statuses"
     ]);
     await click("Open navigation");
     await click("Mismatch Report");

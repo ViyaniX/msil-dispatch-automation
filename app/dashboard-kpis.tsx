@@ -27,7 +27,7 @@ export function DashboardYear({from,to,today,change}:Range&{today:string;change:
 type Props={
   work?:Ledger;today:string;to:string;origin:string;plan:ReturnType<typeof targetReport>;cns:ReturnType<typeof overviewCns>;
   trips:number;comparable:number;onTime:number;fleet:number;agedBid:number;agedTvpb:number;
-  show:(page:number,status?:string)=>void;showCns:(tab:0|4)=>void;
+  show:(page:number,status?:string)=>void;showCns:(tab:0|7|9|12)=>void;
 };
 const count=(n:number)=>n.toLocaleString("en-IN");
 const percent=(n:number|null)=>n===null?"—":n.toFixed(2)+"%";
@@ -76,9 +76,9 @@ export function DashboardKpis({work,today,to,origin,plan,cns,trips,comparable,on
           detail={"No. of Delayed Trips: "+(comparable?count(late):"—")} open={()=>show(12)}/>
         <Kpi title="Late deliveries" value={comparable?count(late):"—"} detail={comparable?"Trips Delivered After Due Date":"No comparable trips"}
           risk={late>0} open={()=>show(12,"Late delivered")}/>
-        <Kpi title="CNS created" value={count(cns.created)} detail={count(cns.required)+" CNS Required"} open={()=>showCns(0)}/>
-        <Kpi title="Pending CNS" value={count(cns.pending)} detail="Awaiting Creation" risk={cns.pending>0} open={()=>showCns(0)}/>
-        <Kpi title="ERP matched CNS" value={count(cns.matched)} detail={count(cns.exception)+" ERP Exceptions"} open={()=>showCns(4)}/>
+        <Kpi title="CNS created" value={count(cns.created)} detail={count(cns.required)+" CNS Required"} open={()=>showCns(9)}/>
+        <Kpi title="Pending CNS" value={count(cns.pending)} detail="Awaiting Creation" risk={cns.pending>0} open={()=>showCns(7)}/>
+        <Kpi title="ERP matched CNS" value={count(cns.matched)} detail={count(cns.exception)+" ERP Exceptions"} open={()=>showCns(12)}/>
       </div>
     </section>
   </>;

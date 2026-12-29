@@ -4,8 +4,8 @@ import {createHash} from "node:crypto";
 import {cloudName,cloudReady,cloudReceipt,draftName,dueDay,publishDraft,publishManual} from "./cns-cloud-mail.ts";
 import {DatabaseSync} from "node:sqlite";
 import {z} from "zod";
-import {businessKey,expectedConsignor,istDay,displayDate,type Job} from "./cns-model.ts";
-import {sharedCnsSheets,matchedForBilling} from "./cns-reports.ts";
+import {businessKey,expectedConsignor,istDay,displayDate,type Job,type Evidence} from "./cns-model.ts";
+import {sharedCnsSheets,matchedForBilling,reportEvidence} from "./cns-reports.ts";
 
 export const outlookSchema=`
 create table if not exists outlook_config(id integer primary key, payload text not null, status text not null);
@@ -105,10 +105,17 @@ function reportScopes(all:Job[],jobs:Job[],today:string){
   ];
 }
 
-async function reportAttachments(reports:ReturnType<typeof reportScopes>,now:number){
+function attachmentEvidence(db:DatabaseSync){
+  const rows=db.prepare("select payload from cns_evidence where source in ('IMP-03','IMP-04')").all()
+    .map(r=>JSON.parse(String(r.payload)) as Evidence);
+  // The workspace branch is configurable, so derive it from the persisted settings.
+  const branch=String((db.prepare("select json_extract(after_value,'$.branch') branch from cns_changes where entity='settings' order by version desc limit 1").get())?.branch||"CBBN");
+  return reportEvidence(rows,branch);
+}
+async function reportAttachments(reports:ReturnType<typeof reportScopes>,now:number,evidence:ReturnType<typeof reportEvidence>){
   const {workbook}=await import("./cns-export.ts");
   return Promise.all(reports.map(async ({name,items})=>{
-    const file=await (await workbook(sharedCnsSheets(items),now,true)).xlsx.writeBuffer();
+    const file=await (await workbook(sharedCnsSheets(items,evidence),now,true)).xlsx.writeBuffer();
     return {Name:name,ContentBytes:Buffer.from(file).toString("base64")};
   }));
 }
@@ -162,7 +169,8 @@ async function prepareCloud(path:string,manual:boolean,version?:number){
     const eligible=new Set(db.prepare("select payload from cns_requirements where version>? and cns is not null").all(c.since).map(r=>key(JSON.parse(String(r.payload)))));
     const jobs=all.filter(j=>eligible.has(key(j))&&created.has(businessKey(j.trip,j.code))&&!reported.has(key(j)));
     const batch=String(stage?.batch||crypto.randomUUID());
-    const makeFingerprint=(isManual:boolean)=>createHash("sha256").update(JSON.stringify([c.version,isManual,istDay(now),jobs,all])).digest("hex");
+    const evidence=attachmentEvidence(db);
+    const makeFingerprint=(isManual:boolean)=>createHash("sha256").update(JSON.stringify(["billing-v4",c.version,isManual,istDay(now),jobs,all,all.filter(j=>j.code==="1069"&&j.origin==="BID").map(evidence)])).digest("hex");
     const fingerprint=makeFingerprint(requested);
     const current=join(root,"Scheduled",draftName);
     if(!requested&&stage?.fingerprint===fingerprint&&existsSync(current))
@@ -185,7 +193,7 @@ async function prepareCloud(path:string,manual:boolean,version?:number){
     if(valid&&jobs.length&&(c.enabled||requested)){
       const today=istDay(now),reports=reportScopes(all,jobs,today);
       const attachments=cached&&cached.length===reports.length&&cached.every((a,i)=>a.Name===reports[i].name)
-        ?cached:await reportAttachments(reports,now);
+        ?cached:await reportAttachments(reports,now,evidence);
       if(read(db).config.version!==c.version)return "Settings changed. Draft will refresh on the next request.";
       if(cloudReceipt(root,batch))return "Cloud already claimed this batch. Check its delivery result.";
       const payload={batchId:batch,enabled:c.enabled,manual:requested,dueDate:dueDay(now),itemKeys:jobs.map(key),
@@ -245,7 +253,7 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
       return status;
     }
     try{
-      const files=await reportAttachments(reportScopes(all,jobs,today),now);
+      const files=await reportAttachments(reportScopes(all,jobs,today),now,attachmentEvidence(db));
       if(auth.folder){
         stage="OneDrive queue preparation";
         const subject=reportSubject(jobs,today),html=reportHtml(jobs,today);

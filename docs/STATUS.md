@@ -1,10 +1,19 @@
 # TLI MSIL Digital · 26 December 2026
 
+## 29 December 2026 — Integrated corporate UI and CNS reporting
+
+- Final verification passed. Lint, standalone typecheck and static Next build succeeded. Vitest passed 113 tests across 10 files. Chrome passed 16 of 16 browser scenarios in 2.6 minutes, including 14 report selections, filtered and all scopes, Excel filenames and filter ranges, billing downloads, desktop, tablet and phone layouts, keyboard and reduced motion. The synthetic report drill-down script passed missing and conflicting evidence, yard and leg matching, row alignment and freight exclusion checks. Simulated mail tests verified both monthly and FY attachments. No live email or cloud acceptance was performed.
+
+- Integrated the concurrent reporting update from 5b47cb2 with the desktop shortcut rail, responsive report categories, navy/cyan/lime controls, compact sticky tables, status messages and motion preferences. Retained the Transystem logo.
+- Report IDs 7, 9, 12, 13, 20 and 5 cover pending, created, matched, mismatch, non-eligible and 1069 respectively. Movement and applicable date basis, customer and search filters carry into exports. All bypasses filters and restores them when switched back. Changing a report clears stale KPI keys. Mismatches use one summary row per requirement with field details in a separate worksheet when needed. Pending numbers missing a creation date stay on CNS Date Review to avoid duplicate creation. Excel totals are outside the filtered detail range.
+- The read-only local header inspection found IMP-06 INVOICE_NO (mapped trip), TRIP_SHEET_NO and TRIP_DATE, but no explicit TCS field. IMP-03 and IMP-04 contained SEC_LOAD_NO and SEC_REG_NO but lacked SEC_TPT_CODE and SEC_TPTR_NAME. Verified values require matching source evidence. Do not substitute trip sheets, primary transporters or customer codes. Obtain source exports with explicit fields to populate historical gaps.
+- The final layout omits TCS. All billing detail sheets place Consignee Name and Consignee Address directly after Consignor Name. Only report 5 and the 1069 billing worksheet carry SEC_TPT_CODE and SEC_TPTR_NAME. Onward transport uses trip, stockyard and available second-leg identifiers. Missing or conflicting evidence is flagged separately. Manual and emailed billing workbooks share freight-free detail headers and the attachment cache discriminator is billing-v4. No sent-ledger reset, live mail, customer data upload or deployment.
+
 ## 29 December 2026 — Desktop navigation and report categories
 
 - Added a navy header, module shortcuts, collapsible section navigation, report categories and pointer feedback. Preserved mobile navigation and reduced-motion support. The Dashboard retains its selected-origin POD split and approved MTD and FY calculations.
 - Local lint, typecheck and static build passed. All 113 unit tests passed on repeat after an access timeout. Chrome passed 14 of 15 scenarios initially, including keyboard activation, hover and reduced motion. Initial sign-in navigation timed out and both access scenarios passed separately.
-- Local change based on 38f6677. Before publishing, reconcile the concurrent upstream reporting update 5b47cb2, including its additional register, eligibility and ERP options. No deployment or push.
+- Local change based on 38f6677. The integration above incorporates the additional register, eligibility and ERP options from 5b47cb2.
 
 ## Responsive workspace and search development (27 December 2026)
 
@@ -525,3 +534,10 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 - Target vs Achievement now shows official selected FY attainment through the last completed month, including March for closed years. It uses the approved cumulative period when available, otherwise the ratio of summed approved monthly achievements to targets. Missing months and zero targets show a dash with an explanation. The end date determines the FY for custom ranges.
 - Synthetic records produced 462.33% in the weighted calculation test. Local lint, typecheck, static build, 113 Vitest tests and 13 Playwright tests passed. Verified the mobile missing-month message. Actual percentages depend on approved SOB data. No deployment.
 - Matched the attachment’s FY caption exactly and moved missing-data explanations to an information button. Seven targeted browser checks passed, including a 462.33% synthetic screenshot and a switch to an origin without snapshots. Lint, typecheck and static build passed. One report test timed out during the concurrent build. All 113 tests passed on rerun with two workers.
+
+### 29 Dec 2026 — Report selection and CNS billing Excel
+
+- Dashboard metrics select their matching report and retain the selected requirement keys. Report preview and export share the same scope; selecting All removes the drill-down. Pending preparation separates existing CNS numbers missing dates into a date-review sheet, avoiding duplicate creation.
+- Billing Excel includes consignee name/address and TCS No from matching ERP evidence; 1069 exports include SEC_TPT_CODE and SEC_TPTR_NAME from matching onward-leg evidence. Missing/conflicting values stay blank. No changes to CNS classification, amount calculation, mail recipients, send ledger, scheduler or live data. Existing drafts are regenerated with the new attachment schema when next prepared.
+- Report controls use a restrained corporate layout and responsive sizing. Other screen themes are unchanged.
+- Synthetic checks: `node --experimental-strip-types scripts/test-report-drilldown.mjs` passed. Full lint/typecheck/Vitest/build and real XLSX/browser acceptance remain pending because this isolated workspace has no installed project dependencies. No live email sent.

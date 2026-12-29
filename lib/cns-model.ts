@@ -25,7 +25,7 @@ const monthly:Fields={trip:"Trip No",load:"Load No",vin:"VIN Number",vehicle:"Re
   route:"ROUTE",mode:"MODE",destination:"Destination Type",dispatch:"Dispatch Date",engine:"Engine No",model:"Sales Model",
   production:"Production Model",consignee:"Consignee",remarks:"Remarks",delivery:"Delivery Date",exception:"Exception",secondaryFreight:"SEC_TPT_FRET",sourceOrigin:"Dispatched From",cns:"CNS Number",created:"CNS Date",consignor:"Consignor Name",onward:"Second Leg Transporter"};
 const tvp:Fields={trip:"TRIP NO",load:"LOAD_NO",trtr:"TRTR",trans:"TRANS_NAME",vehicle:"REGN_NO",
-  primaryFreight:"NET_PRIM_FRET_AMT",primaryGrossFreight:"PRIM_FRET_AMT",secondLoad:"SEC_LOAD_NO",secondVehicle:"SEC_REG_NO",secondFreight:"SEC_FRET_AMT",
+  primaryFreight:"NET_PRIM_FRET_AMT",primaryGrossFreight:"PRIM_FRET_AMT",secondLoad:"SEC_LOAD_NO",secondVehicle:"SEC_REG_NO",secondFreight:"SEC_FRET_AMT",secTptCode:"SEC_TPT_CODE",secTptName:"SEC_TPTR_NAME",
   pod:"POD_DATE",city:"CITY",dealer:"Dealer Name",handoff:"CONSIGNEE",invoice:"INV_DATE",qty:"QTY",forCode:"FOR_CD",onward:"Second Leg Transporter",vin:"VIN Number"};
 export const fields:Record<Source,Fields>={
   "IMP-01":monthly,"IMP-02":monthly,"IMP-03":tvp,"IMP-04":tvp,
@@ -33,13 +33,13 @@ export const fields:Record<Source,Fields>={
     secondVehicle:"SEC_REG_NO",cons:"SEC_CONS",dealer:"CONS_NAME",city:"FOR_CITY",forCode:"FOR_CD",secondaryGrossFreight:"SEC_FRET_AMT",
     pod:"POD_DATE",vin:"VIN Number"},
   "IMP-06":{trip:"INVOICE_NO",code:"CUSTOMER_CUST_CODE",consignor:"CONSIGNOR_NAME",cns:"CNS_NO",created:"CNS_DATE",time:"CNS Time",
-    consignee:"CNEE_NAME",address:"CNEE_ADDRESS",quantity:"NO_OF_PKGS",vehicle:"LORRY_NO",bill:"BILL_FLAG",invoice:"INVOICE_DTAE",branch:"BRANCH_BRANCH_CODE",sheet:"TRIP_SHEET_NO",sheetDate:"TRIP_DATE"},
+    consignee:"CNEE_NAME",address:"CNEE_ADDRESS",quantity:"NO_OF_PKGS",vehicle:"LORRY_NO",bill:"BILL_FLAG",invoice:"INVOICE_DTAE",branch:"BRANCH_BRANCH_CODE",sheet:"TRIP_SHEET_NO",sheetDate:"TRIP_DATE",tcsNo:"TCS_NO"},
   BULK:{trip:"Trip No",code:"ERP Customer Code",cns:"CNS Number",created:"CNS Date",time:"CNS Time",remarks:"Remarks"}
 };
 export const id=(v:string="")=>v.trim().toUpperCase();
 export const norm=(s:string)=>id(s).replace(/[^A-Z0-9]/g,"");
 const aliases:Record<string,string[]>={consignor:["Consigner"],vin:["VIN"],vehicle:["Vehicle No","Carrier No","Carrier Number"],trip:["Trip Number"],
-  cns:["CNS Number"],onward:["Onward TPT","Secondary TPT"],time:["CNS Creation Time"]};
+  cns:["CNS Number"],onward:["Onward TPT","Secondary TPT"],time:["CNS Creation Time"],tcsNo:["TCS Number"]};
 export const requiredErpFields=["branch","code","consignor","consignee","address","created","cns","trip","invoice","quantity","bill","vehicle"];
 export function mapping(source:Source,headers:string[]){
   return Object.fromEntries(Object.entries(fields[source]).map(([k,name])=>{

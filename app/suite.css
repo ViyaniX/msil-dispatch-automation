@@ -71,4 +71,55 @@
     .shell :is(button.dashboard-stat,.dashboard-summary button,.cn .primary):enabled:active { transform:translateY(0) }
   }
 }
-@media print { .report-tabs { display:none } }
+@media screen {
+  .shell[data-page] { --surface-radius:8px; --shadow:0 1px 3px #06284909 }
+  .shell[data-page][data-theme=light] {
+    --bg:#f6f8fb; --ink:#092c49; --action:#0b507d; --action-hover:#073b5e;
+    --blue:#085b86; --cyan:#007e9f; --tint:#e6f5fa; --muted:#52657a; --line:#d8e2eb;
+  }
+  .shell[data-page][data-theme=dark] { --cyan:#54d9f1; --blue:#83ddff; --tint:#173b50 }
+  .shell .suite-heading { margin-bottom:0 }
+  .shell .suite-heading h1 { letter-spacing:-.024em; font-weight:650 }
+  .shell .module-rail button[aria-current=page] svg { box-shadow:inset 0 -3px var(--lime) }
+  .shell .cn-header .avatar { box-shadow:0 0 0 2px #5bd4f366 }
+  .shell .cn :is(.panel,.cn-filterbar,.cn-register,.ops-table) { border-radius:8px; box-shadow:var(--shadow) }
+  .shell .cn :is(.dashboard-stat,.dashboard-summary>*,.ops-metric,.cn-movements button) { border-radius:8px }
+  .shell .ops .dashboard-summary > div { background:#063452; border-color:#063452; box-shadow:inset 4px 0 var(--lime) }
+  .shell .ops .dashboard-stat { background:color-mix(in srgb,var(--accent) 4%,var(--panel)); min-height:112px }
+  .shell .ops .dashboard-stat strong { font-size:clamp(26px,2.6cqi,34px) }
+  .shell .cn :is(.cn-table,.ops-table,.scroll) table { border-spacing:0; font-size:12.5px; font-variant-numeric:tabular-nums }
+  .shell .cn .scroll table thead th { position:sticky; top:0; background:var(--soft); z-index:2 }
+  .shell .cn .cn-register thead th:is(:first-child,:last-child) { z-index:4 }
+  .shell[data-density=comfortable] .cn .scroll :is(td,th) { padding:9px 11px }
+  .shell[data-density=compact] .cn .scroll :is(td,th) { padding:5px 9px }
+  .shell :is(.cn,dialog) :is(input:not([type=checkbox],[type=radio]),select,textarea) { border-radius:6px; box-shadow:none }
+  .shell :is(.cn,dialog) label { font-weight:550 }
+  .shell .report-tabs { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding-inline:6px }
+  .shell .report-tabs button[aria-pressed=true] { color:var(--blue); background:var(--tint) }
+  .shell .report-movement { justify-self:start; align-self:flex-start }
+  .shell .report-scope,.shell .cn .filter-tags button {
+    display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:9px 12px; border-radius:6px;
+    background:var(--tint); color:var(--blue); font-size:13px;
+  }
+  .shell .cn .cn-report-heading { border-left:3px solid var(--cyan); padding-left:12px }
+  .shell .cn .cn-report-heading h2 { font-size:17px; font-weight:650 }
+  .shell .cn .cn-report-heading strong { background:var(--tint); color:var(--blue); padding:6px 10px; border-radius:6px }
+  .shell .cn .empty { min-height:106px; color:var(--muted); background:var(--soft); padding:18px }
+  .shell .loading div { border-radius:8px; background:var(--line) }
+  .shell .loading::before { content:attr(aria-label); color:var(--muted); font-weight:550 }
+  .shell .cn .cn-popup { border-left:4px solid var(--lime); border-radius:8px }
+  .shell .cn .error[role=alert] { border-left:4px solid var(--bad); border-radius:8px }
+}
+@media screen and (max-width:760px) {
+  .shell .report-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:0; gap:0 }
+  .shell .report-tabs button { font-size:12px; padding:8px 4px; min-height:44px }
+  .shell .cn .cn-export .cn-tools label { min-width:0; width:100% }
+  .shell .cn .cn-export select { width:100%; max-width:100% }
+  .shell .cn .cn-report-heading { flex-wrap:wrap; gap:8px }
+  .shell .cn .cn-report-heading h2 { font-size:15px; overflow-wrap:anywhere }
+  .shell .ops .dashboard-stat { min-height:108px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .shell .loading div { animation:none }
+}
+@media print { .report-tabs,.report-scope,.report-movement { display:none } }

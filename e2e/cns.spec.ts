@@ -91,6 +91,12 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
       return dialog;
     };
     const checkFilters=async()=>{
+      const range=page.locator(".cn-filterbar .range-toggle");
+      if(await range.isVisible()){
+        await range.click();
+        await expect(page.getByLabel("From",{exact:true})).toBeVisible();
+        await expect(page.getByLabel("To",{exact:true})).toBeVisible();
+      }
       const controls=page.locator(".cn-filterbar select, .cn-filterbar input[type=date], .cn-filterbar button");
       expect(await controls.evaluateAll(els=>els.every(el=>el.tagName==="BUTTON"?
         el.scrollWidth<=el.clientWidth+1:el.clientWidth>=116))).toBe(true);

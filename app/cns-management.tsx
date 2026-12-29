@@ -390,7 +390,9 @@ export default function CnsManagement(session:SessionProps){
     </td>;
   }
   return <CnsShell {...session} page={tab} navigate={navigate} actions={
-      <div className="cn-actions"><button className="icon" aria-label="Reload CNS" title="Refresh"  onClick={()=>{
+      <div className="cn-actions"><time className="business-day" dateTime={istDay(now)}>
+        {displayDate(istDay(now)).replaceAll("-"," ")} · FY {fyName(currentFY)}
+      </time><button className="icon" aria-label="Reload CNS" title="Refresh"  onClick={()=>{
         if(Object.keys(drafts).length&&!confirm("Discard unsaved entries and reload?"))return;
         edit({});fail("");set(undefined);reload(n=>n+1);
       }}><RefreshCw size={15}/></button>
@@ -398,7 +400,7 @@ export default function CnsManagement(session:SessionProps){
         if(!confirm("Recheck saved CNS against stored ERP data? Enabled Outlook automation may submit newly matched records."))return;
         wait(true);fail("");try{await save({op:"verify"});}catch(e){fail(message(e));}finally{wait(false);}
       }}>Re-run reconciliation</button>}
-      {tab<5&&tab!==1&&<button className="outline" onClick={()=>navigate(5)}><Download size={15}/>Export</button>}</div>
+      {tab<5&&tab!==1&&<button className="outline" aria-label="Export" title="Export" onClick={()=>navigate(5)}><Download size={15}/>Export</button>}</div>
     }><div className="cn cn-stack">
     {!!edited&&<div className="draft-notice" role="status">
       <span>{edited} unsaved CNS {edited===1?"entry":"entries"}</span>

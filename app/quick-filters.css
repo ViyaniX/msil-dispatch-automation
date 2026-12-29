@@ -17,6 +17,7 @@
 .cn .filter-inputs :is(.cn-search,.ops-search) { flex: 2 1 225px }
 .cn .filter-inputs .ops-filter { flex-basis: 210px }
 .date-fields { flex: 1 0 285px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px }
+.range-toggle { display: none }
 .cn .quick-filters .filter-inputs label :is(select,input:not([type=checkbox])) {
   width: 100%; height: 40px; font-size: 13px; box-shadow: none; padding-block: 0;
 }
@@ -48,12 +49,23 @@
 #cn-filter-fields .cn-values label:has(:checked) { background: var(--tint); color: var(--blue) }
 #cn-filter-fields .cn-values label:hover { box-shadow: inset 0 0 0 1px var(--cyan) }
 
-@container filters (max-width: 990px) {
+@container filters (min-width: 900px) and (max-width: 1040px) {
+  .cn-filterbar .filter-inputs { gap: 7px }
+  .cn .cn-filterbar .filter-inputs .cn-search { flex-basis: 165px }
+  .cn .cn-filterbar .filter-inputs > label { flex-basis: 127px }
+  .cn .cn-filterbar .filter-inputs > label:has([aria-label="Dashboard month"]) { flex-basis: 147px }
+  .cn .cn-filterbar .filter-inputs label :is(input[type=date],select) { font-size: 12px }
+  .cn .filter-actions { gap: 6px }
+  .cn .filter-actions button { padding-inline: 6px }
+  .cn .date-fields { flex-basis: 270px; gap: 7px }
+}
+@container filters (max-width: 899px) {
   .filter-inputs:has(>label:not(.ops-search)) { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)) }
   .filter-inputs :is(.cn-search,.ops-search) { grid-column: span 2 }
   .filter-inputs .date-fields { grid-column: span 2 }
   .filter-inputs:has(>label:not(.ops-search)) .filter-actions { grid-column: span 2; justify-self: end }
   .filter-inputs > label:nth-last-child(3):nth-child(2) { grid-column: span 2 }
+  .filter-inputs > label.ops-filter { grid-column: span 2 }
   .filter-shortcuts { gap: 6px 12px }
   .filter-shortcuts small { font-size: 11px }
   .cn .quick-options button { padding-inline: 9px }
@@ -62,10 +74,18 @@
   .cn .filter-inputs, .cn .filter-inputs:has(>label:not(.ops-search)) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
   .cn .filter-inputs .filter-actions { grid-column: 1/-1; width: 100%; justify-content: space-between }
   .cn .filter-inputs .filter-actions:has(>button:only-child) { grid-row: 1; grid-column: 2; justify-self: end; width: auto }
-  .filter-inputs:has(.filter-actions>button:only-child) { grid-template-columns: minmax(0,1fr) auto }
+  .cn .filter-inputs:has(.filter-actions>button:only-child) { grid-template-columns: minmax(0,1fr) auto }
   .filter-inputs:has(.filter-actions>button:only-child) .ops-search { grid-column: 1 }
   .cn .quick-filters .filter-inputs label :is(input:not([type=checkbox]),select), .cn .filter-actions button { min-height: 42px }
   .cn .filter-inputs .date-fields { grid-column: 1/-1; gap: 8px }
+  .cn .date-fields .range-toggle {
+    grid-column: 1/-1; display: flex; justify-content: flex-start;
+    padding-inline: 10px; border-radius: 8px; background: var(--soft);
+    color: var(--text); font-size: 12px; font-weight: 580; min-height: 40px;
+  }
+  .range-toggle svg:last-child { margin-left: auto }
+  .range-toggle[aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+  .range-toggle[aria-expanded=false] ~ label { display: none }
   .cn .filter-inputs .cn-search-chips { min-height: 42px }
   .cn .quick-filters .filter-inputs input[type=search] { font-size: 16px }
   .filter-shortcuts { flex-wrap: wrap }
@@ -78,6 +98,7 @@
 @container filters (max-width: 410px) {
   .quick-options { width: 100%; gap: 2px }
   .cn .quick-options button { padding-inline: 4px; flex: 1; font-size: 11.5px }
+  .cn .periods button { flex: 1 1 auto }
   .cn .quick-filters .filter-inputs label :is(select,input[type=date]) { padding-inline: 4px; font-size: 12px }
   .filter-shortcuts small { margin-inline: auto }
 }

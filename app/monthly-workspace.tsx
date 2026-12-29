@@ -96,7 +96,11 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
   const months=useMemo(()=>fyMonths(year||current),[year,current]);
   const years=useMemo(()=>distinct([String(current),String(current-1),...all.map(r=>String(fiscal(r.month)||""))]).reverse(),[all,current]);
   const clear=()=>{select([]);go(0);};
-  const reset=()=>{missingOnly(false);chooseApproval("");setCutoff("");filter({});search("");from("");to("");setOrigin("");setMonth("");clear();};
+  const reset=()=>{
+    missingOnly(false);chooseApproval("");setCutoff("");filter({});search("");from("");to("");
+    setOrigin("");setMonth("");dateBy("dispatch");clear();
+    if(!reporting)setYear(0);
+  };
   const validDate=asOf||today;
   const searchIndex=useMemo(()=>new Map(all.map(r=>[r,[r.vin,r.load,r.trip,r.vehicle,r.dealer,r.city,r.cns,r.batch].join(" ").toLowerCase()])),[all]);
   const fieldValues=useMemo(()=>new Map(filterFields.map(k=>[k,distinct(all.map(r=>String(r[k])))])),[all]);
@@ -159,8 +163,9 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
   const workbookRows=rows.filter(r=>r.status==="Workbook date").length;
   const awaiting=rows.filter(r=>!r.dispatch).length;
   return <div className="monthly cn-stack">
-    <section className="panel mo-panel mo-filter">
-      <div className="cn-tools">
+    <section className="panel mo-panel mo-filter" aria-label="Dispatch filters">
+      <div className="dispatch-search">
+        <label className="mo-search">Search<input type="search" placeholder="VIN, load, trip, carrier or CNS" value={query} onChange={e=>{search(e.target.value);clear();}}/></label>
         <label>Financial year<select value={year|| (reporting?current:0)} onChange={e=>{
           const y=Number(e.target.value);setYear(y);setMonth("");setDay(y&&y!==current?(y+1)+"-03-31":today);clear();
         }}>{!reporting&&<option value="0">All financial years</option>}{years.map(y=><option key={y} value={y}>{fyName(+y)}</option>)}</select></label>
@@ -172,9 +177,11 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
         <label>CNS approval<select value={approval} onChange={e=>{chooseApproval(e.target.value);clear();}}>
           <option value="">All decisions</option>{["Unreviewed","Pending","Approved","Rejected","Unlinked"].map(s=><option key={s}>{s}</option>)}
         </select></label>
-        <label className="mo-search">Search<input type="search" placeholder="VIN, load, trip, carrier or CNS" value={query} onChange={e=>{search(e.target.value);clear();}}/></label>
+      </div>
+      <div className="cn-tools dispatch-toggles">
         <label><span><input type="checkbox" checked={incomplete} onChange={e=>{missingOnly(e.target.checked);clear();}}/> Missing CNS number or date</span></label>
         <button className="link" onClick={reset}>Clear filters</button>
+        <small role="status">{count(filtered.length)} {reviewing?"reviews":"records"}</small>
       </div>
       <details><summary>Dates and field filters · {Object.values(criteria).filter(Boolean).length+Number(!!start)+Number(!!end)} active</summary>
         <div className="cn-fields">
@@ -185,7 +192,15 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
             <option value="">All</option>{fieldValues.get(k)!.map(v=><option key={v}>{v}</option>)}</select></label>)}
         </div>
       </details>
-      {!reporting&&cutoff&&<button className="link" onClick={()=>setCutoff("")}>Through {cutoff} ×</button>}
+      {start&&end&&start>end&&<div className="error" role="alert">The start date is later than the end date.
+        <button className="link" onClick={()=>{from(end);to(start);clear();}}>Swap dates</button></div>}
+      <div className="filter-tags">
+        {!reporting&&cutoff&&<button onClick={()=>{setCutoff("");clear();}}>Through {cutoff} ×</button>}
+        {(start||end)&&<button aria-label="Remove date range" onClick={()=>{from("");to("");clear();}}>
+          {basis==="dispatch"?"Dispatch":"Invoice"} · {start&&"From "+displayDate(start)} {end&&"to "+displayDate(end)} ×</button>}
+        {filterFields.map(k=>criteria[k]&&<button key={k} aria-label={"Remove "+columns[k]+" filter"}
+          onClick={()=>{filter({...criteria,[k]:""});clear();}}>{columns[k]} · {criteria[k]} ×</button>)}
+      </div>
       <small>Through {displayDate(today)} · Workbook dates are shown as recorded. Pending TVP trips use the load month when available and wait for an exit date.</small>
     </section>
     {error&&<p className="error" role="alert">{error}</p>}

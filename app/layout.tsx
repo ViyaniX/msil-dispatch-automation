@@ -5,6 +5,7 @@ import "./globals.css";
 import "./responsive.css";
 import "./digital.css";
 import "./portal.css";
+import "./workspace.css";
 
 
 export const metadata: Metadata = {

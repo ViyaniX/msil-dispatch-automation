@@ -74,8 +74,9 @@ export function DashboardKpis({work,today,to,origin,plan,cns,trips,comparable,on
         </button>
         <Kpi title="On-Time Delivery %" value={comparable?Number((onTime*100/comparable).toFixed(2))+"%":"—"}
           detail={"No. of Delayed Trips: "+(comparable?count(late):"—")} open={()=>show(12)}/>
-        <Kpi title="Late deliveries" value={comparable?count(late):"—"} detail={comparable?"Trips Delivered After Due Date":"No comparable trips"}
-          risk={late>0} open={()=>show(12,"Late delivered")}/>
+        <Kpi title="Transit Damage % for Selected FY" value="—"
+          detail={"Damaged VINs/Total VINs ("+fiscal(month)+"-"+(fiscal(month)+1)+"): —/—"}
+          reason="Verified transit damage records and VIN totals are not connected to this dashboard." />
         <Kpi title="CNS created" value={count(cns.created)} detail={count(cns.required)+" CNS Required"} open={()=>showCns(9)}/>
         <Kpi title="Pending CNS" value={count(cns.pending)} detail="Awaiting Creation" risk={cns.pending>0} open={()=>showCns(7)}/>
         <Kpi title="ERP matched CNS" value={count(cns.matched)} detail={count(cns.exception)+" ERP Exceptions"} open={()=>showCns(12)}/>

@@ -441,7 +441,7 @@ export default function CnsManagement(session:SessionProps){
         <div className="filter-inputs">
         <div className="cn-search cn-multi-search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setSearchOpen(false);}}>
           <div className="cn-search-chips"><Search size={15}/>{searchTerms.map(term=><span className="cn-search-chip" key={term}>{term}<button type="button" aria-label={"Remove "+term} onClick={()=>{setSearchTerms(old=>old.filter(v=>v!==term));go(0);}}>×</button></span>)}
-          <input aria-label="Search CNS" title="Select multiple trip, load, carrier, CNS or dealer values" placeholder={searchTerms.length?"Add another…":"Trip, carrier, CNS or dealer"} type="search" value={q} onFocus={()=>setSearchOpen(true)} onChange={e=>{search(e.target.value);setSearchOpen(true);go(0);}} onKeyDown={e=>{if(e.key==="Enter"&&q.trim()){e.preventDefault();addSearch(q);}if(e.key==="Escape")setSearchOpen(false);}} onPaste={e=>{const value=e.clipboardData.getData("text");if(/[,;\n]/.test(value)){e.preventDefault();addSearch(value);}}}/>
+          <input aria-label="Search CNS" title="Select multiple trip, load, carrier, CNS or dealer values" placeholder={searchTerms.length?"Add another…":"Trip or CNS"} type="search" value={q} onFocus={()=>setSearchOpen(true)} onChange={e=>{search(e.target.value);setSearchOpen(true);go(0);}} onKeyDown={e=>{if(e.key==="Enter"&&q.trim()){e.preventDefault();addSearch(q);}if(e.key==="Escape")setSearchOpen(false);}} onPaste={e=>{const value=e.clipboardData.getData("text");if(/[,;\n]/.test(value)){e.preventDefault();addSearch(value);}}}/>
           {!!searchTerms.length&&<button type="button" className="link" aria-label="Clear search selections" onClick={()=>{setSearchTerms([]);search("");go(0);}}>×</button>}<button type="button" className="link" aria-label="Toggle search options" aria-expanded={searchOpen} onClick={()=>setSearchOpen(v=>!v)}>⌄</button></div>
           {searchOpen&&<div className="cn-search-options" aria-label="Search suggestions">{suggestions.map(v=><button type="button" key={v} onClick={()=>addSearch(v)}>{v}</button>)}{q.trim()&&!suggestions.includes(q.trim())&&<button type="button" onClick={()=>addSearch(q)}>Search for “{q.trim()}”</button>}{!suggestions.length&&!q.trim()&&<span>No more suggestions</span>}</div>}
         </div>
@@ -471,7 +471,7 @@ export default function CnsManagement(session:SessionProps){
           }}/>
           {!update&&<OriginShortcuts value={active["Dispatched From"]?.join(",")??""}
             change={origin=>{filter({...active,"Dispatched From":origin?[origin]:[]});go(0);}}/>}
-          <small role="status">{(tab===0?filtered:ordered).length.toLocaleString("en-IN")} of {list.length.toLocaleString("en-IN")} requirements</small>
+          <small role="status">{(tab===0?filtered:ordered).length.toLocaleString("en-IN")} of {list.length.toLocaleString("en-IN")} {list.length===1?"requirement":"requirements"}</small>
         </div>
       </section>
       {from&&to&&from>to&&<p role="alert" className="error">The start date is later than the end date. <button className="link" onClick={()=>setRange({from:to,to:from})}>Swap dates</button></p>}

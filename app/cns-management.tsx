@@ -8,6 +8,7 @@ import {BatchList} from "./monthly-forms";
 
 import {MismatchReview} from "./cns-review";
 import {FieldFilters,filterData,reviewRows,type Filters} from "./cns-field-filters";
+import {DateFields,OriginShortcuts,PeriodShortcuts} from "./quick-filters";
 import {useState,useEffect,useMemo} from "react";
 import {searchTextIndex,searchTermsFor,matchesSearch,suggestionsFor,compareCells} from "../lib/cns-search";
 import {RefreshCw,SlidersHorizontal,ChevronRight,Columns3,Download,Search,Save as SaveIcon,X,FileUp,FileSpreadsheet,Printer} from "lucide-react";
@@ -281,6 +282,7 @@ export default function CnsManagement(session:SessionProps){
   const canWrite=canEdit(rights);
   function clearFilters(){
     search("");setSearchTerms([]);setSearchOpen(false);setRange({from:"",to:""});filter({});focus(undefined);go(0);
+    toggleFilters(false);
   }
   function navigate(i:number){
     setStaging(null);setDispatchView(8);
@@ -433,16 +435,17 @@ export default function CnsManagement(session:SessionProps){
         </button>)}
       </div>}
       {secondaryView&&<SecondaryTools compact {...data} save={save} locked={busy||!!Object.keys(drafts).length}/>}
-      <section className="cn-filterbar" aria-label="CNS filters">
+      <section className="panel quick-filters cn-filterbar" aria-label="CNS filters">
+        <div className="filter-inputs">
         <div className="cn-search cn-multi-search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setSearchOpen(false);}}>
           <div className="cn-search-chips"><Search size={15}/>{searchTerms.map(term=><span className="cn-search-chip" key={term}>{term}<button type="button" aria-label={"Remove "+term} onClick={()=>{setSearchTerms(old=>old.filter(v=>v!==term));go(0);}}>×</button></span>)}
-          <input aria-label="Search CNS" title="Select multiple trip, load, carrier, CNS or dealer values" placeholder={searchTerms.length?"Add another…":"Search records"} type="search" value={q} onFocus={()=>setSearchOpen(true)} onChange={e=>{search(e.target.value);setSearchOpen(true);go(0);}} onKeyDown={e=>{if(e.key==="Enter"&&q.trim()){e.preventDefault();addSearch(q);}if(e.key==="Escape")setSearchOpen(false);}} onPaste={e=>{const value=e.clipboardData.getData("text");if(/[,;\n]/.test(value)){e.preventDefault();addSearch(value);}}}/>
+          <input aria-label="Search CNS" title="Select multiple trip, load, carrier, CNS or dealer values" placeholder={searchTerms.length?"Add another…":"Trip, carrier, CNS or dealer"} type="search" value={q} onFocus={()=>setSearchOpen(true)} onChange={e=>{search(e.target.value);setSearchOpen(true);go(0);}} onKeyDown={e=>{if(e.key==="Enter"&&q.trim()){e.preventDefault();addSearch(q);}if(e.key==="Escape")setSearchOpen(false);}} onPaste={e=>{const value=e.clipboardData.getData("text");if(/[,;\n]/.test(value)){e.preventDefault();addSearch(value);}}}/>
           {!!searchTerms.length&&<button type="button" className="link" aria-label="Clear search selections" onClick={()=>{setSearchTerms([]);search("");go(0);}}>×</button>}<button type="button" className="link" aria-label="Toggle search options" aria-expanded={searchOpen} onClick={()=>setSearchOpen(v=>!v)}>⌄</button></div>
           {searchOpen&&<div className="cn-search-options" aria-label="Search suggestions">{suggestions.map(v=><button type="button" key={v} onClick={()=>addSearch(v)}>{v}</button>)}{q.trim()&&!suggestions.includes(q.trim())&&<button type="button" onClick={()=>addSearch(q)}>Search for “{q.trim()}”</button>}{!suggestions.length&&!q.trim()&&<span>No more suggestions</span>}</div>}
         </div>
-        {update&&<select aria-label="CNS status" value={stage} onChange={e=>{showStage(e.target.value);go(0);}}><option>Pending CNS</option><option>CNS Created</option><option>All statuses</option></select>}
-        <select aria-label="CNS date basis" value={basis} onChange={e=>{(secondaryView?setSecondaryBasis:podView?setOnwardBasis:date)(+e.target.value);go(0);}}>{[3,4,cnsDate,24].map(k=><option key={k} value={k}>{headings[k]}</option>)}</select>
-        {tab===0&&<select aria-label="Dashboard month" title="Filter by month" value={month} onChange={e=>{
+        {update&&<label>Status<select aria-label="CNS status" value={stage} onChange={e=>{showStage(e.target.value);go(0);}}><option>Pending CNS</option><option>CNS Created</option><option>All statuses</option></select></label>}
+        <label>Date basis<select aria-label="CNS date basis" value={basis} onChange={e=>{(secondaryView?setSecondaryBasis:podView?setOnwardBasis:date)(+e.target.value);go(0);}}>{[3,4,cnsDate,24].map(k=><option key={k} value={k}>{headings[k]}</option>)}</select></label>
+        {tab===0&&<label>Month<select aria-label="Dashboard month" title="Filter by month" value={month} onChange={e=>{
           const value=e.target.value;
           setRange(value?monthRange(value):{from:"",to:""});
           focus(undefined);go(0);
@@ -452,17 +455,28 @@ export default function CnsManagement(session:SessionProps){
           {years.map(y=><optgroup key={y} label={"FY "+fyName(y)}>
             {fyMonths(y).map(m=><option key={m} value={m}>{monthLabel(m)}</option>)}
           </optgroup>)}
-        </select>}
-        <div className="cn-range">
-        <input aria-label="From" title="From date" type="date" value={from} onChange={e=>{setRange({from:e.target.value,to});go(0);}}/><input aria-label="To" title="To date" type="date" value={to} onChange={e=>{setRange({from,to:e.target.value});go(0);}}/>
-        <button className="outline cn-period" aria-pressed={!range} onClick={()=>{setRange(undefined);focus(undefined);go(0);}}>This month</button>
-        <button type="button" className="outline" aria-expanded={showFilters} aria-controls="cn-filter-fields" onClick={()=>toggleFilters(!showFilters)}><SlidersHorizontal size={15}/>Filters{count?" ("+count+")":""}</button>
-        <button className="link" onClick={clearFilters}>Clear filters</button>
+        </select></label>}
+        <DateFields from={from} to={to} change={next=>{setRange(next);go(0);}}/>
+        <div className="filter-actions">
+          <button type="button" className="outline" aria-expanded={showFilters} aria-controls="cn-filter-fields" onClick={()=>toggleFilters(!showFilters)}><SlidersHorizontal size={15}/>Filters{count?" ("+count+")":""}</button>
+          <button className="link" onClick={clearFilters}>Clear filters</button>
+        </div>
+        </div>
+        <div className="filter-shortcuts">
+          <PeriodShortcuts calendarMonth today={istDay(now)} from={from} to={to} change={next=>{
+            const current=currentMonthIST(now);
+            setRange(next.from===current.from&&next.to===current.to?undefined:next);focus(undefined);go(0);
+          }}/>
+          {!update&&<OriginShortcuts value={active["Dispatched From"]?.join(",")??""}
+            change={origin=>{filter({...active,"Dispatched From":origin?[origin]:[]});go(0);}}/>}
+          <small role="status">{(tab===0?filtered:ordered).length.toLocaleString("en-IN")} of {list.length.toLocaleString("en-IN")} requirements</small>
         </div>
       </section>
       {from&&to&&from>to&&<p role="alert" className="error">The start date is later than the end date. <button className="link" onClick={()=>setRange({from:to,to:from})}>Swap dates</button></p>}
-      {showFilters&&<FieldFilters data={controls} list={list} field={field} select={setField} active={active} change={v=>{filter(v);go(0);}}/>}
-      {!!count&&<div className="filter-tags">{Object.entries(active).flatMap(([key,values])=>values.map(value=>
+      {showFilters&&<FieldFilters data={controls} list={list} field={field} select={setField} active={active} change={v=>{filter(v);go(0);}} close={()=>toggleFilters(false)}/>}
+      {!!count&&<div className="filter-tags">{Object.entries(active).flatMap(([key,values])=>values.length>4?
+        [<button key={key} aria-label={"Remove all "+key+" filters"} onClick={()=>{filter({...active,[key]:[]});go(0);}}>{key} · {values.length} selected<X size={13}/></button>]:
+        values.map(value=>
         <button key={JSON.stringify([key,value])} aria-label={"Remove "+key+" "+value}
           onClick={()=>{filter({...active,[key]:values.filter(v=>v!==value)});go(0);}}>
           {key} · {value||"Blank"}<X size={13}/></button>))}</div>}

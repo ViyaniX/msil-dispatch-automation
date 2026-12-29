@@ -47,7 +47,8 @@ export function filterData(state:State|undefined,index:Map<Job,Cell[]>,headings:
     ordinary.every(([field,arr])=>read(j,field).some(v=>arr.includes(v)))&&(!compare||reviewRows(j,active).length>0)};
 }
 
-export function FieldFilters({data,list,field,select,active,change}:{
+export function FieldFilters({data,list,field,select,active,change,close}:{
+  close:()=>void;
   data:ReturnType<typeof filterData>;list:Job[];field:string;select:(field:string)=>void;active:Filters;change:(filters:Filters)=>void;
 }){
   const [query,search]=useState(""),[page,go]=useState(0);
@@ -58,15 +59,19 @@ export function FieldFilters({data,list,field,select,active,change}:{
   const {items,current,pages}=valuePage(visible,page);
   const selectedSet=new Set(chosen);
   return <section className="panel cn-stack" id="cn-filter-fields">
+    <div className="between"><h3>Filter by field</h3><button className="outline" onClick={close}>Done</button></div>
     <div className="cn-tools">
       <label>Filter field<select value={field} onChange={e=>{select(e.target.value);search("");go(0);}}>
         <optgroup label="CNS and reconciliation">{data.fields.map(h=><option key={h}>{h}</option>)}</optgroup>
         <optgroup label="Imported columns">{[...data.labels].map(h=><option key={h}>{h}</option>)}</optgroup>
       </select></label>
-      <label>Find values<input type="search" value={query} onChange={e=>{search(e.target.value);go(0);}}/></label>
+      <label>Find values<input type="search" placeholder="Type to narrow the list" value={query} onChange={e=>{search(e.target.value);go(0);}}/></label>
+      <button className="link" disabled={items.every(v=>selectedSet.has(v))}
+        onClick={()=>change({...active,[field]:[...new Set([...chosen,...items])]})}>Select visible ({items.length})</button>
       <button className="link" disabled={!chosen.length} onClick={()=>change({...active,[field]:[]})}>Clear field</button>
       <small>{chosen.length} selected · {visible.length} available</small>
     </div>
+    {!items.length&&<small role="status">{query?"No matching values. Try a shorter search.":"No values available for this field."}</small>}
     <div className="cn-values">{items.map(v=><label key={v}><input type="checkbox" checked={selectedSet.has(v)}
       onChange={e=>change({...active,[field]:e.target.checked?[...chosen,v]:chosen.filter(x=>x!==v)})}/>{label(v)}</label>)}</div>
     {pages>1&&<div className="cn-tools between" aria-label="Filter value pages">

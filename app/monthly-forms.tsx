@@ -34,17 +34,15 @@ export function ImportStats({log}:{log:Log}){
     <div>Find exceptions in Dispatch Data under Dispatch tools → Review changes.</div></div>;
 }
 type Event={log:Log;before?:{fields?:Fields};after?:{fields?:Fields}};
-export function RecordDialog({rows,save,close,editable,state,canCns}:{rows:RecordRow[];save:Save;close:()=>void;editable:boolean;state:State;canCns:boolean}){
-  const first=rows[0],one=rows.length===1;
-  const selected=new Set(rows.map(r=>r.key));
-  const outside=new Set(register(state).filter(r=>!selected.has(r.key)&&!r.e.meta?.hold).map(r=>businessKey(r.cluster,r.trip)));
-  const pending=[...new Set(rows.flatMap(r=>r.linked))].filter(j=>canRecordCns(j)&&!outside.has(businessKey(j.origin,j.trip)));
+export function RecordDialog({row:first,save,close,editable,state,canCns}:{row:RecordRow;save:Save;close:()=>void;editable:boolean;state:State;canCns:boolean}){
+  const outside=new Set(register(state).filter(r=>first.key!==r.key&&!r.e.meta?.hold).map(r=>businessKey(r.cluster,r.trip)));
+  const pending=first.linked.filter(j=>canRecordCns(j)&&!outside.has(businessKey(j.origin,j.trip)));
   const [entries,setEntries]=useState<Record<string,Fields>>({});
   const ready=Object.entries(entries).filter(([,v])=>v.cns||v.created);
   const [patch,change]=useState<Fields>({}),[note,setNote]=useState(""),[events,show]=useState<Event[]>(),[error,fail]=useState("");
   const {submit,busy,feedback}=useSubmit(save,close);
   const inputs=["dispatch","remarks","delivery","exception","tripFreight","secondaryFreight","dealer","city","vehicle","consignee","consignor","group","invoice","model","engine","production"];
-  const selection=rows.map(({key,version})=>({key,version}));
+  const selection=[{key:first.key,version:first.version}];
   async function audit(){
     try{
       const keys=[first.key,...first.linked.map(j=>JSON.stringify([j.trip,j.code])),...issuesOf(state).filter(r=>r.key===first.key).map(r=>r.id)];
@@ -52,9 +50,9 @@ export function RecordDialog({rows,save,close,editable,state,canCns}:{rows:Recor
       show(data.flatMap(r=>r.events).sort((a,b)=>b.log.at.localeCompare(a.log.at)));
     }catch(err){fail(message(err));}
   }
-  return <Dialog title={one?"Trip "+first.trip+" · "+first.cluster:"Update "+rows.length+" selected records"} close={close}>
-    <div className="cn-stack"><p>{rows.map(r=>(r.vin||"Missing VIN")+" · "+r.trip).join(" / ")}</p>
-      {one&&<><p>{first.file} · Row {first.line} · {first.month} · {first.status} · Revision {first.version}</p>
+  return <Dialog title={"Trip "+first.trip+" · "+first.cluster} close={close}>
+    <div className="cn-stack"><p>{first.vin||"Missing VIN"}</p>
+      <p>{first.file} · Row {first.line} · {first.month} · {first.status} · Revision {first.version}</p>
         {first.linked.map(j=><small key={j.code}>CNS {j.code||"Unmapped"} · {j.cns||"Pending"} · {j.created} · {j.erp}</small>)}
         <details><summary>Source and audit</summary>
           <p>Batch {first.batch} · {first.createdAt&&istTimestamp(first.createdAt)} IST · {first.createdBy||"Legacy"}</p>
@@ -63,9 +61,9 @@ export function RecordDialog({rows,save,close,editable,state,canCns}:{rows:Recor
           {error&&<p role="alert">{error}</p>}
           {events?.map(({log,before,after},i)=><details key={i}><summary>{istTimestamp(log.at)} IST · {log.actor} · {log.source}</summary>
             <p>{log.reason}</p><pre className="mo-raw">{JSON.stringify({before,after},null,2)}</pre></details>)}
-        </details></>}
-      {canCns&&<details><summary>Record CNS for selected trips ({pending.length} available)</summary>
-        <p>All VINs of a requirement must be selected. Enter each issued number and date separately. Blank pairs are skipped.</p>
+        </details>
+      {canCns&&<details><summary>Record CNS for this trip ({pending.length} available)</summary>
+        <p>For trips with multiple VINs, use CNS Created Data Update. Enter each issued number and date separately. Blank pairs are skipped.</p>
         {pending.map(j=>{
           const key=businessKey(j.trip,j.code);
           return <div key={key} className="cn-tools"><b>Trip {j.trip} · {j.code||j.origin} · {j.quantity} CBUs</b>
@@ -78,16 +76,16 @@ export function RecordDialog({rows,save,close,editable,state,canCns}:{rows:Recor
         }}>Save CNS entries</button>}
         {!editable&&feedback}
       </details>}
-      {editable&&<><p>Enter only the changes to apply. Saving a dispatch date confirms it for each selected VIN. Use CNS Management to record numbers against the correct requirement.</p>
+      {editable&&<><p>Enter only the changes to apply. Saving a dispatch date confirms it for this VIN. Use CNS Management to record numbers against the correct requirement.</p>
         <div className="cn-fields">{inputs.map(k=><label key={k}>{k==="dispatch"?"Confirm dispatch date":fields["IMP-01"][k]}
-          <input type={["dispatch","invoice","delivery"].includes(k)?"date":"text"} placeholder={one?first.e.fields[k]:"Unchanged"} value={patch[k]||""}
+          <input type={["dispatch","invoice","delivery"].includes(k)?"date":"text"} placeholder={first.e.fields[k]} value={patch[k]||""}
             onChange={e=>change({...patch,[k]:e.target.value})}/></label>)}</div>
-        {one&&first.dispatch&&!first.confirmed&&<button className="link" onClick={()=>change({...patch,dispatch:first.dispatch})}>Use {first.dispatch} for confirmation</button>}
+        {first.dispatch&&!first.confirmed&&<button className="link" onClick={()=>change({...patch,dispatch:first.dispatch})}>Use {first.dispatch} for confirmation</button>}
         <label>Reason for update<input value={note} onChange={e=>setNote(e.target.value)}/></label>
         {feedback}<div><button className="primary" disabled={busy||note.trim().length<4||!Object.values(patch).some(Boolean)} onClick={()=>{
           const values=Object.fromEntries(Object.entries(patch).filter(([,v])=>v));
-          void submit({op:"dispatchEdit",reason:note,selection,patch:values},"Update "+rows.length+" selected rows?\n"+Object.entries(values).map(([k,v])=>fields["IMP-01"][k]+" → "+v).join("\n"));
-        }}>Save selected changes</button></div></>}
+          void submit({op:"dispatchEdit",reason:note,selection,patch:values},"Update this dispatch record?\n"+Object.entries(values).map(([k,v])=>fields["IMP-01"][k]+" → "+v).join("\n"));
+        }}>Save changes</button></div></>}
     </div>
   </Dialog>;
 }

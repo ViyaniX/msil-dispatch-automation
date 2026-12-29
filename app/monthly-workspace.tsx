@@ -89,13 +89,13 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
   const [origin,setOrigin]=useState(""),[criteria,filter]=useState<Record<string,string>>({}),[basis,dateBy]=useState("dispatch");
   const [query,search]=useState(""),[start,from]=useState(""),[end,to]=useState(""),[page,go]=useState(0);
   const [sort,order]=useState<Column>("month"),[desc,reverse]=useState(false),[shown,show]=useState<Column[]>([...firstColumns,...columnKeys.filter(k=>k!=="cns"&&!firstColumns.includes(k))].slice(0,20));
-  const [marked,select]=useState<string[]>([]),[editing,edit]=useState<RecordRow[]>(),[review,inspect]=useState<Review>();
+  const [editing,edit]=useState<RecordRow>(),[review,inspect]=useState<Review>();
   const [status,stage]=useState("Open"),[exporting,wait]=useState(false),[error,fail]=useState("");
   const reporting=tab===6,reviewing=tab===9;
   const editable=rights.role==="Admin"||rights.role==="Operations"&&rights.update;
   const months=useMemo(()=>fyMonths(year||current),[year,current]);
   const years=useMemo(()=>distinct([String(current),String(current-1),...all.map(r=>String(fiscal(r.month)||""))]).reverse(),[all,current]);
-  const clear=()=>{select([]);go(0);};
+  const clear=()=>go(0);
   const reset=()=>{
     missingOnly(false);chooseApproval("");setCutoff("");filter({});search("");from("");to("");
     setOrigin("");setMonth("");dateBy("dispatch");clear();
@@ -119,7 +119,6 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
   const base=reporting?toDate:fy;
   const rows=useMemo(()=>(month==="Unknown"?dated.filter(r=>!r.month):base.filter(r=>!month||r.month===month))
     .sort((a,b)=>(desc?-1:1)*compareText(a[sort],b[sort])),[month,dated,base,desc,sort]);
-  const selected=new Set(marked),selection=rows.filter(r=>selected.has(r.key));
   const reviewKeys=useMemo(()=>new Set(rows.map(r=>r.key)),[rows]);
   const issues=useMemo(()=>issuesOf(state),[state]);
   const reviews=useMemo(()=>issues.filter(i=>(reviewKeys.has(i.key)||state.rows[i.key]?.meta?.removed&&status==="resolved"&&!query&&!year&&!month&&!origin&&!start&&!end&&!Object.values(criteria).some(Boolean))&&
@@ -233,8 +232,6 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
     <section className="panel mo-panel">
       <div className="cn-tools between"><h3>{count(rows.length)} records</h3>
         <div className="cn-tools">
-          {editable&&<button className="primary" disabled={!selection.length||selection.some(archived)} onClick={()=>edit(selection)}>Update selected ({selection.length})</button>}
-          <button className="outline" disabled={!selection.length||exporting} onClick={()=>download(selection)}>Export selected</button>
           <button className="outline" disabled={!rows.length||exporting} onClick={()=>download(rows)}>Export filtered</button>
         </div></div>
       <div className="cn-tools between">
@@ -245,13 +242,12 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
           <button className="link" onClick={()=>navigate(9)}>Review changes ({reviews.length})</button>
         </div></details>
       </div>
-      {selection.some(archived)&&<small>Historical rows are read-only. Select live rows only to update dispatch details.</small>}
       <details><summary>Columns · {shown.length}</summary><div className="cn-fields">{columnKeys.filter(k=>k!=="cns").map(k=><label key={k}><span><input type="checkbox" checked={shown.includes(k)} onChange={e=>show(e.target.checked?[...shown,k]:shown.filter(v=>v!==k))}/> {columns[k]}</span></label>)}</div></details>
       <div className="scroll cn-table"><table aria-label="Monthly dispatch records"><thead><tr>
-        <th><input type="checkbox" aria-label="Select visible records" checked={!!chunk.length&&chunk.every(r=>selected.has(r.key))} onChange={e=>{for(const r of chunk)if(e.target.checked)selected.add(r.key);else selected.delete(r.key);select([...selected]);}}/></th><th>Record</th><th>CNS approval</th><th>CNS number</th>
+        <th>Record</th><th>CNS approval</th><th>CNS number</th>
         {shown.map(k=><th key={k}><button className="link" onClick={()=>{order(k);reverse(sort===k?!desc:false);go(0);}}>{columns[k]}{sort===k?desc?" ↓":" ↑":""}</button></th>)}</tr></thead>
-        <tbody>{chunk.map(r=><tr key={r.key}><td><input type="checkbox" aria-label={"Select "+r.trip+" "+r.vin} checked={selected.has(r.key)} onChange={e=>select(e.target.checked?[...marked,r.key]:marked.filter(x=>x!==r.key))}/></td>
-          <td>{archived(r)?r.line?"History":"TVPFret":<button className="link" onClick={()=>edit([r])}>{editable?"Edit":"Details"}</button>}</td>
+        <tbody>{chunk.map(r=><tr key={r.key}>
+          <td>{archived(r)?r.line?"History":"TVPFret":<button className="link" onClick={()=>edit(r)}>{editable?"Edit":"Details"}</button>}</td>
           <td><button className="link" onClick={()=>reviewCns(r)}>Review CNS</button> · {approvalStatus(r,decisions)}</td>
           <td>{r.cns||"—"}</td>
           {shown.map(k=><td key={k} className={k==="review"&&r.conflict?"mo-issue":k==="status"&&r.confirmed?"mo-good":""}>{k==="dispatch"||k==="invoice"?displayDate(String(r[k]))||"—":String(r[k])||"—"}</td>)}</tr>)}</tbody></table></div>
@@ -259,7 +255,7 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
       <Pager length={rows.length} page={p} go={go}/>
     </section>}
     {cnsRow&&<DispatchCnsReview key={cnsRow.key} row={cnsRow} index={decisions} save={save} rights={rights} close={()=>reviewCns(undefined)}/>}
-    {editing&&<RecordDialog canCns={["Admin","Operations","Billing"].includes(rights.role)} rows={editing} state={state} close={()=>{edit(undefined);clear();}} editable={editable} save={save}/>}
+    {editing&&<RecordDialog canCns={["Admin","Operations","Billing"].includes(rights.role)} row={editing} state={state} close={()=>{edit(undefined);clear();}} editable={editable} save={save}/>}
     {review&&<ReviewDialog item={review} state={state} close={()=>inspect(undefined)} editable={editable} save={save}/>}
   </div>;
 }

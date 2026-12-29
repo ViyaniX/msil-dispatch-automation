@@ -66,8 +66,6 @@ export function FieldFilters({data,list,field,select,active,change,close}:{
         <optgroup label="Imported columns">{[...data.labels].map(h=><option key={h}>{h}</option>)}</optgroup>
       </select></label>
       <label>Find values<input type="search" placeholder="Type to narrow the list" value={query} onChange={e=>{search(e.target.value);go(0);}}/></label>
-      <button className="link" disabled={items.every(v=>selectedSet.has(v))}
-        onClick={()=>change({...active,[field]:[...new Set([...chosen,...items])]})}>Select visible ({items.length})</button>
       <button className="link" disabled={!chosen.length} onClick={()=>change({...active,[field]:[]})}>Clear field</button>
       <small>{chosen.length} selected · {visible.length} available</small>
     </div>

@@ -28,7 +28,6 @@ const operations=new Set([
   "manual",
   "correct",
   "review",
-  "bulkReview",
   "note",
   "config",
   "export",
@@ -175,7 +174,7 @@ export async function workspaceRequest(
     if(
       (rights.role==="Management"&&
         !["history","read","export"].includes(request.op))||
-      (["config","correct","review","bulkReview","mapPrimaryTpt"]
+      (["config","correct","review","mapPrimaryTpt"]
         .includes(request.op)&&rights.role!=="Admin")
     )
       return reply({error:"Access denied."},403);

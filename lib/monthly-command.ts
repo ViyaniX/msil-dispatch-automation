@@ -183,18 +183,15 @@ export function dispatchCommand(s:State,cmd:Command,r:Rights,log:Log,now:number,
     log.reason=JSON.stringify({period,changed,invalid,missing,repeated,cross,manual});
   }else if(action==="dispatchEdit"){
     reason();
-    check(cmd.selection?.length&&Array.isArray(cmd.selection)&&cmd.patch&&Object.keys(cmd.patch).length,"Select rows and fields.");
-    const keys=new Set<string>();
-    for(const {key,version:expected} of cmd.selection){
-      const e=record(key);
-      check(!keys.has(key)&&(e.meta?.version||0)===expected,"Stale selection. Refresh first.");
-      keys.add(key);
-      for(const [k,v] of Object.entries(cmd.patch)){
-        check(["dispatch","remarks","delivery","exception","tripFreight","secondaryFreight","dealer","city","vehicle","consignee","consignor","group","invoice","model","engine","production"].includes(k),"Unsupported edit.");
-        edit(key,k,v);
-      }
+    check(Array.isArray(cmd.selection)&&cmd.selection.length===1&&cmd.patch&&Object.keys(cmd.patch).length,"Edit one dispatch record at a time.");
+    const [{key,version:expected}]=cmd.selection;
+    const e=record(key);
+    check((e.meta?.version||0)===expected,"Stale record. Refresh first.");
+    for(const [k,v] of Object.entries(cmd.patch)){
+      check(["dispatch","remarks","delivery","exception","tripFreight","secondaryFreight","dealer","city","vehicle","consignee","consignor","group","invoice","model","engine","production"].includes(k),"Unsupported edit.");
+      edit(key,k,v);
     }
-    log.total=log.updated=keys.size;
+    log.total=log.updated=1;
   }else if(action==="dispatchReview"){
     const item=work[cmd.reviewId||""],decision=cmd.decision;
     check(item?.kind==="review"&&item.status!=="resolved"&&decision,"Choose an open mismatch.");

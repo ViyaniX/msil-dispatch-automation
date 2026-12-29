@@ -46,10 +46,11 @@ test("monthly import, field resolution, dispatch confirmation and FY export",asy
     await click("Back to Dispatch Data");
     await page.getByLabel("Financial year").selectOption("2025");
     await expect(page.getByRole("table",{name:"Monthly dispatch records"})).toContainText("Revised");
+    await expect(page.getByRole("table",{name:"Monthly dispatch records"}).getByRole("checkbox")).toHaveCount(0);
     await click("Edit");
     await click("Use 2025-04-01 for confirmation");
     await page.getByLabel("Reason for update").fill("Checked at gate");
-    await click("Save selected changes");await expect(page.getByRole("dialog")).toHaveCount(0);
+    await click("Save changes");await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.getByText("Dispatch tools",{exact:true}).click();await click("Monthly reports");
     await page.getByLabel("Financial year").selectOption("2025");
     await expect(page.getByRole("table",{name:"Monthly trend"})).toContainText("April 2025");
@@ -374,6 +375,8 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await page.getByLabel("Filter field").selectOption({label:"Mismatch Field"});
     await page.getByRole("checkbox",{name:"Consignee Address Mismatch"}).check();
     const mismatches=page.getByRole("table",{name:"CNS mismatches"});
+    await expect(mismatches.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByRole("button",{name:/Approve selected/})).toHaveCount(0);
     await expect(mismatches).not.toContainText("Consignee Name Mismatch");
     const downloading=page.waitForEvent("download");
     await click("Export mismatches");

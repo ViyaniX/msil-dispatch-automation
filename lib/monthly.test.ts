@@ -49,7 +49,9 @@ it("quarantines blank, repeated and cross-cluster VINs",()=>{
 it("preserves manual values and records independent decisions with explicit resolution",()=>{
   const s=apply(initial(),upload([cells,["002","V02","001","KA01","01-Apr-26","GUJ"]])).state;
   const selection=register(s).map(({key,version})=>({key,version}));
-  const edited=apply(s,{op:"dispatchEdit",selection,patch:{dispatch:"2026-05-02",remarks:"Keep",tripFreight:"555",delivery:"2026-05-04"}},"Operations").state;
+  const patch={dispatch:"2026-05-02",remarks:"Keep",tripFreight:"555",delivery:"2026-05-04"};
+  expect(()=>apply(s,{op:"dispatchEdit",selection,patch},"Operations")).toThrow(/one dispatch record/);
+  const edited=selection.reduce((state,row)=>apply(state,{op:"dispatchEdit",selection:[row],patch},"Operations").state,s);
   expect(totals(register(edited)).actual).toBe(2);
   expect(register(edited).every(r=>r.month==="2026-05")).toBe(true);
   expect(()=>apply(edited,{op:"dispatchRollback",batch:batchesOf(s)[0].id})).toThrow(/Later/);

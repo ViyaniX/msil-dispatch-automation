@@ -153,7 +153,7 @@ export default function CnsManagement(session:SessionProps){
   const [secondaryCols,setSecondaryCols]=useState(cols);
   const [sort,order]=useState(14),[desc,reverse]=useState(false),[opened,setOpened]=useState<{job:Job;quickUpdate:boolean}>();
   function expand(job:Job,quickUpdate=false){setOpened({job,quickUpdate});}
-  const [chosen,select]=useState<string[]>([]),[report,choose]=useState(reportOptions[0]),[mode,scope]=useState("Filtered");
+  const [report,choose]=useState(reportOptions[0]),[mode,scope]=useState("Filtered");
   const [drill,focus]=useState<{name:string;keys:Set<string>}>();
   const [category,chooseCategory]=useState("1068"),[stage,showStage]=useState("Pending CNS");
   const secondaryView=tab===2&&category==="Secondary";
@@ -254,13 +254,7 @@ export default function CnsManagement(session:SessionProps){
     const x=index.get(a)![sort],y=index.get(b)![sort];
     return (desc?-1:1)*compareCells(x,y);
   }):[],[filtered,drill,exceptions,update,secondaryView,category,stage,index,sort,desc,tab]);
-  const marked=useMemo(()=>new Set(chosen),[chosen]);
-  const bulkEligible=useMemo(()=>exceptions?ordered.filter(j=>{
-    const blocked=["ERP Customer Code Mismatch","CNS Number Mismatch"];
-    return marked.has(keyOf(j))&&j.erp==="Mismatch Found"&&!j.differences?.some(d=>blocked.includes(d.field))&&
-      j.differences?.some(d=>(d.field==="Consignee Name Mismatch"||d.field==="Consignee Address Mismatch")&&d.system.trim()&&d.erp.trim());
-  }):[],[exceptions,ordered,marked]);
-  const exported=useMemo(()=>mode==="All"?list:mode==="Selected"?list.filter(j=>marked.has(keyOf(j))):ordered,[mode,list,marked,ordered]);
+  const exported=mode==="All"?list:ordered;
   const exportList=useMemo(()=>tab===5&&data?pick(report,exported,data.state.settings):[],[tab,data,report,exported]);
   if(!data)return <CnsShell {...session} page={tab} navigate={view}>{error?<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>:<div className="loading" role="status"><div/><div/></div>}</CnsShell>;
   const {state,rights}=data,s=state.settings;
@@ -293,18 +287,6 @@ export default function CnsManagement(session:SessionProps){
     navigate(target);
     search("");setSearchTerms([]);setSearchOpen(false);date(heads.indexOf("Dispatch Date"));
     setRange({from,to});filter(origin?{"Dispatched From":[origin]}:{});
-  }
-  async function approveSelected(){
-    if(!bulkEligible.length)return;
-    const reason=window.prompt("Enter a review reason for bulk approval (at least 5 characters)");
-    if(reason===null)return;
-    if(reason.trim().length<5){fail("Enter a bulk review reason of at least five characters.");return;}
-    if(!confirm("Approve equivalent consignee name/address mismatches for "+bulkEligible.length+" selected trips?\nOnly eligible fields are changed. Other mismatches remain open."))return;
-    wait(true);fail("");
-    try{
-      await save({op:"bulkReview",bulkReview:{keys:bulkEligible.map(keyOf)},reason:reason.trim(),version:data!.state.version});
-      select([]);
-    }catch(e){fail(message(e));}finally{wait(false);}
   }
   async function generate(format:string,id=report,items=exportList,selection=mode){
     wait(true);fail("");
@@ -376,10 +358,6 @@ export default function CnsManagement(session:SessionProps){
     </div>;
     if([cnsStatus,erpColumn].includes(k))return <span className={"badge "+(k===erpColumn&&j.erpError?"prod-red":ready(j)||j.cns?"positive":"")}>{v}</span>;
     return v===""?"—":v;
-  }
-  function checkbox(j:Job){
-    const key=keyOf(j);
-    return <input type="checkbox" aria-label={"Select "+j.trip+" "+j.code} checked={marked.has(key)} onChange={e=>select(e.target.checked?[...chosen,key]:chosen.filter(k=>k!==key))}/>;
   }
   function rowActions(j:Job){
     const canCorrect=(update||exceptions)&&rights.role==="Admin"&&!!j.cns;
@@ -494,7 +472,7 @@ export default function CnsManagement(session:SessionProps){
           <section className="panel cn-stack cn-export">
             <div className="cn-tools">
               <label>Report<select value={report} onChange={e=>choose(+e.target.value)}>{reportOptions.map(i=><option key={i} value={i}>{reportNames[i]}</option>)}</select></label>
-              <label>Scope<select value={mode} onChange={e=>scope(e.target.value)}><option>Filtered</option><option>All</option><option>Selected</option></select></label>
+              <label>Scope<select value={mode} onChange={e=>scope(e.target.value)}><option>Filtered</option><option>All</option></select></label>
               {["xlsx","csv","pdf"].map((f,i)=><button key={f} className={i?"outline":"primary"} disabled={busy||!exportList.length} onClick={()=>generate(f)}>{i===0?<FileSpreadsheet size={16}/>:i===2?<Printer size={16}/>:<Download size={16}/>}{["Download Excel","CSV · first sheet","Print / save PDF"][i]}</button>)}
             <strong>{exportList.length} records</strong></div>
           </section>
@@ -510,9 +488,7 @@ export default function CnsManagement(session:SessionProps){
             {canWrite&&<button className="primary" aria-label={"Save All Edited Records ("+edited+")"} disabled={busy||!edited} onClick={()=>submit(Object.keys(drafts))}><SaveIcon size={15}/>Save all{edited?" ("+edited+")":""}</button>}
             <button className="outline" disabled={busy||!ordered.some(pending)} onClick={()=>generate("xlsx",7,ordered.filter(pending),"Filtered")}><Download size={15}/>Export pending Excel</button>
           </>}
-          {exceptions&&<button className="primary" disabled={busy||!bulkEligible.length} onClick={approveSelected}>Approve selected mismatches ({bulkEligible.length})</button>}
           {exceptions&&<button className="outline" disabled={busy||!ordered.length} onClick={()=>generate("xlsx",13,ordered,"Filtered")}>Export mismatches</button>}
-          {!!chosen.length&&<button className="link" onClick={()=>select([])}><X size={14}/>Clear selected ({chosen.length})</button>}
           {!exceptions&&<button className="outline" aria-expanded={showColumns} aria-controls="cn-column-fields" onClick={()=>{findColumn("");toggleColumns(!showColumns);}}><Columns3 size={15}/>Columns</button>}
         </div>
         {!exceptions&&showColumns&&<div id="cn-column-fields">
@@ -525,12 +501,11 @@ export default function CnsManagement(session:SessionProps){
           <details key={columnSearch.trim()?"search":"browse"} open={columnSearch.trim()?true:undefined}><summary>Additional source fields</summary><div className="cn-fields">{[...labels].filter(matchesColumn).map(h=><label key={h}><span><input type="checkbox" checked={extra.includes(h)} onChange={e=>rawCols(e.target.checked?[...extra,h]:extra.filter(x=>x!==h))}/> {h}</span></label>)}</div></details>
         </div>}
         <div className="scroll cn-table" role="region" tabIndex={0} aria-label={exceptions?"Scrollable CNS mismatches":"Scrollable CNS requirements"}><table aria-label={exceptions?"CNS mismatches":"CNS requirements"}><thead><tr>
-          <th><input aria-label="Select page" type="checkbox" checked={!!chunk.length&&chunk.every(j=>marked.has(keyOf(j)))} onChange={e=>{const next=new Set(marked);for(const j of chunk)if(e.target.checked)next.add(keyOf(j));else next.delete(keyOf(j));select([...next]);}}/></th>
           {exceptions?[...mismatchHeaders,"Review Decision"].map(h=><th key={h}>{h}</th>):<>
             {displayed.map(k=><th key={k}><button onClick={()=>{reverse(k===sort&&!desc);order(k);go(0);}}>{update&&category==="1069"&&[13,15].includes(k)?headings[k]+" · Second leg":headings[k]} {sort===k?(desc?"↓":"↑"):""}</button></th>)}
             {extra.map(h=><th key={h}>{h}</th>)}</>}<th>Action</th></tr></thead>
-          <tbody>{chunk.map((j,i)=>exceptions?reviewRows(j,active).map(({cells:row},n)=><tr key={keyOf(j)+n}><td>{checkbox(j)}</td>{row.map((v,k)=><td key={k}>{v||"—"}</td>)}{rowActions(j)}</tr>):
-            <tr key={keyOf(j)}><td>{checkbox(j)}</td>{displayed.map(k=><td key={k}>{cell(j,k,i)}</td>)}
+          <tbody>{chunk.map((j,i)=>exceptions?reviewRows(j,active).map(({cells:row},n)=><tr key={keyOf(j)+n}>{row.map((v,k)=><td key={k}>{v||"—"}</td>)}{rowActions(j)}</tr>):
+            <tr key={keyOf(j)}>{displayed.map(k=><td key={k}>{cell(j,k,i)}</td>)}
             {extra.map(h=><td key={h}>{[...rawData.get(j.trip)?.get(h)??[]].join(" · ")||"—"}</td>)}
             {rowActions(j)}</tr>)}</tbody>
         </table></div>

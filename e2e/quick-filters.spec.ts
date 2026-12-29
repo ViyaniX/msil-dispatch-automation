@@ -59,7 +59,8 @@ test("operations and CNS shortcuts keep the selected cohort and show custom date
   await button("Filters").click();
   await page.getByLabel("Filter field").selectOption("Dealer Name");
   await page.getByLabel("Find values").fill("Sample B");
-  await button("Select visible (1)").click();
+  await expect(page.getByRole("button",{name:/Select visible/})).toHaveCount(0);
+  await page.getByRole("checkbox",{name:"Sample B",exact:true}).check();
   await button("Done").click();
   await expect(button("Total CNS Requirements 1")).toBeVisible();
   await button("Remove Dealer Name Sample B").click();

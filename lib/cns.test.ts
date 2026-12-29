@@ -1008,7 +1008,7 @@ it.each(["TVPB","TVPN"])("uses only the %s second-leg challan load and carrier f
   expect(active(revised)[1]).toMatchObject({vehicle:"ZZ03",erp:"Mismatch Found",cns:erp.cns,eligible:onward.eligible});
 });
 
-it("bulk approves only equivalent eligible consignee mismatches",()=>{
+it("rejects retired bulk approvals even for administrators",()=>{
   const now=t+48*hour;
   const initialState=submit(initial(),"IMP-01",[direct,{...direct,trip:"002",vin:"v2"}]).state;
   const erpRows=[
@@ -1018,10 +1018,8 @@ it("bulk approves only equivalent eligible consignee mismatches",()=>{
   const mismatched=submit(initialState,"IMP-06",erpRows,now).state;
   const keys=active(mismatched).map(j=>businessKey(j.trip,j.code));
   const bulk={op:"bulkReview",bulkReview:{keys},version:mismatched.version,reason:"Bulk verified matching consignee data"};
-  const bulkApproved=runCns(mismatched,bulk,admin,now).state;
-  expect(active(bulkApproved).every(j=>j.erp==="Matched")).toBe(true);
-  expect(active(bulkApproved).every(j=>j.reviews?.every(r=>r.decision==="Approve"))).toBe(true);
-  expect(()=>runCns(bulkApproved,{...bulk,version:bulkApproved.version},admin,now)).toThrow(/Refresh/);
+  expect(()=>runCns(mismatched,bulk,admin,now)).toThrow(/supported import/);
+  expect(active(mismatched).every(j=>j.erp==="Mismatch Found")).toBe(true);
 });
 
 it("reviews each exact consignee pair, keeps rejections visible, and reopens changed ERP evidence",()=>{

@@ -13,7 +13,7 @@ import type {DispatchRecord} from "./types.ts";
 export type Rights={role:string;actor:string;create:boolean;update:boolean};
 export type Change={entity:string;key:string;before:unknown;after:unknown};
 export type ReviewAction={field:string;action:"Approve"|"Reject"|"Update";value?:string};
-export type Command=Action&{op:string;operations?:OperationsInput;dispatchCns?:CnsChange&{action:"Submit"|"Approve"|"Reject"};review?:{trip:string;code:string;actions:ReviewAction[]};bulkReview?:{keys:string[]};headers?:string[];source?:Source;rows?:Input[];version?:number;file?:string;reason?:string;settings?:Settings;mapping?:Settings["customers"][number]};
+export type Command=Action&{op:string;operations?:OperationsInput;dispatchCns?:CnsChange&{action:"Submit"|"Approve"|"Reject"};review?:{trip:string;code:string;actions:ReviewAction[]};headers?:string[];source?:Source;rows?:Input[];version?:number;file?:string;reason?:string;settings?:Settings;mapping?:Settings["customers"][number]};
 export const allowed=(r:Rights)=>["Admin","Operations","Management","Billing","Accounting"].includes(r.role);
 export function canImport(r:Rights,source:Source){
   return r.role==="Admin"||r.role==="Operations"&&(r.create||r.update)||
@@ -328,37 +328,6 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
     log.total=log.updated=1;
     log.matched=Number(s.jobs[key].erp==="Matched");log.unmatched=1-log.matched;
     log.reason=review.actions.map(a=>a.action+" "+a.field).join(", ")+" - "+log.reason;
-  }else if(cmd.op==="bulkReview"){
-    requireValid(r.role==="Admin","Access denied.");
-    const bulk=cmd.bulkReview;
-    requireValid(bulk&&Array.isArray(bulk.keys)&&bulk.keys.length&&bulk.keys.length<=500&&log.reason.length>=5,
-      "Select mismatches and enter at least five characters for the reason.");
-    const keys=[...new Set(bulk.keys.map(key=>clean(key)))];
-    requireValid(keys.length&&keys.length<=500,"Select valid mismatches.");
-    let approved=0,matched=0,unmatched=0;
-    for(const key of keys){
-      const j=s.jobs[key];
-      requireValid(j?.active&&j.cns&&j.created,"Refresh the selected mismatches.");
-      verify(s,job=>job===j);
-      requireValid(j.erp==="Mismatch Found","Refresh the selected mismatches.");
-      requireValid(!j.differences?.some(d=>["ERP Customer Code Mismatch","CNS Number Mismatch"].includes(d.field)),
-        "Selected rows include blocked CNS or ERP customer mismatches.");
-      const eligible=(j.differences||[]).filter(d=>equivalentField(d.field)&&norm(d.system)&&norm(d.erp));
-      requireValid(eligible.length,"Only consignee name and address mismatches can be approved in bulk.");
-      for(const d of eligible){
-        j.reviews=(j.reviews||[]).filter(v=>v.field!==d.field);
-        j.reviews.push({...d,decision:"Approve",branch:s.settings.branch,code:j.code,cns:j.cns,actor:r.actor,at,reason:log.reason});
-      }
-      verify(s,job=>job===j);
-      approved++;
-      if(String(j.erp)==="Matched")matched++;else unmatched++;
-    }
-    log.source="Bulk mismatch review";
-    log.total=approved;
-    log.updated=approved;
-    log.matched=matched;
-    log.unmatched=unmatched;
-    log.reason="Bulk approved "+approved+" selected mismatches - "+log.reason;
   }else if(cmd.op==="reprocessSecondary"||cmd.op==="mapPrimaryTpt"){
     requireValid(r.role==="Admin"||cmd.op==="reprocessSecondary"&&r.role==="Operations"&&r.update,"Access denied.");
     if(cmd.op==="mapPrimaryTpt"){

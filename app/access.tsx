@@ -1,71 +1,118 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowRight, LoaderCircle, Eye, EyeOff, UserRound, KeyRound, Smartphone, ShieldCheck, UserPlus } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentType, type FormEvent } from "react";
+import { ArrowRight, CircleHelp, LoaderCircle, Eye, EyeOff, UserRound, KeyRound, LockKeyhole, Smartphone, ShieldCheck, Truck, UserPlus } from "lucide-react";
 import {CompanyLogo} from "./company-logo";
 import Image from "next/image";
 import carrier from "./carrier.png";
 import { normalizePhone, roles, type Account, type Session, type User } from "../lib/permissions";
-import { api, hosted, message } from "./ui";
+import { api, Dialog, hosted, message, ThemeButton, usePreference } from "./ui";
 
-export function Access({ children }: { children: (user: User, logout: () => Promise<void>) => ReactNode }) {
+export function Access({ Workspace }: { Workspace: ComponentType<{user: User; logout: () => Promise<void>}> }) {
   const [session, setSession] = useState<Session>();
   const [error, fail] = useState("");
-  const [retry, reload] = useState(0);
+  const [help,showHelp]=useState(false);
+  const [dark,toggleTheme]=usePreference("tli-theme","dark","light");
+  const generation=useRef(0);
   const user = session?.user;
+  function accept(next:Session) {
+    generation.current++;
+    if (next.user && (!Number.isFinite(next.user.expires) || next.user.expires<=Date.now())) {
+      setSession({...next,user:null});
+      fail("Your session ended. Sign in to continue.");
+      return;
+    }
+    setSession(next);
+    fail("");
+  }
   useEffect(() => {
     let active = true;
     const expire = () => {
       if (!active) return;
+      generation.current++;
       setSession(previous=>({...previous,user:null,setup:false}));
       fail("Your session ended. Sign in to continue.");
     };
     const sync = async () => {
+      const check=++generation.current;
       try {
         const next = await api<Session>("session");
-        if (active && (!user || user.expires !== next.user?.expires || user.email !== next.user.email || user.role !== next.user.role)) {
-          if (user && !next.user) expire();
-          else { setSession(next); fail(""); }
-        }
+        if (!active || check!==generation.current) return;
+        if (user && !next.user) return expire();
+        if (!user || user.expires !== next.user?.expires || user.email !== next.user.email || user.role !== next.user.role) accept(next);
       } catch (err) {
-        if (active) { setSession(previous=>({...previous,user:null,setup:false})); fail(message(err)); }
+        if (active && check===generation.current) {
+          setSession(undefined);
+          fail(err instanceof TypeError?"Can’t reach the sign-in service. Check your connection.":message(err));
+        }
       }
     };
-    if (!user) void sync();
-    const timeout = user && window.setTimeout(expire, Math.max(0,user.expires - Date.now()));
-    const poll = user && window.setInterval(sync,60000);
+    if (!session && !error) void sync();
+    if (!user) return ()=>{active=false;};
+    // Local tabs share a browser cookie. Only announce sign-out, never send an identity or token.
+    const channel=!hosted && typeof BroadcastChannel!=="undefined" ? new BroadcastChannel("tli-signout") : null;
+    if (channel) channel.onmessage=expire;
+    const timeout = window.setTimeout(expire, Math.max(0,user.expires - Date.now()));
+    const poll = window.setInterval(sync,60000);
     window.addEventListener("focus",sync);
     window.addEventListener("tli-expired",expire);
     return () => {
       active = false;
-      if (timeout) clearTimeout(timeout);
-      if (poll) clearInterval(poll);
+      channel?.close();
+      clearTimeout(timeout);
+      clearInterval(poll);
       window.removeEventListener("focus",sync);
       window.removeEventListener("tli-expired",expire);
     };
-  }, [user,retry]);
+  }, [session,user,error]);
   async function logout() {
     const next = await api<Session>("session",{action:"logout"});
-    setSession(next); fail("");
+    accept(next);
+    if (!hosted && typeof BroadcastChannel!=="undefined") {
+      const channel=new BroadcastChannel("tli-signout");
+      channel.postMessage("signed-out");
+      channel.close();
+    }
   }
-  if (user) return children(user,logout);
-  return <div className="shell entrance">
+  if (user) return <Workspace key={user.email+"|"+user.role+"|"+user.expires} user={user} logout={logout}/>;
+  return <div className="shell entrance" data-theme={dark?"dark":"light"}>
     <section className="welcome" aria-label="TLI MSIL Digital">
       <Image className="carrier-scene" src={carrier} alt="Car carrier with the Transystem logo on the cab and Maruti Suzuki on the trailer" unoptimized loading="eager" fetchPriority="high"/>
+      <svg className="access-route" viewBox="0 0 480 340" fill="none" aria-hidden="true">
+        <path d="M38 0C38 119 345 26 345 155S174 247 174 340" stroke="currentColor" strokeDasharray="5 7"/>
+        {[[163,71],[345,155],[234,266]].map(([x,y])=><g key={x} transform={`translate(${x},${y})`}>
+          <circle r="13" fill="currentColor" opacity=".19"/><circle r="5" fill="currentColor"/>
+        </g>)}
+      </svg>
       <div className="welcome-copy">
-        <span>Operations portal</span>
-        <h1>TLI MSIL <em>Digital</em></h1>
+        <span className="access-kicker">Operations portal</span>
+        <h1>TLI MSIL Digital</h1>
+        <p>Manage dispatches, track CNS records and review reports.</p>
       </div>
-      <div className="road-mark" aria-hidden="true"><i/><i/><i/></div>
+      <div className="welcome-footer">
+        <Truck size={20}/> Transport code <strong>T335</strong>
+        <span className="road-mark" aria-hidden="true"><i/><i/><i/></span>
+      </div>
     </section>
     <section className="login" aria-label="Account access">
-      <div className="login-brand"><CompanyLogo/><span>Transystem Logistics<br/>International Pvt. Ltd.</span></div>
-      <div className="login-body">
-      {!session ? <p className="access-progress" role="status"><LoaderCircle size={19}/>Checking access…</p> :
-        session.localLogin ? <LocalLogin setup={session.setup} onLogin={next=>{setSession(next);fail("");}}/> :
-        <Login key={String(session.setup)} ready={session.smsReady !== false} onLogin={next => {setSession(next); fail("");}}/>}
-      {error && <div role="alert" className="error">{error} <button className="link" onClick={() => reload(retry+1)}>Retry</button></div>}
+      <div className="login-tools">
+        <button className="access-help" onClick={()=>showHelp(true)}><CircleHelp size={17}/>Sign-in help</button>
+        <ThemeButton dark={dark} toggle={toggleTheme}/>
       </div>
-      <small className="login-footer"><ShieldCheck size={16}/>Authorized access only<span>Transport code <b>T335</b></span></small>
+      <div className="login-body">
+        <div className="login-brand"><CompanyLogo/><span>Transystem Logistics<br/>International Pvt. Ltd.</span></div>
+        {error && <div role="alert" className="error">{error} {!session&&<button className="link" onClick={()=>fail("")}>Retry</button>}</div>}
+        {!session ? !error && <p className="access-progress" role="status"><LoaderCircle size={19}/>Checking access…</p> :
+          session.localLogin ? <LocalLogin setup={session.setup} onLogin={accept}/> :
+          <Login key={String(session.setup)} ready={session.smsReady !== false} onLogin={accept}/>}
+      </div>
+      <small className="login-footer"><ShieldCheck size={16}/>Authorized access only</small>
     </section>
+    {help&&<Dialog title="Sign-in help" close={()=>showHelp(false)}>
+      {!session?<p>Check your connection, then retry. Contact your administrator if the sign-in service remains unavailable.</p>:
+        session.localLogin?<p>Use your assigned username or work email. If you forgot your password or need an account, contact your administrator.</p>:
+        <p>Use the mobile number registered by your administrator. If your code hasn’t arrived, check the number and request a new code when the timer ends.</p>}
+      <p>Keep your credentials private. On a shared device, sign out from My account before you leave.</p>
+      <button className="primary" onClick={()=>showHelp(false)}>Back to sign in</button>
+    </Dialog>}
   </div>;
 }
 
@@ -76,23 +123,29 @@ function LocalLogin({setup,onLogin}:{setup:boolean;onLogin:(s:Session)=>void}) {
   const [error,fail]=useState("");
   async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const values=Object.fromEntries(new FormData(e.currentTarget));
-    wait(true); fail("");
-    try { onLogin(await api<Session>("session",{action:"password",...values})); }
-    catch(err) { fail(message(err)); }
+    if (setup || busy) return;
+    const form=e.currentTarget;
+    const values=new FormData(form);
+    wait(true); fail(""); reveal(false);
+    try { onLogin(await api<Session>("session",{action:"password",username:values.get("username"),password:values.get("password")})); }
+    catch(err) {
+      const password=form.querySelector<HTMLInputElement>("#work-password");
+      if (password) { password.value=""; password.focus(); }
+      fail(message(err));
+    }
     finally { wait(false); }
   }
   return <div className="stack">
-    <div><h2>Sign in</h2><p>Use your work account to continue.</p></div>
-    <form onSubmit={submit} aria-busy={busy}>
+    <div><h2>Welcome back</h2><p>Sign in with your work account to continue.</p></div>
+    <form method="post" onSubmit={submit} aria-busy={busy}>
       <label>Username<span className="login-field"><UserRound size={17}/>
         <input name="username" spellCheck={false} enterKeyHint="next" autoComplete="username" autoCapitalize="none" required maxLength={254} placeholder="Username or work email"/>
       </span></label>
-      <div className="access-password"><label htmlFor="work-password">Password</label><span className="login-field"><KeyRound size={17}/>
+      <div className="access-password"><label htmlFor="work-password">Password</label><span className="login-field"><LockKeyhole size={17}/>
         <input id="work-password" name="password" enterKeyHint="go"
           onKeyDown={e=>setCaps(e.getModifierState("CapsLock"))} onKeyUp={e=>setCaps(e.getModifierState("CapsLock"))}
           onBlur={()=>setCaps(false)} aria-describedby={caps?"caps-warning":undefined} type={visible?"text":"password"} required autoComplete="current-password" maxLength={256} placeholder="Enter your password" />
-        <button type="button" className="icon" onClick={()=>reveal(!visible)} aria-label={visible?"Hide password":"Show password"}>
+        <button type="button" className="icon" disabled={busy} onClick={()=>reveal(!visible)} aria-label={visible?"Hide password":"Show password"}>
           {visible?<EyeOff size={17}/>:<Eye size={17}/>}
         </button>
       </span>
@@ -121,7 +174,7 @@ export function PasswordSettings({logout}:{logout:()=>Promise<void>}) {
   }
   return <details className="roles">
     <summary><KeyRound size={17}/>Change password</summary>
-    <form className="stack" onSubmit={submit}>
+    <form method="post" className="stack" onSubmit={submit}>
       <label>Current password<input type="password" name="previous" autoComplete="current-password" required/></label>
       <label>New password<input type="password" name="next" minLength={12} maxLength={256} required autoComplete="new-password" placeholder="At least 12 characters"/></label>
       <label>Confirm new password<input type="password" name="repeat" required autoComplete="new-password"/></label>
@@ -146,6 +199,7 @@ function Login({ ready, onLogin }: {ready:boolean; onLogin:(s:Session)=>void}) {
   const mobile = normalizePhone(phone);
   async function submit(e?:FormEvent) {
     e?.preventDefault();
+    if (busy || !ready || (!e && seconds>0)) return;
     if (!/^\+[1-9]\d{7,14}$/.test(mobile)) return fail("Enter a 10-digit Indian number or include your country code.");
     wait(true); fail("");
     try {
@@ -155,16 +209,16 @@ function Login({ ready, onLogin }: {ready:boolean; onLogin:(s:Session)=>void}) {
         await api("session",{action:"request",phone:mobile});
         setSent(true); setCode(""); tick(60);
       }
-    } catch (err) { fail(message(err)); }
+    } catch (err) { if (sent) setCode(""); fail(message(err)); }
     finally { wait(false); }
   }
   return <div className="stack">
     <div>
-      <h2>{sent ? "Enter your OTP" : "Sign in"}</h2>
-      {!sent&&<p>We’ll send a one-time password to your registered mobile number.</p>}
+      <h2>{sent ? "Enter your OTP" : "Welcome back"}</h2>
+      {!sent&&<p>Sign in with a one-time password sent to your registered mobile number.</p>}
       {sent&&<p>Check the number ending in {mobile.slice(-4)} for your six-digit code.</p>}
     </div>
-    <form onSubmit={submit}>
+    <form method="post" onSubmit={submit}>
       {!sent ? <label>Mobile number<span className="login-field"><Smartphone size={17}/>
         <input type="tel" required autoComplete="tel" value={phone} maxLength={22} placeholder="+91  00000 00000"
           onChange={e=>setPhone(e.target.value)}/></span></label> :
@@ -173,7 +227,7 @@ function Login({ ready, onLogin }: {ready:boolean; onLogin:(s:Session)=>void}) {
             placeholder="6-digit OTP" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/></span></label>}
       {error && <p role="alert" className="error">{error}</p>}
       {!ready && <p className="sms-note">SMS sign-in is unavailable. Contact your administrator.</p>}
-      <button className="primary" disabled={!ready || busy}>{busy ? "Please wait…" : sent ? "Verify and sign in" : "Send OTP"}<ArrowRight size={17}/></button>
+      <button className="primary" disabled={!ready || busy}>{busy ? <><LoaderCircle className="access-spinner" size={17}/>Please wait…</> : sent ? "Verify and sign in" : "Send OTP"}<ArrowRight size={17}/></button>
     </form>
     {sent && <div className="between">
       <button className="link" disabled={busy} onClick={()=>{setSent(false);setCode("");fail("");}}>Change number</button>
@@ -196,22 +250,17 @@ export function Accounts({user}:{user:User}) {
   const availableRoles=local ? roles.filter(r=>r==="Admin"||r==="Operations") : roles;
   const [accounts,setAccounts] = useState<Account[]>();
   const [editing,edit] = useState<Account>();
- const [role,choose] = useState<Account["role"]>("Operations");
+  const [role,choose] = useState<Account["role"] | "">("Operations");
   const [error,fail] = useState("");
   const [notice,notify] = useState("");
   const [busy,wait] = useState(false);
   useEffect(()=>{directory().then(d=>setAccounts(d.accounts)).catch(e=>fail(message(e)));},[]);
   function select(account?:Account) {
-  edit(account);
-  choose(
-    account?.role === "Admin" &&
-    availableRoles.includes("Admin")
-      ? "Admin"
-      : "Operations"
-  );
-  fail("");
-  notify("");
-}
+    edit(account);
+    choose(!account ? "Operations" : availableRoles.some(r=>r===account.role) ? account.role : "");
+    fail("");
+    notify("");
+  }
   async function save(body:Record<string,unknown>) {
     wait(true); fail(""); notify("");
     try {
@@ -223,7 +272,7 @@ export function Accounts({user}:{user:User}) {
   return <details className="roles">
     <summary><UserPlus size={17}/>User Management</summary>
     <div className="stack">
-      {(!hosted || editing) && <form key={editing?.email ?? accounts?.length} onSubmit={e=>{
+      {(!hosted || editing) && <form method="post" key={editing?.email ?? accounts?.length} onSubmit={e=>{
         e.preventDefault();
         const form = new FormData(e.currentTarget);
         void save({action:editing ? "assign" : "add",email:form.get("email"),role,...(local ? {password:form.get("password") || undefined,username:form.get("username") || undefined} : {phone:normalizePhone(String(form.get("phone")))})});
@@ -233,11 +282,12 @@ export function Accounts({user}:{user:User}) {
           <input type="password" name="password" autoComplete="new-password" required={!editing?.username} minLength={12} maxLength={256} placeholder="At least 12 characters"/>
         </label></> : <label>Team member mobile<input type="tel" name="phone" placeholder="+91  00000 00000" maxLength={22}
           required readOnly={hosted} defaultValue={editing?.phone ?? ""}/></label>}
-        <label>Role<select value={role} onChange={e=>choose(e.target.value as Account["role"])}>
+        <label>Role<select required value={role} onChange={e=>choose(e.target.value as Account["role"])}>
+          {!role && <option disabled value="">Select a supported role</option>}
           {availableRoles.map(r=><option key={r}>{r}</option>)}</select></label>
-        <p>{descriptions[role]}</p>
+        <p>{role ? descriptions[role] : "The current role is unavailable for password accounts. Select a role before saving."}</p>
         <div className="flex">
-          <button className="primary" disabled={busy || !accounts}>{editing?.state==="Disabled" ? "Enable and save" : editing ? "Save changes" : "Create user"}</button>
+          <button className="primary" disabled={busy || !accounts || !role}>{editing?.state==="Disabled" ? "Enable and save" : editing ? "Save changes" : "Create user"}</button>
           {editing && <button type="button" className="link" onClick={()=>select()}>Cancel</button>}
         </div>
       </form>}

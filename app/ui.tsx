@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Moon, Sun, X } from "lucide-react";
 
 export const hosted = process.env.NEXT_PUBLIC_AUTH_MODE === "supabase";
 export async function api<T>(url: string, body?: FormData | object): Promise<T> {
@@ -7,20 +7,44 @@ export async function api<T>(url: string, body?: FormData | object): Promise<T> 
     const { hostedRequest } = await import("./hosted");
     return await hostedRequest(url,body) as T;
   }
-  const response = await fetch("/api/" + url, body ? {
-    method: "POST",
-    ...(body instanceof FormData ? { body, headers: { "X-TLI-Request":"1" } } : {
-      headers: { "Content-Type": "application/json", "X-TLI-Request":"1" }, body: JSON.stringify(body),
-    }),
-  } : { cache: "no-store" });
+  const response = await fetch("/api/" + url, {
+    mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error",
+    ...(body ? {
+      method: "POST",
+      ...(body instanceof FormData ? { body, headers: { "X-TLI-Request":"1" } } : {
+        headers: { "Content-Type": "application/json", "X-TLI-Request":"1" }, body: JSON.stringify(body),
+      }),
+    } : {}),
+  });
+  if (response.status === 401 && url !== "session") window.dispatchEvent(new Event("tli-expired"));
   if(response.status===413)throw new Error("The upload exceeds the server limit. Split by complete trips and preview each part.");
   if (!response.headers.get("content-type")?.includes("application/json")) {
     throw new Error("Local data service unavailable. Start the project with npm run dev or START.bat.");
   }
   const data = await response.json();
-  if (response.status === 401 && url !== "session") window.dispatchEvent(new Event("tli-expired"));
   if (!response.ok) throw new Error(data.error || "Request failed. Please try again.");
   return data;
+}
+// Preferences are optional, including on devices that restrict browser storage.
+export function usePreference(key:string, enabled:string, disabled:string) {
+  const [value,setValue]=useState(false);
+  useEffect(()=>{
+    const id=requestAnimationFrame(()=>{
+      try { setValue(localStorage.getItem(key)===enabled); } catch { /* Keep the default. */ }
+    });
+    return ()=>cancelAnimationFrame(id);
+  },[key,enabled]);
+  function toggle(){
+    setValue(!value);
+    try { localStorage.setItem(key,value?disabled:enabled); } catch { /* This view only. */ }
+  }
+  return [value,toggle] as const;
+}
+export function ThemeButton({dark,toggle}:{dark:boolean;toggle:()=>void}) {
+  const label=dark?"Light mode":"Dark mode";
+  return <button type="button" className="icon theme-button" aria-label={label} title={label} onClick={toggle}>
+    {dark?<Sun size={19}/>:<Moon size={19}/>}
+  </button>;
 }
 export function message(e: unknown) {
   return e instanceof Error ? e.message : "Request failed. Please try again.";

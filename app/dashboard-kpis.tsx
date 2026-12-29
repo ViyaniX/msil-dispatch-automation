@@ -1,4 +1,5 @@
 import {fiscalAchievement} from "../lib/fiscal-achievement";
+import {useId} from "react";
 import {Gauge,Info} from "lucide-react";
 import {fiscal,official,type Ledger,type Snapshot} from "../lib/monthly";
 import type {targetReport} from "../lib/operations";
@@ -31,11 +32,14 @@ type Props={
 const count=(n:number)=>n.toLocaleString("en-IN");
 const percent=(n:number|null)=>n===null?"—":n.toFixed(2)+"%";
 function Kpi({title,value,detail,open,risk,reason}:{reason?:string;title:string;value:string;detail:string;open?:()=>void;risk?:boolean}){
+  const id=useId();
   const style="dashboard-stat"+(value==="—"?" unknown":risk?" risk":"");
-  const body=<><span>{title}</span><strong>{value}</strong><small>{detail}</small>
-    {reason&&<><button type="button" className="fy-info" aria-label="Why is FY achievement unavailable?" popoverTarget="fy-reason" title={reason}><Info size={15}/></button>
-      <div id="fy-reason" popover="auto">{reason}</div></>}</>;
-  return open?<button className={style} onClick={open}>{body}</button>:<div className={style}>{body}</div>;
+  const body=<><span>{title}</span><strong>{value}</strong><small>{detail}</small></>;
+  if(open)return <button className={style} onClick={open}>{body}</button>;
+  return <div className={style}>{body}
+    {reason&&<><button type="button" className="kpi-info" aria-label={"Why is "+title+" unavailable?"} popoverTarget={id} title={reason}><Info size={15}/></button>
+      <div className="kpi-reason" id={id} popover="auto">{reason}</div></>}
+  </div>;
 }
 
 export function DashboardKpis({work,today,to,origin,plan,cns,trips,comparable,onTime,fleet,agedBid,agedTvpb,show,showCns}:Props){
@@ -45,31 +49,36 @@ export function DashboardKpis({work,today,to,origin,plan,cns,trips,comparable,on
   const sob=official(entries,month+"-01",monthEnd,to);
   const fy=fiscalAchievement(entries,to,today);
   const late=comparable-onTime;
+  const clusters=[{origin:"BID",total:agedBid},{origin:"TVPB",total:agedTvpb}].filter(p=>!origin||p.origin===origin);
+  const monthLabel=month===today.slice(0,7)?"Current Month":new Date(month+"-01T00:00:00Z").toLocaleDateString("en-IN",{month:"long",year:"numeric",timeZone:"UTC"});
   return <>
     <div className="dashboard-summary">
-      <div><strong>Transystem Logistics</strong><span>Operating clusters · {origin||"BID & TVPB"}</span></div>
-      <button onClick={()=>show(12)}><strong>Dispatch activity</strong><span>{count(trips)} trips in selected period</span></button>
-      <button onClick={()=>show(9,"Dedicated")}><strong>Fleet details</strong><span>{count(fleet)} active dedicated vehicles</span></button>
+      <div><strong>Transystem Logistics</strong><span title={clusters.map(p=>p.origin).join(", ")}>Operating Cluster Total : {clusters.length}</span></div>
+      <button onClick={()=>show(12)}><strong>Dispatch Activity</strong><span>Total Trips : {count(trips)}</span></button>
+      <button onClick={()=>show(9,"Dedicated")}><strong>Fleet Details</strong><span title="Active dedicated vehicles">Total Fleet Count : {count(fleet)}</span></button>
     </div>
     <section className="panel overview-panel dashboard-panel">
       <div className="overview-heading"><h3><Gauge size={19} aria-hidden/>Key KPIs</h3><small>Dispatch dates · IST</small></div>
       <div className="dashboard-grid">
-        <Kpi title="MTD target vs achievement" value={percent(sob?.attainment??null)}
-          detail={"Official SOB · "+month+(!sob?" · No approved snapshot":!sob.target?" · Zero target":" · "+sob.groups+" groups")}
+        <Kpi title="MTD Target vs Achievement" value={percent(sob?.attainment??null)}
+          detail={"SOB Achievement % for "+monthLabel}
+          reason={!sob?"No approved SOB snapshot for "+month:!sob.target?"Zero target for "+month:""}
           risk={sob?.attainment!=null&&sob.attainment<100}/>
         <Kpi title="Target vs Achievement" value={percent(fy.attainment)}
           detail="Achievement % for Selected FY (till last month)" reason={fy.reason}
           risk={fy.attainment!==null&&fy.attainment<100}/>
-        <Kpi title="Confirmed dispatch" value={count(plan.actual)} detail="CBUs in selected period" open={()=>show(10)}/>
-        <Kpi title="Pending PODs > 30 days" value={count(agedBid+agedTvpb)} risk={agedBid+agedTvpb>0}
-          detail={(!origin?"BID "+count(agedBid)+" · TVPB "+count(agedTvpb):origin)+" · All periods"} open={()=>show(11,"Over 30 days")}/>
-        <Kpi title="On-time delivery" value={percent(comparable?onTime*100/comparable:null)}
-          detail={comparable?count(onTime)+" of "+count(comparable)+" comparable trips":"No comparable trips"} open={()=>show(12)}/>
-        <Kpi title="Late deliveries" value={comparable?count(late):"—"} detail={comparable?"Trips delivered after due date":"No comparable trips"}
+        <Kpi title="Confirmed dispatch" value={count(plan.actual)} detail="CBUs for Selected Period" open={()=>show(10)}/>
+        <button className={"dashboard-stat pod-stat"+(clusters.some(p=>p.total>0)?" risk":"")} onClick={()=>show(11,"Over 30 days")} title="All dispatch periods">
+          <span>Pending PODs &gt; 30 Days</span>
+          <span className="pod-values">{clusters.map(p=><span key={p.origin}><strong>{count(p.total)}</strong><small>{p.origin} PODs</small></span>)}</span>
+        </button>
+        <Kpi title="On-Time Delivery %" value={comparable?Number((onTime*100/comparable).toFixed(2))+"%":"—"}
+          detail={"No. of Delayed Trips: "+(comparable?count(late):"—")} open={()=>show(12)}/>
+        <Kpi title="Late deliveries" value={comparable?count(late):"—"} detail={comparable?"Trips Delivered After Due Date":"No comparable trips"}
           risk={late>0} open={()=>show(12,"Late delivered")}/>
-        <Kpi title="CNS created" value={count(cns.created)} detail={count(cns.required)+" required"} open={()=>showCns(0)}/>
-        <Kpi title="Pending CNS" value={count(cns.pending)} detail="Awaiting creation" risk={cns.pending>0} open={()=>showCns(0)}/>
-        <Kpi title="ERP matched CNS" value={count(cns.matched)} detail={count(cns.exception)+" ERP exceptions"} open={()=>showCns(4)}/>
+        <Kpi title="CNS created" value={count(cns.created)} detail={count(cns.required)+" CNS Required"} open={()=>showCns(0)}/>
+        <Kpi title="Pending CNS" value={count(cns.pending)} detail="Awaiting Creation" risk={cns.pending>0} open={()=>showCns(0)}/>
+        <Kpi title="ERP matched CNS" value={count(cns.matched)} detail={count(cns.exception)+" ERP Exceptions"} open={()=>showCns(4)}/>
       </div>
     </section>
   </>;

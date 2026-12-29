@@ -29,7 +29,17 @@ test("operations and CNS shortcuts keep the selected cohort and show custom date
   const to=page.getByLabel("To",{exact:true});
   await expect(from).toHaveValue("2027-04-01");
   await expect(page.locator(".periods [aria-pressed=true]")).toHaveCount(1);
+  const year=page.getByLabel("Dashboard financial year");
+  await expect(year).toHaveValue("2027");
+  await expect(page.locator(".dashboard-stat")).toHaveCount(9);
+  await expect(page.locator(".overview")).not.toContainText(/Freight|Immediate Action|GPS|Driver Trainings|Invoice to Exit|50 km/i);
+  await year.selectOption("2026");
+  await expect(from).toHaveValue("2026-04-01");
+  await expect(to).toHaveValue("2027-03-31");
+  await expect(page.locator(".ops-completion")).toContainText("Required2");
+  await year.selectOption("2027");
   await button("Last 7 days").click();
+  await expect(year).toHaveValue("");
   await expect(from).toHaveValue("2027-03-26");
   await expect(to).toHaveValue("2027-04-01");
   await expect(page.locator(".ops-completion")).toContainText("Required2");

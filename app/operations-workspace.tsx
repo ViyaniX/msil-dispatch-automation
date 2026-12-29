@@ -1,18 +1,24 @@
 "use client";
 import {useEffect,useMemo,useState,type FormEvent,type ReactNode} from "react";
-import {Download,Plus,Search,Truck,CalendarDays,ClipboardCheck,Clock3,Wallet,LayoutDashboard,ArrowUpRight,TriangleAlert} from "lucide-react";
+import {
+  ArrowUpRight, CalendarDays, ChartColumn, ChevronLeft, ChevronRight, ClipboardCheck,
+  Clock3, Download, LayoutDashboard, Plus, RotateCcw, Search,
+  Table2, TriangleAlert, Truck, Wallet, type LucideIcon,
+} from "lucide-react";
 import {billing,displayDate,type Job} from "../lib/cns-model";
 import {dispatchData,type ArchiveRow} from "../lib/dispatch-data";
-import {fiscal} from "../lib/monthly";
+import {DashboardYear,DashboardKpis} from "./dashboard-kpis";
+import {fiscal,fyName} from "../lib/monthly";
 import {canManageOperations,carrierKey,dateOk,deliveryKey,deliveryStatus,fleetKey,fleetStatuses,isMatched,operationsEntries,paymentKey,projectTrips,targetKey,targetReport,tripKey,type FleetInput,type OperationsInput,type Origin,type PaymentInput,type TripMovement} from "../lib/operations";
 import {request,type Save,type Workspace} from "./cns-import";
 import {Dialog,Empty,message} from "./ui";
 import type {Sheet} from "../lib/cns-reports";
 import {overviewCns,overviewTrend} from "../lib/overall-overview";
 import "./operations.css";
+import {DateFields,OriginShortcuts,PeriodShortcuts} from "./quick-filters";
 
 export const opsPages=[
-  {id:8,label:"Overall Overview",Icon:LayoutDashboard},
+  {id:8,label:"Dashboard",Icon:LayoutDashboard},
   {id:9,label:"Dedicated Fleet",Icon:Truck},
   {id:10,label:"Daily Target vs Achievement",Icon:CalendarDays},
   {id:11,label:"Pending POD",Icon:ClipboardCheck},
@@ -27,20 +33,127 @@ const date=(s:string)=>displayDate(s)||"—";
 const safe=(v:string|number)=>typeof v==="string"&&/^[\s]*[=+@-]/.test(v)?"'"+v:v;
 const includes=(query:string,values:unknown[])=>!query||values.join(" ").toLowerCase().includes(query.trim().toLowerCase());
 const size=30;
+async function exportReport(sheet:Sheet,today:string,save:Save){
+  sheet.rows=sheet.rows.map(row=>row.map(safe));
+  const {workbook,download}=await import("../lib/cns-export");
+  const file="TLI_"+sheet.name.replace(/\W+/g,"_")+"_"+today+".xlsx";
+  const buffer=await (await workbook([sheet],Date.now())).xlsx.writeBuffer();
+  await save({op:"export",file,reason:"Local operations report"});
+  download(new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),file);
+}
 function Table({name,heads,rows}:{name:string;heads:string[];rows:{key:string;cells:ReactNode[]}[]}){
   const [page,setPage]=useState(0);
   const pages=Math.max(1,Math.ceil(rows.length/size)),p=Math.min(page,pages-1);
   return <section className="panel ops-table">
-    <div className="cn-tools between"><h3>{name}</h3><small>{number(rows.length)} records</small></div>
+    <div className="cn-tools between"><h3>{name}</h3><small role="status">{number(rows.length)} {rows.length===1?"record":"records"}</small></div>
     <div className="scroll cn-table" role="region" aria-label={name+" scroll area"} tabIndex={0}><table aria-label={name}><thead><tr>{heads.map(h=><th key={h}>{h}</th>)}</tr></thead>
       <tbody>{rows.slice(p*size,(p+1)*size).map(r=><tr key={r.key}>{r.cells.map((v,i)=><td key={i}>{v}</td>)}</tr>)}</tbody></table></div>
-    {!rows.length&&<Empty>No matching records. Import dispatch files or add a verified tracker entry.</Empty>}
-    <div className="cn-tools between"><button type="button" className="outline" disabled={!p} onClick={()=>setPage(p-1)}>Previous</button><small>Page {p+1} of {pages}</small><button type="button" className="outline" disabled={p===pages-1} onClick={()=>setPage(p+1)}>Next</button></div>
+    {!rows.length&&<Empty>No matching records. Try clearing your search or resetting the filters.</Empty>}
+    {pages>1&&<div className="cn-tools between"><button type="button" className="outline" disabled={!p} onClick={()=>setPage(p-1)}><ChevronLeft size={15}/>Previous</button><small aria-live="polite">Page {p+1} of {pages}</small><button type="button" className="outline" disabled={p===pages-1} onClick={()=>setPage(p+1)}>Next<ChevronRight size={15}/></button></div>}
   </section>;
 }
-function Metric({label,value,detail,onClick}:{label:string;value:ReactNode;detail:string;onClick?:()=>void}){
-  const content=<><small>{label}{onClick&&<ArrowUpRight size={15} aria-hidden="true"/>}</small><strong>{value}</strong><span>{detail}</span></>;
-  return onClick?<button className="ops-metric panel" onClick={onClick}>{content}</button>:<div className="ops-metric panel">{content}</div>;
+function Metric({label,value,detail,onClick,Icon}:{label:string;value:ReactNode;detail:string;onClick?:()=>void;Icon?:LucideIcon}){
+  const content=<>
+    <span className="ops-label">{Icon&&<Icon size={17} aria-hidden="true"/>}{label}{onClick&&<ArrowUpRight size={16} aria-hidden="true"/>}</span>
+    <strong>{value}</strong>
+    <small>{detail}</small>
+  </>;
+  return onClick?<button className="ops-metric panel" onClick={onClick}>{content}</button>:<div className="ops-metric">{content}</div>;
+}
+
+type TrendRow=ReturnType<typeof overviewTrend>[number];
+function monthLabel(row:TrendRow,year=false){
+  return new Date(row.month+"-01T00:00:00Z").toLocaleDateString("en-IN",{month:"short",year:year?"numeric":undefined,timeZone:"UTC"});
+}
+function DispatchTrend({trend,open}:{trend:TrendRow[];open:()=>void}){
+  const [mode,setMode]=useState<"Volume"|"Share">("Volume");
+  const [tabular,setTabular]=useState(false);
+  const [selected,setSelected]=useState("");
+  const active=trend.find(row=>row.month===selected)??trend.at(-1);
+  if(!active)return null;
+  const volume=mode==="Volume";
+  const count=(row:TrendRow)=>row.BID+row.TVPB;
+  const read=(row:TrendRow,key:Origin)=>volume?number(row[key]):ratio(count(row)?100*row[key]/count(row):null);
+  const peak=Math.max(...trend.map(count));
+  // Use whole CBU tick marks even when there's only a single dispatch.
+  const step=volume?Math.ceil(peak/4):25;
+  const interval=trend.length>1?monthLabel(trend[0],true)+" – "+monthLabel(trend[trend.length-1],true):monthLabel(active,true);
+  return <>
+    <div className="overview-heading">
+      <div><h3>Dispatch trend</h3><small>{volume?"Confirmed CBUs":"Share of monthly CBUs"} · {interval}</small></div>
+      <div className="ops-segments" role="group" aria-label="Dispatch chart display">
+        {(["Volume","Share"] as const).map(item=><button type="button" key={item} aria-pressed={mode===item} onClick={()=>setMode(item)}>{item}</button>)}
+        <button aria-label={tabular?"Show chart":"Show monthly table"} title={tabular?"Show chart":"Show monthly table"} onClick={()=>setTabular(!tabular)}>
+          {tabular?<ChartColumn size={15}/>:<Table2 size={15}/>}
+        </button>
+      </div>
+    </div>
+    {tabular?<div className="scroll cn-table ops-chart-table" tabIndex={0} role="region" aria-label="Monthly dispatch data">
+      <table aria-label={volume?"Monthly confirmed CBUs":"Monthly share by origin"}>
+        <thead><tr><th>Month</th><th>BID</th><th>TVPB</th><th>Total CBUs</th></tr></thead>
+        <tbody>{trend.map(row=><tr key={row.month}><td>{monthLabel(row,true)}</td><td>{read(row,"BID")}</td><td>{read(row,"TVPB")}</td><td>{number(count(row))}</td></tr>)}</tbody>
+      </table>
+    </div>:!peak?<div className="ops-chart-empty">
+      <ChartColumn size={28} aria-hidden="true"/><strong>No confirmed dispatches</strong>
+      <small>Try a different period or origin.</small>
+      <button className="link" onClick={open}>View dispatch data <ArrowUpRight size={14}/></button>
+    </div>:<>
+      <div className="ops-chart" role="group" aria-label="Choose a month to see confirmed dispatch by origin">
+        <div className="ops-axis" aria-hidden="true">
+          {[4,3,2,1,0].map(i=><span key={i}>{number(step*i)}{!volume&&"%"}</span>)}
+        </div>
+        <div className="ops-plot">
+          {trend.map(row=>{
+            const total=count(row),scale=volume?step*4:Math.max(1,total);
+            const description=monthLabel(row,true)+" · "+number(total)+" CBUs · BID "+read(row,"BID")+" · TVPB "+read(row,"TVPB");
+            return <button type="button" key={row.month} title={description} aria-label={description} aria-pressed={active===row} onClick={()=>setSelected(row.month)}>
+              <span className="ops-column">
+                <span className="ops-tvp" style={{height:100*row.TVPB/scale+"%"}}/>
+                <span className="ops-bid" style={{height:100*row.BID/scale+"%"}}/>
+              </span>
+              <span className="ops-month">{monthLabel(row)}</span>
+            </button>;
+          })}
+        </div>
+      </div>
+      <div className="ops-legend" aria-live="polite">
+        <b>{monthLabel(active,true)}</b>
+        <span><i className="ops-bid"/>BID <strong>{read(active,"BID")}</strong></span>
+        <span><i className="ops-tvp"/>TVPB <strong>{read(active,"TVPB")}</strong></span>
+        <span>Total <strong>{number(count(active))} CBUs</strong></span>
+      </div>
+    </>}
+  </>;
+}
+function CnsCompletion({cns,open}:{cns:ReturnType<typeof overviewCns>;open:()=>void}){
+  return <section className="panel overview-panel">
+    <div className="overview-heading">
+      <div><h3>CNS completion</h3><small>Current status by dispatch date</small></div>
+      <button className="link" onClick={open}>CNS dashboard <ArrowUpRight size={15}/></button>
+    </div>
+    <div className="ops-completion">
+      <div className="ops-ring" role="img" aria-label={cns.required?ratio(cns.creationRate)+" of required CNS created":"No CNS requirements in selected period"}>
+        <svg aria-hidden="true" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="44"/>
+          {!!cns.created&&<circle cx="50" cy="50" r="44" pathLength="100" strokeDasharray={String(cns.creationRate)+" 100"} transform="rotate(-90 50 50)"/>}
+        </svg>
+        <strong>{ratio(cns.creationRate)}</strong><small>Created</small>
+      </div>
+      <dl>
+        <div><dt>Required</dt><dd>{number(cns.required)}</dd></div>
+        <div><dt>Created</dt><dd>{number(cns.created)}</dd></div>
+        <div className={cns.pending?"ops-issue":undefined}><dt>Pending CNS</dt><dd>{number(cns.pending)}</dd></div>
+        <div className={cns.exception?"ops-issue":undefined}><dt>ERP exceptions</dt><dd>{number(cns.exception)}</dd></div>
+      </dl>
+    </div>
+    <div className="scroll cn-table overview-movement" role="region" tabIndex={0} aria-label="CNS movement breakdown">
+      <table aria-label="CNS by movement">
+        <thead><tr><th>Movement</th><th>Required</th><th>Created</th><th>Matched</th></tr></thead>
+        <tbody>{cns.groups.map(g=><tr key={g.label}><td>{g.label}</td><td>{number(g.required)}</td><td>{number(g.created)}</td><td>{number(g.matched)}</td></tr>)}</tbody>
+      </table>
+    </div>
+    {!!cns.undated&&<small>{number(cns.undated)} requirements excluded because the dispatch date is missing.</small>}
+  </section>;
 }
 function Status({value}:{value:string}){return <span className={"ops-status "+(/^(Received|Available|On time|Bill Prepared)$/.test(value)?"ops-good":/Late|Overdue|Review|Maintenance|Pending|unrecorded|not recorded/i.test(value)?"ops-warn":"")}>{value}</span>;}
 function EditEntry({entry,today,save,close}:{entry:OperationsInput;today:string;save:(v:OperationsInput)=>Promise<void>;close:()=>void}){
@@ -96,7 +209,6 @@ export function OperationsWorkspace({state,rights,save,today,page,navigate,openC
   const [query,search]=useState(""),[origin,chooseOrigin]=useState(""),[filterState,setFilterState]=useState({page,value:"All"}),[editing,edit]=useState<OperationsInput>();
   const filter=filterState.page===page?filterState.value:"All";
   function chooseFilter(value:string,targetPage=page){setFilterState({page:targetPage,value});}
-  const [trendMode,setTrendMode]=useState<"Volume"|"Share">("Volume");
   const [planDay,setPlanDay]=useState(today),[from,setFrom]=useState(fiscal(today.slice(0,7))+"-04-01"),[to,setTo]=useState(today);
   const [exporting,setExporting]=useState(false),[error,setError]=useState("");
   useEffect(()=>{let live=true;request<{rows:ArchiveRow[]}>({op:"dispatchArchive"}).then(v=>{if(live)setArchive(v.rows);}).catch(e=>{if(live)fail(message(e));});return ()=>{live=false;};},[archiveAttempt]);
@@ -110,13 +222,14 @@ export function OperationsWorkspace({state,rights,save,today,page,navigate,openC
   const targetIndex=useMemo(()=>new Map(entries.targets.map(v=>[v.id,v])),[entries.targets]);
   const writable=canManageOperations(rights),admin=rights.role==="Admin";
   const inOrigin=(o:string)=>!origin||o===origin;
-  const rangeValid=dateOk(from)&&dateOk(to)&&from<=to&&to<=today;
+  const dated=page!==11;
+  const rangeValid=!dated||(dateOk(from)&&dateOk(to)&&from<=to&&to<=today);
   const actual=useMemo(()=>targetReport(all,entries.targets,from,to,origin),[all,entries.targets,from,to,origin]);
   const todayActual=useMemo(()=>targetReport(all,entries.targets,today,today,origin),[all,entries.targets,today,origin]);
   const cns=useMemo(()=>overviewCns(jobs,from,to,origin),[jobs,from,to,origin]);
   const trend=useMemo(()=>overviewTrend(all,from,to,origin),[all,from,to,origin]);
-  const peak=Math.max(1,...trend.map(m=>m.BID+m.TVPB));
-  const fyActual=useMemo(()=>targetReport(all,entries.targets,fiscal(today.slice(0,7))+"-04-01",today,origin),[all,entries.targets,today,origin]);
+  const reportYear=fiscal(to.slice(0,7));
+  const fyActual=useMemo(()=>targetReport(all,entries.targets,reportYear+"-04-01",to,origin),[all,entries.targets,reportYear,to,origin]);
   const observed=useMemo(()=>{
     const records=new Map<string,{trips:Set<string>;origins:Set<string>;last:string;cbus:number}>();
     for(const r of all){if(!r.vehicle)continue;const k=carrierKey(r.vehicle);let v=records.get(k);if(!v){v={trips:new Set(),origins:new Set(),last:"",cbus:0};records.set(k,v);}
@@ -159,7 +272,7 @@ export function OperationsWorkspace({state,rights,save,today,page,navigate,openC
     for(const t of entries.targets)if(t.day>=from&&t.day<=to&&(!origin||t.origin===origin))days.add(t.day);
     if(planDay>=from&&planDay<=to)days.add(planDay);
     return [...days].sort().reverse().flatMap(day=>(origin?[origin as Origin]:["BID","TVPB"] as Origin[]).map(o=>({day,origin:o,plan:targetIndex.get(targetKey(o,day)),actual:actual.daily.get(targetKey(o,day))||0})));
-  },[actual.daily,entries.targets,from,to,origin,planDay,targetIndex]);
+  },[actual,entries.targets,from,to,origin,planDay,targetIndex]);
   const visibleFleet=scopedFleet.filter(r=>includes(query,[r.vehicle,r.master?.home,r.master?.status,r.master?.note,...(r.observed?.origins??[])])&&(filter==="All"||filter==="Dedicated"&&!!r.master&&r.master.status!=="Retired"||filter==="Unverified"&&!r.master||filter===r.master?.status));
   const visiblePlans=dailyRows.filter(r=>includes(query,[r.day,r.origin,r.plan?.reference])&&(filter==="All"||filter==="Planned"&&!!r.plan||filter==="Missing target"&&!r.plan));
   const visibleTracks=(page===11?scopedTracks:otd).filter(r=>includes(query,[r.t.trip,r.t.origin,...r.t.carriers,...r.t.loads,...r.t.destinations,...r.t.vins,r.podStatus,r.status])&&(filter==="All"||page===11&&(filter==="Over 30 days"&&r.over30||filter==="POD not recorded"&&r.podStatus==="POD not recorded"||filter===r.podStatus)||page===12&&(filter===r.status||filter==="Missing dates"&&!r.comparable)));
@@ -173,7 +286,7 @@ export function OperationsWorkspace({state,rights,save,today,page,navigate,openC
   };
   async function exportData(){
     if(!sheets[page])return;setExporting(true);setError("");
-    try{const sheet=sheets[page]();sheet.rows=sheet.rows.map(row=>row.map(safe));const {workbook,download}=await import("../lib/cns-export");const file="TLI_"+sheet.name.replace(/\W+/g,"_")+"_"+today+".xlsx";const buffer=await (await workbook([sheet],Date.now())).xlsx.writeBuffer();await save({op:"export",file,reason:"Local operations report"});download(new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),file);}
+    try{await exportReport(sheets[page](),today,save);}
     catch(e){setError(message(e));}finally{setExporting(false);}
   }
   if(loadError&&page!==8)return <p className="error" role="alert">Dispatch archive unavailable: {loadError}. <button className="link" onClick={()=>{fail("");retryArchive(a=>a+1);}}>Retry</button></p>;
@@ -184,66 +297,66 @@ export function OperationsWorkspace({state,rights,save,today,page,navigate,openC
     ...scopedTracks.filter(r=>includes(query,[r.t.trip,...r.t.carriers,...r.t.loads,...r.t.destinations,...r.t.vins])).slice(0,8).map(r=>({key:r.t.key,title:r.t.trip,detail:r.t.origin+" · "+r.t.destinations.join(", "),page:11})),
     ...billingRows.filter(r=>includes(query,[r.j.trip,r.j.cns,r.j.code,r.j.customer,r.j.consignee])).slice(0,8).map(r=>({key:paymentKey(r.j.trip,r.j.code,r.j.cns),title:r.j.cns||r.j.trip,detail:r.j.origin+" · "+r.j.code, page:13})),
   ]:[];
+  const overview=page===8;
+  const fyStart=fiscal(today.slice(0,7))+"-04-01";
+  function changeRange(next:{from:string;to:string}){setFrom(next.from);setTo(next.to);}
+  const searchHint=overview?"Trip, VIN, carrier or CNS":page===9?"Carrier, origin or remarks":page===10?"Date, origin or plan reference":page===13?"Trip, CNS, customer or reference":"Trip, carrier, VIN, load or destination";
   return <div className="ops cn-stack">
-    <section className="panel ops-toolbar">
-      <div className="cn-tools"><label className="ops-search"><Search size={16}/><input aria-label="Search operations records" type="search" placeholder="Trip, carrier, VIN, CNS, dealer…" value={query} onChange={e=>search(e.target.value)}/></label>
-        <label>Origin<select value={origin} onChange={e=>chooseOrigin(e.target.value)}><option value="">Both origins</option><option>BID</option><option>TVPB</option></select></label>
-        <label>From<input type="date" max={today} value={from} onChange={e=>setFrom(e.target.value)}/></label>
-        <label>To<input type="date" max={today} value={to} onChange={e=>setTo(e.target.value)}/></label>
-        {page!==8&&<label>Status<select value={options.includes(filter)?filter:"All"} onChange={e=>chooseFilter(e.target.value)}><option>All</option>{options.map(v=><option key={v}>{v}</option>)}</select></label>}
-        <button className="link" onClick={()=>{search("");chooseOrigin("");chooseFilter("All");setFrom(fiscal(today.slice(0,7))+"-04-01");setTo(today);}}>Reset filters</button>
-        {page!==8&&<button className="outline" disabled={exporting||!rangeValid} onClick={exportData}><Download size={16}/>{exporting?"Preparing…":"Export Excel"}</button>}
+    <section className="panel quick-filters ops-toolbar" aria-label="Operations filters">
+      <div className="filter-inputs">
+        <label className="ops-search">
+          <Search size={17} aria-hidden="true"/>
+          <input aria-label="Search operations records" type="search" placeholder={searchHint} value={query} onChange={e=>search(e.target.value)}/>
+        </label>
+        {!overview&&<label className="ops-filter">Status
+          <select value={options.includes(filter)?filter:"All"} onChange={e=>chooseFilter(e.target.value)}><option>All</option>{options.map(v=><option key={v}>{v}</option>)}</select>
+        </label>}
+        {dated&&<DateFields from={from} to={to} max={today} change={changeRange}/>}
+        <div className="filter-actions">
+          <button className="link" aria-label="Reset filters" title="Reset filters" onClick={()=>{
+            search("");chooseOrigin("");chooseFilter("All");if(dated)changeRange({from:fyStart,to:today});
+          }}><RotateCcw size={15}/>Reset</button>
+          {!overview&&<button className="primary" disabled={exporting||!rangeValid} onClick={exportData}><Download size={16}/>{exporting?"Preparing…":"Export Excel"}</button>}
+        </div>
       </div>
-      {page===8&&<div className="cn-tools overview-period">
-        <button className="outline" aria-pressed={from===today&&to===today} onClick={()=>{setFrom(today);setTo(today);}}>Today</button>
-        <button className="outline" aria-pressed={from===today.slice(0,7)+"-01"&&to===today} onClick={()=>{setFrom(today.slice(0,7)+"-01");setTo(today);}}>This month</button>
-        <button className="outline" aria-pressed={from===fiscal(today.slice(0,7))+"-04-01"&&to===today} onClick={()=>{setFrom(fiscal(today.slice(0,7))+"-04-01");setTo(today);}}>Financial year</button>
+      <div className="filter-shortcuts">
+        {dated&&<PeriodShortcuts today={today} from={from} to={to} change={changeRange}/>}
+        <OriginShortcuts value={origin} change={chooseOrigin}/>
+        {overview&&<DashboardYear from={from} to={to} today={today} change={changeRange}/>}
+      </div>
+      {!overview&&<div className="ops-context">
+        <small>{page===11?"POD ageing covers all dispatch periods as of today.":page===13?"Reporting uses the CNS date, or the dispatch date if no CNS exists.":page===9?"Dates apply to fleet activity only.":"Actuals include confirmed CBUs with a dispatch date."} Search and status filter the register.</small>
       </div>}
-      <small>{page===11?"POD ageing is as of today and includes all dispatch periods.":page===13?"Period uses CNS date, or dispatch date when CNS is not created.":page===9?"Fleet master is independent of dates; activity uses the selected period.":"Actuals count only confirmed CBU records with dispatch dates."}</small>
     </section>
-    {loadError&&page===8&&<div className="overview-notice" role="alert"><TriangleAlert size={18}/><span>Historical dispatch data could not load. Dispatch, fleet activity and delivery figures below cover live imports only.</span><button className="link" onClick={()=>{fail("");retryArchive(a=>a+1);}}>Retry archive</button></div>}
-    {!rangeValid&&<p className="error" role="alert">Choose a valid date range ending no later than today.</p>}
+    {loadError&&overview&&<div className="overview-notice" role="alert"><TriangleAlert size={18}/><span>Historical dispatch data could not load. Dispatch, fleet activity and delivery figures below cover live imports only.</span><button className="link" onClick={()=>{fail("");retryArchive(a=>a+1);}}>Retry archive</button></div>}
+    {!rangeValid&&<p className="error" role="alert">Choose a valid date range ending no later than today.
+      {from&&to&&from>to&&from<=today&&<button className="link" onClick={()=>changeRange({from:to,to:from})}>Swap dates</button>}</p>}
     {error&&<p className="error" role="alert">{error}</p>}
-    {rangeValid&&(page===8?<div className="overview cn-stack">
-      <div className="overview-heading portal-period"><div><strong>Reporting period</strong><small>{date(from)} – {date(to)} · {origin||"BID + TVPB"} · Current status</small></div><button className="outline" onClick={()=>openCns(0,from,to,origin)}>CNS dashboard <ArrowUpRight size={15}/></button></div>
-      <div className="overview-kpis">
-        <Metric label="Confirmed dispatch" value={number(actual.actual)} detail="CBUs · selected period" onClick={()=>move(10)}/>
-        <Metric label="CNS created" value={number(cns.created)} detail={number(cns.required)+" required · dispatch cohort"} onClick={()=>openCns(0,from,to,origin)}/>
-        <Metric label="ERP matched CNS" value={number(cns.matched)} detail={number(cns.verification+cns.exception)+" created, not matched"} onClick={()=>openCns(0,from,to,origin)}/>
-        <Metric label="On-time delivery" value={ratio(comparable.length?onTime*100/comparable.length:null)} detail={number(comparable.length)+" / "+number(otd.length)+" comparable movements"} onClick={()=>move(12)}/>
-      </div>
-      {query.trim()?<section className="panel ops-results"><h3>Search results</h3>{searchHits.length?searchHits.map(r=><button className="outline" key={r.key} onClick={()=>move(r.page)}><strong>{r.title}</strong><small>{r.detail}</small></button>):<Empty>No matching operational records.</Empty>}</section>:null}
+    {rangeValid&&(overview?<div className="overview cn-stack">
+      {query.trim()&&<section className="panel ops-results">
+        <div className="overview-heading"><h3>Search results</h3><button className="link" onClick={()=>search("")}>Clear search</button></div>
+        {searchHits.length?searchHits.map(r=><button className="outline" key={r.key} onClick={()=>move(r.page)}>
+          <strong>{r.title}</strong><small>{r.detail}</small><span>{opsPages.find(item=>item.id===r.page)?.label} <ArrowUpRight size={14}/></span>
+        </button>):<Empty>No matching operational records.</Empty>}
+      </section>}
+      <DashboardKpis today={today} work={state.work} to={to} origin={origin} plan={actual} cns={cns}
+        trips={otd.length} comparable={comparable.length} onTime={onTime} fleet={dedicated.length}
+        agedBid={overdue.filter(r=>r.t.origin==="BID").length} agedTvpb={overdue.filter(r=>r.t.origin==="TVPB").length}
+        show={(page,status)=>{search("");move(page);if(status)chooseFilter(status,page);}}
+        showCns={tab=>openCns(tab,from,to,origin)}/>
       <div className="overview-layout">
-        <section className="panel overview-panel">
-          <div className="overview-heading"><h3>Dispatch trend</h3><button className="link" onClick={()=>move(10)}>View plan <ArrowUpRight size={14}/></button></div>
-          <div className="portal-chart-mode" role="group" aria-label="Dispatch chart display">
-            {(["Volume","Share"] as const).map(mode=><button type="button" key={mode} aria-pressed={trendMode===mode} onClick={()=>setTrendMode(mode)}>{mode}</button>)}
-          </div>
-          <div className="overview-legend"><span><i className="overview-bid"/>BID · Primary</span><span><i className="overview-tvp"/>TVPB · Secondary</span><small>{trendMode==="Volume"?"Confirmed CBUs":"Share of monthly CBUs"} · latest 12 months in selection</small></div>
-          <div className="overview-chart" role="group" aria-label="Monthly confirmed dispatch">
-            {trend.map(m=><div className="overview-chart-row" key={m.month}>
-              <span>{new Date(m.month+"-01T00:00:00Z").toLocaleDateString("en-IN",{month:"short",year:"2-digit",timeZone:"UTC"})}</span>
-              <div className="overview-bar" title={m.month+": BID "+number(m.BID)+", TVPB "+number(m.TVPB)} aria-hidden="true"><i className="overview-bid" style={{width:100*m.BID/(trendMode==="Volume"?peak:Math.max(1,m.BID+m.TVPB))+"%"}}/><i className="overview-tvp" style={{width:100*m.TVPB/(trendMode==="Volume"?peak:Math.max(1,m.BID+m.TVPB))+"%"}}/></div>
-              <strong title={"BID "+number(m.BID)+" · TVPB "+number(m.TVPB)}>{trendMode==="Volume"?number(m.BID+m.TVPB):m.BID+m.TVPB?ratio(100*m.BID/(m.BID+m.TVPB))+" BID":"—"}</strong><span className="overview-sr">BID {m.BID}, TVPB {m.TVPB}</span>
-            </div>)}
-          </div>
+        <section className="panel overview-panel ops-trend">
+          <DispatchTrend trend={trend} open={()=>navigate(6)}/>
           <div className="overview-pair">
-            <div><small>Today · confirmed</small><strong>{number(todayActual.actual)}</strong><small>{todayActual.configured?number(todayActual.planTotal)+" internal target":"No plan recorded"}</small></div>
-            <div><small>FY · confirmed</small><strong>{number(fyActual.actual)}</strong><small>{fyActual.configured?ratio(fyActual.attainment)+" on planned origin-days":"No target coverage"}</small></div>
+            <div><small>Today · confirmed CBUs</small><strong>{number(todayActual.actual)}</strong><small>{todayActual.configured?number(todayActual.planTotal)+" internal target":"No plan recorded"}</small></div>
+            <div><small>FY {fyName(reportYear)} · confirmed CBUs</small><strong>{number(fyActual.actual)}</strong><small>{fyActual.configured?ratio(fyActual.attainment)+" on planned origin-days":"No target coverage"}</small></div>
           </div>
-          <div className="overview-detail"><span>Selected period internal plan</span><strong>{actual.configured?number(actual.planTotal)+" CBUs":"Not recorded"}</strong></div>
-          <div className="overview-detail"><span>Attainment on planned dates</span><strong>{ratio(actual.attainment)}</strong></div>
-        </section>
-        <section className="panel overview-panel">
-          <div className="overview-heading"><h3>CNS completion & reconciliation</h3><button className="link" onClick={()=>openCns(0,from,to,origin)}>View CNS <ArrowUpRight size={14}/></button></div>
-          <div className="overview-rate"><strong>{ratio(cns.creationRate)}</strong><span>Creation rate</span></div>
-          <div className="overview-progress" role="img" aria-label={cns.required?number(cns.created)+" created out of "+number(cns.required)+" required":"No CNS requirements in selected period"}>
-            {cns.required>0&&<i style={{width:100*cns.created/cns.required+"%"}}/>}
+          <div className="ops-plan">
+            <small>Internal plan {actual.configured?number(actual.planTotal)+" CBUs · "+ratio(actual.attainment)+" attainment on planned dates":"unavailable for this period"}</small>
+            <button className="link" onClick={()=>move(10)}>View plan <ArrowUpRight size={14}/></button>
           </div>
-          <div className="overview-pair"><div><small>Pending CNS</small><strong>{number(cns.pending)}</strong></div><div><small>ERP exceptions</small><strong>{number(cns.exception)}</strong></div></div>
-          <div className="scroll cn-table overview-movement" role="region" tabIndex={0} aria-label="CNS movement breakdown"><table><thead><tr><th>Movement</th><th>Required</th><th>Created</th><th>Matched</th></tr></thead><tbody>{cns.groups.map(g=><tr key={g.label}><td>{g.label}</td><td>{number(g.required)}</td><td>{number(g.created)}</td><td>{number(g.matched)}</td></tr>)}</tbody></table></div>
-          <small>CNS cohort uses recorded dispatch dates and current status. {number(cns.undated)} undated requirements excluded.</small>
         </section>
+        <CnsCompletion cns={cns} open={()=>openCns(0,from,to,origin)}/>
       </div>
       <div className="overview-bottom">
         <section className="panel overview-panel"><div className="overview-heading"><h3>Dedicated fleet</h3><button className="link" onClick={()=>move(9)}>Fleet <ArrowUpRight size={14}/></button></div><div className="overview-big">{number(dedicated.length)} <small>registered active</small></div>
@@ -258,25 +371,13 @@ export function OperationsWorkspace({state,rights,save,today,page,navigate,openC
           <div className="overview-detail"><span>POD not recorded · all periods</span><strong>{number(scopedTracks.filter(r=>r.podStatus==="POD not recorded").length)}</strong></div>
           <button className="outline" onClick={()=>{move(11);chooseFilter("Over 30 days",11);}}>View aged PODs</button>
         </section>
-        <section className="panel overview-panel"><div className="overview-heading"><h3>Freight & billing</h3><button className="link" onClick={()=>move(13)}>Billing <ArrowUpRight size={14}/></button></div><div className="overview-big">{money(freightKnown.length?freightTotal:null)} <small>recorded freight</small></div>
-          <div className="overview-detail"><span>ERP bill prepared</span><strong>{number(billingRows.filter(r=>r.flag==="Bill Prepared").length)}</strong></div>
-          <div className="overview-detail"><span>Billing pending</span><strong>{number(billingRows.filter(r=>r.flag==="ERP Billing Pending").length)}</strong></div>
-          <div className="overview-detail"><span>Recorded receipts</span><strong>{money(billingRows.some(r=>r.p?.amountPaise)?received:null)}</strong></div>
-          <small>Period uses CNS date or dispatch when uncreated. Freight is not confirmed payment.</small>
-        </section>
       </div>
-      <section className="panel overview-panel"><h3>Requires attention</h3><div className="overview-attention">
-        <button className="outline" onClick={()=>openCns(0,from,to,origin)}><span>Pending CNS</span><strong>{number(cns.pending)}</strong><ArrowUpRight size={16}/></button>
-        <button className="outline" onClick={()=>openCns(4,from,to,origin)}><span>ERP exceptions</span><strong>{number(cns.exception)}</strong><ArrowUpRight size={16}/></button>
-        <button className="outline" onClick={()=>{move(11);chooseFilter("Over 30 days",11);}}><span>POD above 30 days</span><strong>{number(overdue.length)}</strong><ArrowUpRight size={16}/></button>
-        <button className="outline" onClick={()=>{move(12);chooseFilter("Missing dates",12);}}><span>Delivery data to review</span><strong>{number(otd.length-comparable.length)}</strong><ArrowUpRight size={16}/></button>
-      </div></section>
     </div>:page===9?<><div className="ops-grid">
       <Metric label="Registered dedicated" value={number(dedicated.length)} detail="Excludes retired vehicles"/>
       <Metric label="Reported available" value={number(dedicated.filter(r=>r.master?.status==="Available").length)} detail="Manually maintained status"/>
       <Metric label="Observed, unverified" value={number(scopedFleet.filter(r=>!r.master).length)} detail="Not counted as dedicated"/>
     </div>{writable&&<button className="primary ops-add" onClick={()=>edit({kind:"opsFleet",vehicle:"",home:origin==="TVPB"?"TVPB":"BID",status:"Unknown",capacity:null,note:""})}><Plus size={16}/>Add dedicated vehicle</button>}
-    <Table key={"fleet"+query+filter+origin} name="Fleet register" heads={["Carrier","Home / observed origin","Status","Capacity CBUs","Last confirmed dispatch","Period trips / CBUs","Action"]} rows={visibleFleet.map(r=>({key:r.vehicle,cells:[r.vehicle,r.master?.home||[...(r.observed?.origins??[])].join(", "),<Status key="status" value={r.master?.status||"Unverified"}/>,r.master?.capacity??"—",date(r.observed?.last||""),number(r.observed?.trips.size||0)+" / "+number(r.observed?.cbus||0),writable?<button key="action" className="link" onClick={()=>edit(r.master??{kind:"opsFleet",vehicle:r.vehicle,home:r.observed?.origins.has("TVPB")&&!r.observed.origins.has("BID")?"TVPB":"BID",status:"Unknown",capacity:null,note:""})}>{r.master?"Edit":"Register dedicated"}</button>:"—"]}))}/>
+    <Table key={"fleet"+query+filter+origin+from+to} name="Fleet register" heads={["Carrier","Home / observed origin","Status","Capacity CBUs","Last confirmed dispatch","Period trips / CBUs","Action"]} rows={visibleFleet.map(r=>({key:r.vehicle,cells:[r.vehicle,r.master?.home||[...(r.observed?.origins??[])].join(", "),<Status key="status" value={r.master?.status||"Unverified"}/>,r.master?.capacity??"—",date(r.observed?.last||""),number(r.observed?.trips.size||0)+" / "+number(r.observed?.cbus||0),writable?<button key="action" className="link" onClick={()=>edit(r.master??{kind:"opsFleet",vehicle:r.vehicle,home:r.observed?.origins.has("TVPB")&&!r.observed.origins.has("BID")?"TVPB":"BID",status:"Unknown",capacity:null,note:""})}>{r.master?"Edit":"Register dedicated"}</button>:"—"]}))}/>
     </>:page===10?<><div className="ops-grid">
       <Metric label="Confirmed CBUs" value={number(actual.actual)} detail="All selected dispatch dates"/>
       <Metric label="Internal target" value={actual.configured?number(actual.planTotal):"—"} detail={actual.configured+" configured origin-days"}/>

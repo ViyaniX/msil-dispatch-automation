@@ -20,7 +20,7 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
     });
     await page.setViewportSize({width:390,height:850});
     await page.goto("/");
-    await expect(page.getByRole("heading",{name:"Overall Overview",level:1})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Dashboard",level:1})).toBeVisible();
     await expect(page.getByRole("heading",{name:"Dispatch trend"})).toBeVisible();
     const mode=page.getByRole("group",{name:"Dispatch chart display"});
     await mode.getByRole("button",{name:"Share"}).click();
@@ -42,7 +42,7 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
     await finder.press("Escape");
     const quick=page.getByRole("navigation",{name:"Quick navigation"});
     await expect(quick).toBeVisible();
-    await expect(quick.getByRole("button",{name:"Overview",exact:true})).toHaveAttribute("aria-current","page");
+    await expect(quick.getByRole("button",{name:"Dashboard",exact:true})).toHaveAttribute("aria-current","page");
     await quick.getByRole("button",{name:"CNS Update",exact:true}).click();
     await expect(page.getByRole("heading",{name:"CNS Created Data Update",level:1})).toBeVisible();
     await quick.getByRole("button",{name:"Reports",exact:true}).click();
@@ -60,7 +60,7 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog",{name:"Workspace navigation"})).toHaveCount(0);
     await expect(opener).toBeFocused();
-    await quick.getByRole("button",{name:"Overview",exact:true}).click();
+    await quick.getByRole("button",{name:"Dashboard",exact:true}).click();
     for(const width of [320,360,390,740,768,1000,1024,1440,1920]){
       await page.setViewportSize({width,height:850});
       await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);

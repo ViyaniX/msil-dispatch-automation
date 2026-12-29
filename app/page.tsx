@@ -8,7 +8,5 @@ const CnsManagement=dynamic(()=>import("./cns-management"),{
 });
 
 export default function Home(){
-  return <Access>{(user,logout)=>
-    <CnsManagement key={user.email+"|"+user.role+"|"+user.expires} user={user} logout={logout}/>
-  }</Access>;
+  return <Access Workspace={CnsManagement}/>;
 }

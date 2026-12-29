@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
-import {ChevronRight,FileDown,FileUp,FolderKanban,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Search,Table2,Mail,LogOut,Menu,Moon,PanelLeft,Sun,UserRound,TriangleAlert,X} from "lucide-react";
+import {ChevronRight,FileDown,FileUp,FolderKanban,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Search,Table2,Mail,LogOut,Menu,PanelLeft,Truck,UserRound,TriangleAlert,X} from "lucide-react";
 
 import {CompanyLogo} from "./company-logo";
-import {Dialog,hosted} from "./ui";
+import {Dialog,hosted,ThemeButton,usePreference} from "./ui";
 import {opsPages} from "./operations-workspace";
 import {Accounts,PasswordSettings} from "./access";
 import type {User} from "../lib/permissions";
@@ -25,9 +25,9 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     try { await logout(); }
     catch { setProfile(true); setLogoutError("Sign out failed. Check your connection and retry."); }
   }
-  const [dark, setDark] = useState(false);
-  const [dense,setDense]=useState(false);
-  const [compact, collapse] = useState(false);
+  const [dark,toggleTheme]=usePreference("tli-theme","dark","light");
+  const [dense,toggleDensity]=usePreference("tli-density","compact","comfortable");
+  const [compact,collapse]=usePreference("tli-nav","compact","wide");
   const [productivity,setProductivity]=useState(true);
   const [expanded,setExpanded] = useState(true);
   const [operationsExpanded,setOperationsExpanded]=useState(true);
@@ -82,21 +82,22 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
         e.preventDefault();findPage();
       }
     };
-    const frame = requestAnimationFrame(() => {
-      setDark(localStorage.getItem("tli-theme") === "dark");
-      setDense(localStorage.getItem("tli-density")==="compact");
-      collapse(localStorage.getItem("tli-nav") === "compact");
-    });
     window.addEventListener("keydown", onKey);
-    return () => { cancelAnimationFrame(frame); window.removeEventListener("keydown", onKey); };
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   function go(p:number){
+    if(p!==8) {
+      setProductivity(true);
+      if(p<8)setExpanded(true);
+      else setOperationsExpanded(true);
+    }
     navigate(p); toggle(false); setProfile(false);setFinder(false);
     window.scrollTo(0,0);
   }
 
   return <div className={"shell" + (compact ? " compact" : "") + (drawer ? " drawer" : "")} data-page={page} data-density={dense?"compact":"comfortable"} data-theme={dark ? "dark" : "light"}>
+    <a className="portal-skip" href="#portal-content" tabIndex={drawer?-1:0}>Skip to workspace</a>
     {drawer && <button aria-label="Close menu" className="scrim" tabIndex={-1} onClick={() => toggle(false)}/>}
     <aside id="workspace-navigation" ref={drawerRef} role={drawer?"dialog":undefined} aria-modal={drawer?true:undefined} aria-label="Workspace navigation">
       <div className="brand">
@@ -104,11 +105,11 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
         <div><strong>TLI MSIL Digital</strong><small>Operations portal</small></div>
         <button className="icon mobile" aria-label="Close navigation" onClick={() => toggle(false)}><X size={20}/></button>
       </div>
-      <button className="page-finder" aria-label="Find a page" title="Find a page" onClick={findPage}>
+      <button className="page-finder" aria-label="Find a page" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" title="Find a page" onClick={findPage}>
         <Search size={16}/><span>Find a page</span><kbd>Ctrl K</kbd>
       </button>
       <nav aria-label="Main navigation">
-        {!hosted&&<button id="overall-overview-link" title="Overall Overview" aria-label="Overall Overview" aria-current={page===8?"page":undefined} onClick={()=>go(8)}><LayoutDashboard size={19}/><span>Overall Overview</span></button>}
+        {!hosted&&<button id="overall-overview-link" title="Dashboard" aria-label="Dashboard" aria-current={page===8?"page":undefined} onClick={()=>go(8)}><LayoutDashboard size={19}/><span>Dashboard</span></button>}
         <button className="cns-menu-button" id="productivity-menu" title="Productivity" aria-label="Productivity"
           aria-controls="productivity-options" aria-expanded={productivity} onClick={()=>setProductivity(!productivity)}>
           <ChartNoAxesCombined size={19}/><span>Productivity</span><ChevronRight className="cns-chevron" size={15}/>
@@ -129,8 +130,8 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           })}
         </div>
         {!hosted&&<>
-          <button className="cns-menu-button" aria-label="Operations Management" aria-expanded={operationsExpanded} aria-controls="operations-options" onClick={()=>setOperationsExpanded(v=>!v)}>
-            <ChartNoAxesCombined size={19}/><span>Operations Management</span><ChevronRight className="cns-chevron" size={15}/>
+          <button className="cns-menu-button" title="Operations Management" aria-label="Operations Management" aria-expanded={operationsExpanded} aria-controls="operations-options" onClick={()=>setOperationsExpanded(v=>!v)}>
+            <Truck size={19}/><span>Operations Management</span><ChevronRight className="cns-chevron" size={15}/>
           </button>
           <div id="operations-options" role="group" aria-label="Operations Management" hidden={!operationsExpanded}>
             {opsPages.slice(1).map(({id:key,label,Icon})=><button key={label} title={label} aria-label={label} aria-current={page===key?"page":undefined} onClick={()=>go(key)}><Icon size={17}/><span>{label}</span></button>)}
@@ -139,7 +140,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
         </div>
       </nav>
       <div className="side-bottom">
-        <div className="fleet" aria-hidden="true"><span>Transport code <b>T335</b></span></div>
+        <div className="fleet" aria-hidden="true"><Truck size={15}/><span>Transport code <b>T335</b></span></div>
         <div className="workspace" title={identity}>
           <span className="db"><UserRound size={18}/></span>
           <div><b>{identity}</b><small>{user.role}</small></div>
@@ -148,25 +149,20 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
       </div>
     </aside>
     <div className="stage" inert={drawer||undefined}>
-      <a className="portal-skip" href="#portal-content">Skip to workspace</a>
       <header className="cn-header">
         <div className="flex crumb">
-          <button className="icon desktop" title={compact?"Expand sidebar":"Collapse sidebar"} aria-expanded={!compact} aria-controls="workspace-navigation" aria-label="Toggle sidebar" onClick={() => {
-            collapse(!compact); localStorage.setItem("tli-nav", compact ? "wide" : "compact");
-          }}><PanelLeft size={19}/></button>
+          <button className="icon desktop" title={compact?"Expand sidebar":"Collapse sidebar"} aria-expanded={!compact} aria-controls="workspace-navigation" aria-label="Toggle sidebar" onClick={collapse}><PanelLeft size={19}/></button>
           <button className="icon mobile" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={drawer} onClick={openDrawer}><Menu size={21}/></button>
           <span className="divider"/>
           <div className="portal-heading" aria-live="polite">
-            <small>Productivity <ChevronRight size={12}/> {page===8?"Overview":page>=9?"Operations Management":"CNS Management"}</small>
+            <small>Productivity <ChevronRight size={12}/> {page>=8?"Operations Management":"CNS Management"}</small>
             <h1>{pages.find(p=>p.id===page)?.label}</h1>
           </div>
         </div>
         {actions}
         <div className="flex tools">
-          <button className="icon" aria-label={dark ? "Light mode" : "Dark mode"} onClick={() => {
-            setDark(!dark); localStorage.setItem("tli-theme", dark ? "light" : "dark");
-          }}>{dark ? <Sun size={19}/> : <Moon size={19}/>}</button>
-          <button className="avatar" aria-label="My account" onClick={() => setProfile(true)}>{identity.slice(0,2).toUpperCase()}</button>
+          <ThemeButton dark={dark} toggle={toggleTheme}/>
+          <button className="avatar" title="My account" aria-label="My account" aria-haspopup="dialog" onClick={() => setProfile(true)}>{identity.slice(0,2).toUpperCase()}</button>
         </div>
       </header>
       <main id="portal-content" tabIndex={-1} className="cns-main">
@@ -174,7 +170,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
       </main>
       <nav className="mobile-dock" aria-label="Quick navigation">
         {[
-          {id:hosted?0:8,label:hosted?"Dashboard":"Overview",Icon:LayoutDashboard},
+          {id:hosted?0:8,label:"Dashboard",Icon:LayoutDashboard},
           {id:2,label:"CNS Update",Icon:ClipboardCheck},
           {id:5,label:"Reports",Icon:FileDown}
         ].map(({id,label,Icon})=><button key={id} type="button" aria-current={page===id?"page":undefined} onClick={()=>go(id)}>
@@ -207,11 +203,9 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     {profile && <Dialog title="My account" close={() => setProfile(false)}>
       <div className="profile-identity"><span aria-hidden="true">{identity.slice(0,2).toUpperCase()}</span>
         <div><strong>{identity}</strong><small>{user.role} · T335</small></div></div>
-      <small>Session expires {new Date(user.expires).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</small>
+      <small>Session expires {new Date(user.expires).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"})} IST</small>
       <div className="portal-density"><div><strong>Compact tables</strong><small>Show more rows on larger screens</small></div>
-        <button type="button" role="switch" aria-label="Compact tables" aria-checked={dense} onClick={()=>{
-          setDense(!dense);localStorage.setItem("tli-density",dense?"comfortable":"compact");
-        }}><span/></button></div>
+        <button type="button" role="switch" aria-label="Compact tables" aria-checked={dense} onClick={toggleDensity}><span/></button></div>
       {user.username && <PasswordSettings logout={logout}/>}
       {user.role==="Admin" && <Accounts user={user}/>}
       {logoutError && <p className="error" role="alert">{logoutError}</p>}

@@ -42,29 +42,31 @@ test("SMS verification, role assignment, sign out and restricted sign in",async 
       await page.getByText("Verify and sign in").click();
     };
     await login(admin.phone);
-    await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Dashboard",level:1})).toBeVisible();
     expect(reads).toBe(0);
     await page.getByLabel("My account").click();
-    await page.getByText("Team roles").click();
+    await page.getByText("User Management").click();
     await page.getByLabel("Work email").fill("accounts@example.test");
     await page.getByLabel("Team member mobile").fill("+15555550101");
     await page.getByRole("dialog").getByRole("combobox").selectOption("Accounting");
-    await page.getByText("Save role").click();
+    await page.getByRole("button",{name:"Create user"}).click();
     await expect(page.getByText("Role saved.")).toBeVisible();
+    await page.getByRole("button",{name:"Edit",exact:true}).click();
+    await expect(page.getByRole("dialog").getByRole("combobox")).toHaveValue("Accounting");
     await page.keyboard.press("Escape");
     await page.getByTitle("Sign out").click();
     await expect(page.getByText("Send OTP")).toBeVisible();
     const priorReads=reads;
     await login("+15555550101");
-    await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Dashboard",level:1})).toBeVisible();
     await expect(page.getByTitle("Driver Training")).toHaveCount(0);
     await page.getByLabel("My account").click();
-    await expect(page.getByText("Team roles")).toHaveCount(0);
+    await expect(page.getByText("User Management")).toHaveCount(0);
     expect(reads).toBe(priorReads);
   } finally { rmSync(root,{recursive:true,force:true}); }
 });
 
-test("local admin and read-only user sign in with separate credentials",async ({page})=>{
+test("local admin and operations user sign in with separate credentials",async ({page})=>{
   test.setTimeout(60000);
   const root=mkdtempSync(join(tmpdir(),"tli-local-"));
   const mode=process.env.TLI_LOCAL_LOGIN;
@@ -99,7 +101,7 @@ test("local admin and read-only user sign in with separate credentials",async ({
       await page.locator('input[name="password"]').fill(passwords[i]);
       await page.getByRole("button",{name:"Sign in",exact:true}).click();
       await page.getByLabel("My account").click();
-      await expect(page.getByText("Team roles")).toHaveCount(i===0?1:0);
+      await expect(page.getByText("User Management")).toHaveCount(i===0?1:0);
       await expect(page.getByText("Change password")).toBeVisible();
       await page.getByRole("dialog").getByText("Sign out",{exact:true}).click();
       await expect(page.getByLabel("Username")).toBeVisible();

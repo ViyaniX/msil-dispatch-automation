@@ -12,6 +12,7 @@
   min-width:0; border-radius:13px; min-height:clamp(96px,9cqi,136px); padding:15px 10px;
   box-shadow:var(--shadow); font-size:14px; font-weight:500;
 }
+.ops .dashboard-summary span { font-weight:650 }
 .ops .dashboard-summary strong { font-size:clamp(16px,1.6cqi,20px) }
 .ops .dashboard-summary > div {
   background:linear-gradient(115deg,#2338ba,#111569); color:white; border-color:transparent;
@@ -24,18 +25,18 @@
   background:linear-gradient(150deg,var(--panel) 30%,color-mix(in srgb,var(--accent) 9%,var(--panel)));
   min-height:clamp(116px,10cqi,146px); gap:5px; box-shadow:none;
 }
-.ops .dashboard-stat:has(.fy-info) span { padding-inline:20px }
-.ops .dashboard-stat .fy-info {
+.ops .dashboard-stat:has(.kpi-info) span { padding-inline:20px }
+.ops .dashboard-stat .kpi-info {
   position:absolute; right:2px; top:2px; width:28px; height:28px;
   display:grid; place-items:center; color:var(--muted); background:transparent; border:none; padding:0;
 }
-#fy-reason {
+.ops .kpi-reason {
   margin:auto; max-width:90vw; padding:16px; color:var(--ink); background:var(--panel);
   border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow);
 }
 .ops .dashboard-stat.risk { --accent:var(--bad) }
 .ops .dashboard-stat.unknown { --accent:var(--muted) }
-.ops .dashboard-stat span {
+.ops .dashboard-stat > span:first-child {
   text-transform:uppercase; letter-spacing:.055em; color:var(--muted); font-size:11px; font-weight:700;
 }
 .ops .dashboard-stat strong {
@@ -43,12 +44,17 @@
   font-variant-numeric:tabular-nums; letter-spacing:-.035em;
 }
 .ops .dashboard-stat small { color:var(--muted); font-size:12px }
+.ops .pod-values { display:flex; align-items:center; width:100%; margin-top:4px }
+.ops .pod-values > span { display:grid; flex:1; gap:3px; min-width:0 }
+.ops .pod-values > span + span { border-left:1px solid var(--muted) }
+.ops .pod-values small { white-space:normal }
 .ops button.dashboard-stat:hover, .ops .dashboard-summary button:hover {
   border-color:var(--blue); box-shadow:0 2px 8px #2563eb20;
 }
 @container operations (max-width:760px) {
   .dashboard-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  .dashboard-grid > :last-child, .dashboard-summary > div { grid-column:1/-1 }
+  .dashboard-grid > .pod-stat { grid-column:1/-1; grid-row:2 }
+  .dashboard-summary > div { grid-column:1/-1 }
   .dashboard-summary { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .ops .dashboard-summary > * { min-height:76px; font-size:12px; padding:10px }
   .ops .dashboard-year { margin-inline:auto }
@@ -57,6 +63,6 @@
   .dashboard-grid, .dashboard-summary { gap:8px }
   .ops .dashboard-panel { padding:12px }
   .ops .dashboard-stat { padding:12px 5px }
-  .ops .dashboard-stat span { font-size:10px }
+  .ops .dashboard-stat > span:first-child { font-size:10px }
   .ops .dashboard-stat small { font-size:11px }
 }

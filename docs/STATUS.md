@@ -501,3 +501,8 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 - The dashboard pairs creation progress with created, pending and ERP discrepancy counts. The work queue ranks movements for ready, on-hold and ERP records. On hold means pending and currently ineligible. These are display categories only. Existing summary, activity, filters and drill-downs remain available.
 - Local verification passed with the current working tree. Lint, typecheck and static build succeeded, Vitest passed 110 tests and Playwright passed 13 tests. Simulated Graph and temporary queue tests verified separate Bcc routing. Browser checks covered Bcc persistence and queue switching.
 - No live mail, flow changes or deployment. Before relying on OneDrive Bcc, complete and verify the [Power Automate sender mapping](CNS-CLOUD-MAIL.md#bcc-mapping-for-manual-and-scheduled-reports).
+
+### 29 Dec 2026 — Removed bulk selection
+
+- Removed record checkboxes, page selection, selected-only exports, bulk mismatch approval and the field filter’s Select visible shortcut. Dispatch edits now accept one record per request. Individual reviews, filtered exports, imports and saving individually edited CNS drafts remain available.
+- Local lint, typecheck and static build passed. Vitest passed 110 tests and Playwright passed 13 tests, including checks for rejected multi-record edits, rejected bulk approvals, absent row selectors and working single-record updates. No data migration or deployment. Hosted verification remains pending.

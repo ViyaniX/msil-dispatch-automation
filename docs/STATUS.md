@@ -506,3 +506,10 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 
 - Removed record checkboxes, page selection, selected-only exports, bulk mismatch approval and the field filter’s Select visible shortcut. Dispatch edits now accept one record per request. Individual reviews, filtered exports, imports and saving individually edited CNS drafts remain available.
 - Local lint, typecheck and static build passed. Vitest passed 110 tests and Playwright passed 13 tests, including checks for rejected multi-record edits, rejected bulk approvals, absent row selectors and working single-record updates. No data migration or deployment. Hosted verification remains pending.
+
+### 29 Dec 2026 — Operations Dashboard
+
+- Renamed Overall Overview to Dashboard in the local operations workspace, sidebar, mobile navigation and page search. Added an April–March selector with five recent years and a custom date indicator. Current FY ends at today in IST.
+- The summary covers origin scope, period trips and active dedicated fleet. The nine KPIs use approved monthly SOB as of the end date, internal plans, dispatch, all-period aged PODs, comparable delivery trips and CNS records. Verified damage and returns feeds remain unavailable. No action panel, freight payment, proximity, GPS, training or invoice-to-exit metrics. The billing register remains separate.
+- Local working tree passed lint, typecheck, static build and 110 Vitest tests. A two-worker browser run timed out on the session-expiry alert. All 13 Playwright tests passed with the default single worker, including that check, FY boundary, exclusion checks and responsive navigation. Reviewed synthetic 1440px and 390px screenshots.
+- Dashboard integration shares previously modified workspace files. Review those changes together before release. No deployment or external messages.

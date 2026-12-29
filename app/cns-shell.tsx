@@ -99,6 +99,19 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   return <div className={"shell" + (compact ? " compact" : "") + (drawer ? " drawer" : "")} data-page={page} data-density={dense?"compact":"comfortable"} data-theme={dark ? "dark" : "light"}>
     <a className="portal-skip" href="#portal-content" tabIndex={drawer?-1:0}>Skip to workspace</a>
     {drawer && <button aria-label="Close menu" className="scrim" tabIndex={-1} onClick={() => toggle(false)}/>}
+    <nav className="module-rail" aria-label="Module shortcuts">
+      {[
+        {id:hosted?0:8,label:"Home",Icon:LayoutDashboard},
+        {id:1,label:"Import",Icon:FileUp},
+        {id:6,label:"Dispatch",Icon:Table2},
+        {id:2,label:"CNS",Icon:ClipboardCheck},
+        {id:5,label:"Reports",Icon:ChartNoAxesCombined},
+        {id:7,label:"Email",Icon:Mail},
+        ...hosted?[]:[{id:9,label:"Fleet",Icon:Truck}],
+      ].map(({id,label,Icon})=><button key={id} aria-label={"Go to "+label} aria-current={page===id?"page":undefined} onClick={()=>go(id)}>
+        <Icon size={20}/>{label}
+      </button>)}
+    </nav>
     <aside id="workspace-navigation" ref={drawerRef} role={drawer?"dialog":undefined} aria-modal={drawer?true:undefined} aria-label="Workspace navigation">
       <div className="brand">
         <CompanyLogo/>
@@ -154,6 +167,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           <button className="icon desktop" title={compact?"Expand sidebar":"Collapse sidebar"} aria-expanded={!compact} aria-controls="workspace-navigation" aria-label="Toggle sidebar" onClick={collapse}><PanelLeft size={19}/></button>
           <button className="icon mobile" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={drawer} onClick={openDrawer}><Menu size={21}/></button>
           <span className="divider"/>
+          <span className="suite-section">{page>=8?"Operations Management":"CNS Management"}</span>
           <div className="portal-heading" aria-live="polite">
             <small>Productivity <ChevronRight size={12}/> {page>=8?"Operations Management":"CNS Management"}</small>
             <h1>{pages.find(p=>p.id===page)?.label}</h1>
@@ -166,6 +180,10 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
         </div>
       </header>
       <main id="portal-content" tabIndex={-1} className="cns-main">
+        <div className="suite-heading" aria-live="polite">
+          <small>Productivity <ChevronRight size={12}/> {page>=8?"Operations Management":"CNS Management"}</small>
+          <h1>{pages.find(p=>p.id===page)?.label}</h1>
+        </div>
         {children}
       </main>
       <nav className="mobile-dock" aria-label="Quick navigation">

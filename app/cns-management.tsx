@@ -469,6 +469,15 @@ export default function CnsManagement(session:SessionProps){
         <Dashboard jobs={filtered} open={(name,items)=>{navigate(5);choose(name==="Non Eligible CNS"?20:15);focus({name,keys:new Set(items.map(keyOf))});}}/>
       </>:<>
         {tab===5&&<>
+          <div className="report-tabs" role="group" aria-label="Report categories">
+            {[
+              {label:"Movement reports",ids:[3,4,5,6]},
+              {label:"CNS status",ids:[7,9,20]},
+              {label:"ERP verification",ids:[12,13,18]},
+              {label:"Productivity summary",ids:[15]},
+            ].map(({label,ids})=><button key={label} aria-pressed={ids.includes(report)}
+              onClick={()=>{if(!ids.includes(report))choose(ids[0]);}}>{label}</button>)}
+          </div>
           <section className="panel cn-stack cn-export">
             <div className="cn-tools">
               <label>Report<select value={report} onChange={e=>choose(+e.target.value)}>{reportOptions.map(i=><option key={i} value={i}>{reportNames[i]}</option>)}</select></label>

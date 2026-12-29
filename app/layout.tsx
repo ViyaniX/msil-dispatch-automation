@@ -6,6 +6,7 @@ import "./responsive.css";
 import "./digital.css";
 import "./portal.css";
 import "./workspace.css";
+import "./suite.css";
 
 
 export const metadata: Metadata = {

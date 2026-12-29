@@ -513,3 +513,8 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 - The summary covers origin scope, period trips and active dedicated fleet. The nine KPIs use approved monthly SOB as of the end date, internal plans, dispatch, all-period aged PODs, comparable delivery trips and CNS records. Verified damage and returns feeds remain unavailable. No action panel, freight payment, proximity, GPS, training or invoice-to-exit metrics. The billing register remains separate.
 - Local working tree passed lint, typecheck, static build and 110 Vitest tests. A two-worker browser run timed out on the session-expiry alert. All 13 Playwright tests passed with the default single worker, including that check, FY boundary, exclusion checks and responsive navigation. Reviewed synthetic 1440px and 390px screenshots.
 - Dashboard integration shares previously modified workspace files. Review those changes together before release. No deployment or external messages.
+
+### 29 Dec 2026 — Second Dashboard KPI
+
+- Target vs Achievement now shows official selected FY attainment through the last completed month, including March for closed years. It uses the approved cumulative period when available, otherwise the ratio of summed approved monthly achievements to targets. Missing months and zero targets show a dash with an explanation. The end date determines the FY for custom ranges.
+- Synthetic records produced 462.33% in the weighted calculation test. Local lint, typecheck, static build, 113 Vitest tests and 13 Playwright tests passed. Verified the mobile missing-month message. Actual percentages depend on approved SOB data. No deployment.

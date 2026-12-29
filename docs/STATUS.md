@@ -1,5 +1,11 @@
 # TLI MSIL Digital · 26 December 2026
 
+## 29 December 2026 — Desktop navigation and report categories
+
+- Added a navy header, module shortcuts, collapsible section navigation, report categories and pointer feedback. Preserved mobile navigation and reduced-motion support. The Dashboard retains its selected-origin POD split and approved MTD and FY calculations.
+- Local lint, typecheck and static build passed. All 113 unit tests passed on repeat after an access timeout. Chrome passed 14 of 15 scenarios initially, including keyboard activation, hover and reduced motion. Initial sign-in navigation timed out and both access scenarios passed separately.
+- Local change based on 38f6677. Before publishing, reconcile the concurrent upstream reporting update 5b47cb2, including its additional register, eligibility and ERP options. No deployment or push.
+
 ## Responsive workspace and search development (27 December 2026)
 
 Isolated development branch `development/responsive-ux` based on local `development/business-logic` (610954ad). The existing Transystem palette, logo, light/dark theme, screen labels, permissions, filters, export behavior, CNS/ERP business rules and mail/database services are unchanged. No production deployment was requested or performed.

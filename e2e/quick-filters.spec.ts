@@ -38,6 +38,11 @@ test("operations and CNS shortcuts keep the selected cohort and show custom date
   await button("CNS dashboard").click();
   await expect(button("TVPB")).toHaveAttribute("aria-pressed","true");
   await expect(button("Total CNS Requirements 1")).toBeVisible();
+  await expect(button("On hold 1")).toHaveAttribute("aria-pressed","true");
+  await button("ERP 0").click();
+  await expect(page.getByText("No work in this queue")).toBeVisible();
+  await button("On hold 1").click();
+  await expect(button("Pending eligibility")).toBeVisible();
   await page.setViewportSize({width:1280,height:800});
   const hintFits=await page.getByLabel("Search CNS",{exact:true}).evaluate((input:HTMLInputElement)=>{
     const style=getComputedStyle(input);
@@ -73,4 +78,28 @@ test("operations and CNS shortcuts keep the selected cohort and show custom date
   await button("Pending POD").click();
   await expect(page.getByText(/POD ageing covers all dispatch periods/)).toBeVisible();
   await expect(from).toHaveCount(0);
+});
+
+test("Admin can save Bcc and see it again without submitting mail",async({page})=>{
+  const user={email:"admin@example.test",role:"Admin",expires:Date.now()+120000};
+  const config={enabled:false,ready:false,version:0,to:"billing@example.test",cc:"",bcc:"",subject:"Test",status:""};
+  let sends=0;
+  await page.route("**/api/**",route=>{
+    const command=route.request().postDataJSON()??{};
+    if(command.op==="outlookSend")sends++;
+    if(command.op==="outlookSave"){config.bcc=command.bcc;config.version++;}
+    return route.fulfill({json:route.request().url().endsWith("/session")?{user,localLogin:true,setup:false}:
+      command.op?.startsWith("outlook")?config:{state:initial(),rows:[],rights:{role:user.role}}});
+  });
+  page.on("dialog",dialog=>dialog.accept());
+  await page.goto("/");
+  const mail=page.getByRole("button",{name:"CNS Email Reporting",exact:true});
+  await mail.click();
+  await page.getByLabel("Bcc",{exact:true}).fill("audit@example.test");
+  await page.getByRole("button",{name:"Save Outlook settings"}).click();
+  await expect(page.getByText(/Outlook settings saved/)).toBeVisible();
+  await page.reload();
+  await mail.click();
+  await expect(page.getByLabel("Bcc",{exact:true})).toHaveValue("audit@example.test");
+  expect(sends).toBe(0);
 });

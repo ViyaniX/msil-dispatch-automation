@@ -1,5 +1,5 @@
 import {fiscalAchievement} from "../lib/fiscal-achievement";
-import {Gauge} from "lucide-react";
+import {Gauge,Info} from "lucide-react";
 import {fiscal,official,type Ledger,type Snapshot} from "../lib/monthly";
 import type {targetReport} from "../lib/operations";
 import type {overviewCns} from "../lib/overall-overview";
@@ -30,9 +30,11 @@ type Props={
 };
 const count=(n:number)=>n.toLocaleString("en-IN");
 const percent=(n:number|null)=>n===null?"—":n.toFixed(2)+"%";
-function Kpi({title,value,detail,open,risk}:{title:string;value:string;detail:string;open?:()=>void;risk?:boolean}){
+function Kpi({title,value,detail,open,risk,reason}:{reason?:string;title:string;value:string;detail:string;open?:()=>void;risk?:boolean}){
   const style="dashboard-stat"+(value==="—"?" unknown":risk?" risk":"");
-  const body=<><span>{title}</span><strong>{value}</strong><small>{detail}</small></>;
+  const body=<><span>{title}</span><strong>{value}</strong><small>{detail}</small>
+    {reason&&<><button type="button" className="fy-info" aria-label="Why is FY achievement unavailable?" popoverTarget="fy-reason" title={reason}><Info size={15}/></button>
+      <div id="fy-reason" popover="auto">{reason}</div></>}</>;
   return open?<button className={style} onClick={open}>{body}</button>:<div className={style}>{body}</div>;
 }
 
@@ -56,7 +58,7 @@ export function DashboardKpis({work,today,to,origin,plan,cns,trips,comparable,on
           detail={"Official SOB · "+month+(!sob?" · No approved snapshot":!sob.target?" · Zero target":" · "+sob.groups+" groups")}
           risk={sob?.attainment!=null&&sob.attainment<100}/>
         <Kpi title="Target vs Achievement" value={percent(fy.attainment)}
-          detail={"Achievement % for Selected FY (till last month)"+(fy.reason?" · "+fy.reason:"")}
+          detail="Achievement % for Selected FY (till last month)" reason={fy.reason}
           risk={fy.attainment!==null&&fy.attainment<100}/>
         <Kpi title="Confirmed dispatch" value={count(plan.actual)} detail="CBUs in selected period" open={()=>show(10)}/>
         <Kpi title="Pending PODs > 30 days" value={count(agedBid+agedTvpb)} risk={agedBid+agedTvpb>0}

@@ -19,10 +19,19 @@
 .ops .dashboard-panel h3 { display:flex; align-items:center; gap:9px; font-size:18px }
 .dashboard-panel h3 svg { color:var(--blue) }
 .ops .dashboard-stat {
-  --accent:var(--good);
+  position:relative; --accent:var(--good);
   border-color:color-mix(in srgb,var(--accent) 35%,var(--panel));
   background:linear-gradient(150deg,var(--panel) 30%,color-mix(in srgb,var(--accent) 9%,var(--panel)));
   min-height:clamp(116px,10cqi,146px); gap:5px; box-shadow:none;
+}
+.ops .dashboard-stat:has(.fy-info) span { padding-inline:20px }
+.ops .dashboard-stat .fy-info {
+  position:absolute; right:2px; top:2px; width:28px; height:28px;
+  display:grid; place-items:center; color:var(--muted); background:transparent; border:none; padding:0;
+}
+#fy-reason {
+  margin:auto; max-width:90vw; padding:16px; color:var(--ink); background:var(--panel);
+  border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow);
 }
 .ops .dashboard-stat.risk { --accent:var(--bad) }
 .ops .dashboard-stat.unknown { --accent:var(--muted) }

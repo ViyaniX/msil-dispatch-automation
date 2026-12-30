@@ -22,8 +22,8 @@ import {Dialog,Empty,message} from "./ui";
 import {ImportCentre,Masters,request,type Workspace,type Save} from "./cns-import";
 import {SourceData} from "./cns-sources";
 import {SecondaryTools} from "./cns-secondary";
-import Dashboard from "./cns-dashboard";
-import type {ActivityRecord} from "../lib/cns-dashboard-metrics";
+import Dashboard, {type ActivitySnapshot} from "./cns-dashboard";
+import {activityWindow,type ActivityRecord} from "../lib/cns-dashboard-metrics";
 import {currentMonthIST,displayCell,displayDate,enteredDate,istDay,monthRange,monthLabel,selectedMonth} from "../lib/cns-model";
 import {fiscal,fyMonths,fyName} from "../lib/monthly";
 import {CnsDate} from "./cns-date";
@@ -144,9 +144,10 @@ async function printReports(list:Sheet[],at:number){
 export default function CnsManagement(session:SessionProps){
   const [dispatchView,setDispatchView]=useState(8);
   const [staging,setStaging]=useState<"import"|"results"|null>(null);
-  const [startup,setStartup]=useState<{jobs:Job[];month:string;queryMs:number;readyMs:number}>();
+  const [startup,setStartup]=useState<{jobs:Job[];month:string;queryMs:number;readyMs:number;activity?:ActivitySnapshot}>();
   const [needFull,setNeedFull]=useState(!hosted);
-  const [warmMs,setWarmMs]=useState<number>();
+  const [activitySnapshot,setActivitySnapshot]=useState<ActivitySnapshot>();
+  const [refreshing,setRefreshing]=useState(false);
   const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
   const [now,clock]=useState(()=>Date.now()),[refresh,reload]=useState(0),[busy,wait]=useState(false);
   const [q,search]=useState(""),[range,setRange]=useState<{from:string;to:string}>(),[chosenBasis,date]=useState(heads.indexOf("Dispatch Date"));
@@ -188,29 +189,34 @@ export default function CnsManagement(session:SessionProps){
   // The full snapshot warms separately after the first paint; never use partial records for writes.
   const monthStart=currentMonthIST(now).from;
   useEffect(()=>{
-    if(!hosted)return;
+    if(!hosted||needFull||data)return;
     let live=true;
-    request<{jobs:Job[];month:string;queryMs:number;readyMs:number}>({op:"dashboardStart",monthStart})
-      .then(preview=>{if(live){setWarmMs(undefined);setStartup(preview);}})
+    request<{jobs:Job[];month:string;queryMs:number;readyMs:number;activity?:ActivitySnapshot}>({op:"dashboardStart",monthStart})
+      .then(preview=>{if(live){setStartup(preview);setActivitySnapshot(preview.activity);clock(Date.now());}})
       .catch(()=>{if(live)setNeedFull(true);});
     return ()=>{live=false;};
-  },[refresh,monthStart]);
+  },[refresh,monthStart,needFull,data]);
   // Warm the complete authorized snapshot after the fast dashboard paints.
   // This is read-only: the ordinary full-load path still owns any business updates.
   useEffect(()=>{
-    if(!hosted||!startup||needFull)return;
+    if(!hosted||!startup||needFull||data)return;
+    const initialActivity=startup.activity;
     let live=true;
-    const timer=setTimeout(()=>{
-      if(document.hidden)return;
-      const started=performance.now();
-      void request<Workspace>({op:"read"}).then(()=>{
-        if(live)setWarmMs(performance.now()-started);
-      }).catch(()=>{ /* Explicit navigation can retry an unavailable read. */ });
-    },150);
-    return ()=>{live=false;clearTimeout(timer);};
-  },[startup,needFull]);
+    let loading=false;
+    function warm(){
+      if(document.hidden||loading)return;
+      loading=true;
+      void request<Workspace>({op:"read"}).then(async workspace=>{
+        const activity=Date.now()-(initialActivity?.checked??0)>15000?await loadActivity().catch(()=>undefined):initialActivity;
+        if(live){set(workspace);if(activity)setActivitySnapshot(activity);clock(Date.now());}
+      }).catch(e=>{if(live)fail(message(e));}).finally(()=>{loading=false;});
+    }
+    const timer=setTimeout(warm,100);
+    document.addEventListener("visibilitychange",warm);
+    return ()=>{live=false;clearTimeout(timer);document.removeEventListener("visibilitychange",warm);};
+  },[startup,needFull,data]);
   // Fetch the spreadsheet module without blocking page or report rendering.
-  const exportReady=warmMs!==undefined||!!data;
+  const exportReady=!!data;
   useEffect(()=>{
     if(!exportReady)return;
     const timer=setTimeout(()=>{
@@ -226,9 +232,14 @@ export default function CnsManagement(session:SessionProps){
     if(!needFull)return;
     let live=true;
     async function load(){
+      setRefreshing(true);
       let v:Workspace;
-      try{v=await request<Workspace>({op:"read"});}
-      catch(e){if(live)fail(message(e));return;}
+      let activity:ActivitySnapshot|undefined;
+      try{
+        const activityRead=hosted&&tab===0?loadActivity().catch(()=>undefined):Promise.resolve(undefined);
+        [v,activity]=await Promise.all([request<Workspace>({op:"read"}),activityRead]);
+      }
+      catch(e){if(live){fail(message(e));setRefreshing(false);}return;}
       if(!live)return;
       const {state,rights}=v;
       if((rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&pendingDirectTrips(state).size){
@@ -237,11 +248,16 @@ export default function CnsManagement(session:SessionProps){
           if(live)notify(v.state.logs[0].updated+" direct dealer trips assigned to MSIL 1068.");
         }catch(e){if(live)fail(message(e));}
       }
-      if(live)set(v);
+      if(live){set(v);setActivitySnapshot(activity);clock(Date.now());setRefreshing(false);}
     }
     void load();
     return ()=>{live=false;};
   },[refresh,needFull]);
+  async function loadActivity():Promise<ActivitySnapshot>{
+    const {from,to}=activityWindow("Last 24h",Date.now());
+    const rows=await request<ActivityRecord[]>({op:"recordedActivity",from,to});
+    return {key:"recorded|"+from+"|"+to,rows,checked:Date.now()};
+  }
   const hasWorkspace=!!data;
   useEffect(()=>{
     if(!hasWorkspace||tab!==6||edited)return;
@@ -260,12 +276,13 @@ export default function CnsManagement(session:SessionProps){
   const cnsView=tab===0||tab===2||tab===4||tab===5;
   const jobs=data?.state.jobs;
   const list=useMemo(()=>jobs?Object.values(jobs).filter(j=>j.active):[],[jobs]);
-  const suggest=useMemo(()=>data&&cnsView?cnsDateDefaults(data.state):()=>"",[data,cnsView]);
+  const suggest=useMemo(()=>data&&(tab===2||!!opened)?cnsDateDefaults(data.state):()=>"",[data,tab,opened]);
+  const plainDashboard=tab===0&&basis===heads.indexOf("Dispatch Date")&&!q.trim()&&!Object.values(active).some(v=>v.length)&&!showFilters&&!showColumns;
   const index=useMemo(()=>{
-    if(!cnsView)return new Map<Job,ReturnType<typeof values>>();
+    if(!cnsView||plainDashboard)return new Map<Job,ReturnType<typeof values>>();
     const podDate=data&&podView?primaryPodDates(data.state):undefined;
     return new Map(list.map(j=>[j,values(j,data!.state.settings,0,podDate)]));
-  },[data,list,podView,cnsView]);
+  },[data,list,podView,cnsView,plainDashboard]);
   const currentFY=fiscal(istDay(now).slice(0,7));
   const firstFY=2026;
   const years=Array.from({length:currentFY-firstFY+1},(_,i)=>currentFY-i);
@@ -277,13 +294,14 @@ export default function CnsManagement(session:SessionProps){
   const searchIndex=useMemo(()=>searchTextIndex(index),[index]);
   const filtered=useMemo(()=>{
     if(!cnsView)return [];
+    if(plainDashboard)return list.filter(j=>{const day=String(j.dispatch??"").slice(0,10);return (!from||day>=from)&&(!to||!!day&&day<=to);});
     const terms=searchTermsFor(q.trim(),[]);
     return list.filter(j=>{
       const row=index.get(j)!,day=String(row[basis]).slice(0,10);
       return (!from||day>=from)&&(!to||!!day&&day<=to)&&
         matchesSearch(searchIndex.get(j)!,terms)&&controls.matches(j);
     });
-  },[q,from,to,basis,index,list,controls,searchIndex,cnsView]);
+  },[q,from,to,basis,index,list,controls,searchIndex,cnsView,plainDashboard]);
   const exceptions=tab===4,update=tab===2;
   const ordered=useMemo(()=>tab===2||tab===4||tab===5?filtered.filter(j=>{
     if(drill&&!drill.keys.has(keyOf(j)))return false;
@@ -311,24 +329,58 @@ export default function CnsManagement(session:SessionProps){
     choose(9);scope("Filtered");focus({name,keys:new Set(items.map(j=>businessKey(j.trip,j.code)))});
     setBulkOpen(false);setStaging(null);toggleFilters(false);toggleColumns(false);view(5);setNeedFull(true);
   }
+  const count=Object.values(active).flat().length;
+  function filterBar(complete:boolean){
+    return <section className="panel quick-filters cn-filterbar" aria-label="CNS filters" aria-busy={!complete||refreshing}>
+        <div className="filter-inputs" inert={!complete}>
+        <div className="cn-search"><Search size={15}/><input aria-label="Search CNS" title="Search trip, load, carrier, CNS or dealer" placeholder="Trip or CNS" type="search" value={q} onChange={e=>{search(e.target.value);go(0);}}/></div>
+        {update&&<label>Status<select aria-label="CNS status" value={stage} onChange={e=>{showStage(e.target.value);go(0);}}><option>Pending CNS</option><option>CNS Created</option><option>All statuses</option></select></label>}
+        <label>Date basis<select aria-label="CNS date basis" value={basis} onChange={e=>{(secondaryView||movement==="Secondary"?setSecondaryBasis:podView?setOnwardBasis:date)(+e.target.value);go(0);}}>{[3,4,cnsDate,24].map(k=><option key={k} value={k}>{headings[k]}</option>)}</select></label>
+        {tab===0&&<label>Month<select aria-label="Dashboard month" title="Filter by month" value={month} onChange={e=>{
+          const value=e.target.value;
+          setRange(value?monthRange(value):{from:"",to:""});
+          focus(undefined);go(0);
+        }}>
+          <option value="">All months</option>
+          {month==="custom"&&<option value="custom" disabled>Custom dates</option>}
+          {years.map(y=><optgroup key={y} label={"FY "+fyName(y)}>
+            {fyMonths(y).map(m=><option key={m} value={m}>{monthLabel(m)}</option>)}
+          </optgroup>)}
+        </select></label>}
+        <DateFields from={from} to={to} change={next=>{setRange(next);go(0);}}/>
+        <div className="filter-actions">
+          <button type="button" className="outline" aria-expanded={showFilters} aria-controls="cn-filter-fields" onClick={()=>toggleFilters(!showFilters)}><SlidersHorizontal size={15}/>Filters{count?" ("+count+")":""}</button>
+          <button className="link" onClick={clearFilters}>Clear filters</button>
+        </div>
+        </div>
+        <div className="filter-shortcuts" inert={!complete}>
+          <PeriodShortcuts calendarMonth today={istDay(now)} from={from} to={to} change={next=>{
+            const current=currentMonthIST(now);
+            setRange(next.from===current.from&&next.to===current.to?undefined:next);focus(undefined);go(0);
+          }}/>
+          {!update&&<OriginShortcuts value={active["Dispatched From"]?.join(",")??""}
+            change={origin=>{filter({...active,"Dispatched From":origin?[origin]:[]});go(0);}}/>}
+          <small role="status">{complete?`${(tab===0?filtered:tab===5?exportList:ordered).length.toLocaleString("en-IN")} of ${list.length.toLocaleString("en-IN")} ${list.length===1?"requirement":"requirements"}`:`${startup?.jobs.length.toLocaleString("en-IN")??""} requirements · Loading filters…`}</small>
+        </div>
+      {refreshing&&complete&&<small role="status">Refreshing dashboard…</small>}
+      {!complete&&error&&<button className="link" onClick={()=>{fail("");setNeedFull(true);reload(n=>n+1);}}>Retry full filters</button>}
+      </section>;
+  }
   if(!data)return <CnsShell {...session} page={tab} navigate={i=>{
     view(i);focus(undefined);if(i!==0){setNeedFull(true);if(error){fail("");reload(n=>n+1);}}
   }} actions={<div className="cn-actions">
-    <button className="icon" aria-label="Reload CNS" title="Refresh" onClick={()=>{fail("");setStartup(undefined);reload(n=>n+1);}}><RefreshCw size={15}/></button>
+    <button className="icon" aria-label="Reload CNS" title="Refresh" disabled={refreshing} onClick={()=>{fail("");setNeedFull(true);reload(n=>n+1);}}><RefreshCw size={15}/></button>
     {tab===0&&<button className="outline" onClick={()=>{choose(2);scope("Filtered");focus(undefined);view(5);setNeedFull(true);}}><Download size={15}/>Export</button>}
   </div>}>
     {error&&<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>}
     {startup&&startup.month===monthStart.slice(0,7)&&tab===0?<div className="cn cn-stack">
-      <section className="panel cn-tools">
-        <strong>{monthLabel(startup.month)} · Dispatch Date</strong>
-        <small role="status">Dashboard query {Math.round(startup.queryMs)} ms · Data ready {Math.round(startup.readyMs)} ms{warmMs!==undefined?" · All sections prepared "+(warmMs/1000).toFixed(1)+" s":""}</small>
-        <button className="outline" disabled={needFull&&!error} onClick={()=>{fail("");setNeedFull(true);if(error)reload(n=>n+1);}}><SlidersHorizontal size={15}/>{needFull&&!error?"Loading full workspace…":"All dates & filters"}</button>
-      </section>
-      <Dashboard jobs={startup.jobs} now={now} revision={refresh} openActivity={openActivity} open={(name,items)=>{choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});scope("Filtered");view(5);setNeedFull(true);}}/>
+      {filterBar(false)}
+      <Dashboard jobs={startup.jobs} now={now} revision={refresh} activitySnapshot={activitySnapshot} openActivity={openActivity} open={(name,items)=>{choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});scope("Filtered");view(5);setNeedFull(true);}}/>
     </div>:!error&&<div className="loading" role="status" aria-label="Loading workspace"><div/><div/></div>}
     </CnsShell>;
   const {state,rights}=data,s=state.settings;
   const save=async(cmd:Command)=>{
+    if(refreshing)throw new Error("Workspace is refreshing. Please retry shortly.");
     const result=await request<Workspace>({version:state.version,...cmd});
     if(cmd.op==="manual"||cmd.op==="correct")edit(previous=>{
       const remaining={...previous};
@@ -336,7 +388,7 @@ export default function CnsManagement(session:SessionProps){
       return remaining;
     });
     const log=result.state.logs[0];
-    set(result);clock(Date.parse(log.at));
+    setActivitySnapshot(undefined);set(result);clock(Date.now());
     const summary=cmd.op==="repairSecondaryDates"?log.updated+" dispatch dates corrected · "+log.ignored+" protected or unmatched records skipped":cmd.op==="approveMismatchField"?log.updated+" field approvals · "+log.matched+" ERP matched · "+log.unmatched+" still have differences":cmd.op==="review"?(log.matched?"Review saved. ERP matched.":"Review saved. Differences remain.") :cmd.source==="IMP-06"&&log.filled!==undefined
       ?"ERP reconciliation complete · "+log.filled+" filled · "+log.held+" held for review"
       :cmd.op==="export"?"Prepared "+cmd.file:cmd.op==="verify"?"Reconciliation complete":log.status==="Review"?"Saved with issues to review":"Saved";
@@ -349,6 +401,7 @@ export default function CnsManagement(session:SessionProps){
     toggleFilters(false);
   }
   function navigate(i:number){
+    if(i!==0&&!needFull)setNeedFull(true);
     if(i===0&&drill?.name.startsWith("CNS Created · ")){date(heads.indexOf("Dispatch Date"));setRange(undefined);}
     setBulkOpen(false);setStaging(null);setDispatchView(8);setMovement("");
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
@@ -394,7 +447,6 @@ export default function CnsManagement(session:SessionProps){
   const visible=secondaryView?secondaryCols:regularCols,columns=secondaryView?setSecondaryCols:setRegularCols;
   const priority=update?[14,15,cnsDate,cnsNumber,cnsStatus].filter(k=>visible.includes(k)):[14,8,cnsNumber,cnsDate,erpColumn];
   const displayed=[...new Set([...priority,...visible,...(drill?.name==="Non Eligible CNS"?[dependenciesColumn,heads.indexOf("Freight Source")]:[])])];
-  const count=Object.values(active).flat().length;
   const {labels,source:rawData}=controls;
   function cell(j:Job,k:number,i:number){
     const key=keyOf(j),draft=drafts[key];
@@ -443,9 +495,9 @@ export default function CnsManagement(session:SessionProps){
   return <CnsShell {...session} page={tab} navigate={navigate} actions={
       <div className="cn-actions"><time className="business-day" dateTime={istDay(now)}>
         {displayDate(istDay(now)).replaceAll("-"," ")} · FY {fyName(currentFY)}
-      </time><button className="icon" aria-label="Reload CNS" title="Refresh"  onClick={()=>{
+      </time><button className="icon" aria-label="Reload CNS" title="Refresh" disabled={refreshing} onClick={()=>{
         if(Object.keys(drafts).length&&!confirm("Discard unsaved entries and reload?"))return;
-        edit({});fail("");set(undefined);setStartup(undefined);setNeedFull(!hosted||tab!==0);reload(n=>n+1);
+        edit({});fail("");setNeedFull(true);reload(n=>n+1);
       }}><RefreshCw size={15}/></button>
       {(tab===1||exceptions)&&verifyAllowed&&<button className="primary" disabled={busy} onClick={async()=>{
         if(!confirm("Recheck saved CNS against stored ERP data? Enabled Outlook automation may submit newly matched records."))return;
@@ -489,38 +541,7 @@ export default function CnsManagement(session:SessionProps){
       </div>}
       {secondaryView&&<SecondaryTools compact {...data} save={save} locked={busy||!!Object.keys(drafts).length}/>}
       {tab===5&&mode==="All"?<div className="report-scope" role="status">Showing all active records for this report. <button className="link" onClick={()=>{scope("Filtered");go(0);}}>Restore filters</button></div>:<>
-      <section className="panel quick-filters cn-filterbar" aria-label="CNS filters">
-        <div className="filter-inputs">
-        <div className="cn-search"><Search size={15}/><input aria-label="Search CNS" title="Search trip, load, carrier, CNS or dealer" placeholder="Trip or CNS" type="search" value={q} onChange={e=>{search(e.target.value);go(0);}}/></div>
-        {update&&<label>Status<select aria-label="CNS status" value={stage} onChange={e=>{showStage(e.target.value);go(0);}}><option>Pending CNS</option><option>CNS Created</option><option>All statuses</option></select></label>}
-        <label>Date basis<select aria-label="CNS date basis" value={basis} onChange={e=>{(secondaryView||movement==="Secondary"?setSecondaryBasis:podView?setOnwardBasis:date)(+e.target.value);go(0);}}>{[3,4,cnsDate,24].map(k=><option key={k} value={k}>{headings[k]}</option>)}</select></label>
-        {tab===0&&<label>Month<select aria-label="Dashboard month" title="Filter by month" value={month} onChange={e=>{
-          const value=e.target.value;
-          setRange(value?monthRange(value):{from:"",to:""});
-          focus(undefined);go(0);
-        }}>
-          <option value="">All months</option>
-          {month==="custom"&&<option value="custom" disabled>Custom dates</option>}
-          {years.map(y=><optgroup key={y} label={"FY "+fyName(y)}>
-            {fyMonths(y).map(m=><option key={m} value={m}>{monthLabel(m)}</option>)}
-          </optgroup>)}
-        </select></label>}
-        <DateFields from={from} to={to} change={next=>{setRange(next);go(0);}}/>
-        <div className="filter-actions">
-          <button type="button" className="outline" aria-expanded={showFilters} aria-controls="cn-filter-fields" onClick={()=>toggleFilters(!showFilters)}><SlidersHorizontal size={15}/>Filters{count?" ("+count+")":""}</button>
-          <button className="link" onClick={clearFilters}>Clear filters</button>
-        </div>
-        </div>
-        <div className="filter-shortcuts">
-          <PeriodShortcuts calendarMonth today={istDay(now)} from={from} to={to} change={next=>{
-            const current=currentMonthIST(now);
-            setRange(next.from===current.from&&next.to===current.to?undefined:next);focus(undefined);go(0);
-          }}/>
-          {!update&&<OriginShortcuts value={active["Dispatched From"]?.join(",")??""}
-            change={origin=>{filter({...active,"Dispatched From":origin?[origin]:[]});go(0);}}/>}
-          <small role="status">{(tab===0?filtered:preview).length.toLocaleString("en-IN")} of {list.length.toLocaleString("en-IN")} {list.length===1?"requirement":"requirements"}</small>
-        </div>
-      </section>
+      {filterBar(true)}
       {from&&to&&from>to&&<p role="alert" className="error">The start date is later than the end date. <button className="link" onClick={()=>setRange({from:to,to:from})}>Swap dates</button></p>}
       {showFilters&&<FieldFilters data={controls} list={list} field={field} select={setField} active={active} change={v=>{filter(v);go(0);}} close={()=>toggleFilters(false)}/>}
       {!!count&&<div className="filter-tags">{Object.entries(active).flatMap(([key,values])=>values.length>4?
@@ -536,7 +557,7 @@ export default function CnsManagement(session:SessionProps){
         <button className="primary" onClick={()=>navigate(1)}>Open CNS Data Import <ChevronRight size={15}/></button></section>
         :!filtered.length&&<section className="panel cn-start"><Search size={20}/><div><h3>No trips match these filters</h3><p>Check the date range or show all {list.length.toLocaleString("en-IN")} requirements.</p></div>
           <button className="outline" onClick={clearFilters}>Show all dates and trips</button></section>}
-        <Dashboard jobs={filtered} activityJobs={list} now={now} revision={state.version} openActivity={openActivity} open={(name,items)=>{navigate(5);choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});}}/>
+        <Dashboard jobs={filtered} activityJobs={list} now={now} revision={state.version} activitySnapshot={activitySnapshot} openActivity={openActivity} open={(name,items)=>{navigate(5);choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});}}/>
       </>:<>
         {tab===5&&<>
           {movement&&mode==="Filtered"&&<button className="link report-movement" onClick={()=>{setMovement("");go(0);}}>Movement · {movement} <X size={14}/></button>}

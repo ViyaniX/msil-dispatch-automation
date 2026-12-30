@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type Role, type Session } from "../lib/permissions";
 import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
 import {currentMonthIST,dateValid,type Job} from "../lib/cns-model";
+import {activityWindow,type ActivityRecord} from "../lib/cns-dashboard-metrics";
 import {readHostedWorkspace,readWorkspaceMeta,sameRights,applyExportAudit,type HostedWorkspace} from "../lib/cns-paged-read";
 
 const organization = process.env.NEXT_PUBLIC_TLI_ORG_ID;
@@ -9,17 +10,28 @@ let client: SupabaseClient | undefined;
 let snapshot:HostedWorkspace|undefined;
 let snapshotOwner="";
 let workspaceFlight:{owner:string;actor:string;expiry:number;marker:object;result:Promise<HostedWorkspace>}|undefined;
-type DashboardPreview={jobs:Job[];month:string;rights:{actor:string;role:string};queryMs:number;readyMs:number};
+type DashboardPreview={jobs:Job[];month:string;rights:{actor:string;role:string};queryMs:number;readyMs:number;activity?:{key:string;rows:ActivityRecord[];checked:number}};
 type PreviewFlight={owner:string;expiry:number;month:string;started:number;result:Promise<DashboardPreview|undefined>};
 let previewFlight:PreviewFlight|undefined;
 function clearSnapshot(){snapshot=undefined;snapshotOwner="";previewFlight=undefined;workspaceFlight=undefined;}
 async function queryDashboard(owner:string,month:string,started:number):Promise<DashboardPreview>{
   const begin=performance.now();
-  const {data,error}=await connect().rpc("cns_dashboard_start",{organization,month_start:month});
+  const {from,to}=activityWindow("Last 24h",Date.now());
+  const [dashboard,activity]=await Promise.all([
+    connect().rpc("cns_dashboard_start",{organization,month_start:month}),
+    queryRecordedActivity(owner,from,to).then(rows=>({key:"recorded|"+from+"|"+to,rows,checked:Date.now()})).catch(()=>undefined),
+  ]);
+  const {data,error}=dashboard;
   if(error)throw new Error("Quick dashboard unavailable.");
   if(!data||data.rights?.actor!==owner||!["Admin","Operations"].includes(data.rights.role)||
      data.month!==month.slice(0,7)||!Array.isArray(data.jobs))throw new Error("Invalid dashboard response.");
-  return {...data,queryMs:performance.now()-begin,readyMs:performance.now()-started};
+  return {...data,activity,queryMs:performance.now()-begin,readyMs:performance.now()-started};
+}
+async function queryRecordedActivity(actor:string,from:string,to:string):Promise<ActivityRecord[]>{
+  const {data,error}=await connect().rpc("cns_recorded_activity",{organization,from_day:from,to_day:to});
+  if(error||data?.actor!==actor||!Array.isArray(data.rows))
+    throw new Error("Recorded CNS activity unavailable. Retry.");
+  return data.rows;
 }
 function connect() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -129,10 +141,7 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     const {from,to}=input;
     if(typeof from!=="string"||typeof to!=="string"||!dateValid(from)||!dateValid(to)||from>to||Date.parse(to)-Date.parse(from)>86400000)
       throw new Error("Invalid recorded activity dates.");
-    const {data,error}=await connect().rpc("cns_recorded_activity",{organization,from_day:from,to_day:to});
-    if(error||data?.actor!==active.user.id||!Array.isArray(data.rows))
-      throw new Error("Recorded CNS activity unavailable. Retry.");
-    return data.rows;
+    return queryRecordedActivity(active.user.id,from,to);
   }
   if(url==="workspace"&&input.action==="cns"&&input.op==="creationActivity"){
     const {data:{session:active}}=await connect().auth.getSession();

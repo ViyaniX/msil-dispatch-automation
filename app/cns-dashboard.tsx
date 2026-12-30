@@ -150,10 +150,11 @@ function Priorities({counts,groups,open}:{counts:Counts;groups:Movements;open:Op
 }
 
 type OpenActivity=(title:string,items:ActivityRecord[])=>void;
-function Activity({jobs,open,now,revision}:{jobs:Job[];open:OpenActivity;now:number;revision:number}){
+export type ActivitySnapshot={key:string;rows:ActivityRecord[];checked:number};
+function Activity({jobs,open,now,revision,seed}:{jobs:Job[];open:OpenActivity;now:number;revision:number;seed?:ActivitySnapshot}){
   const [table,setTable]=useState(false);
   const [period,setPeriod]=useState<ActivityPeriod>("Last 24h");
-  const [remote,setRemote]=useState<{key:string;rows:ActivityRecord[];checked:number}>();
+  const [remote,setRemote]=useState<ActivitySnapshot>();
   const [failure,setFailure]=useState<{key:string;message:string}>();
   const [retry,setRetry]=useState(0);
   const {from,to}=activityWindow(period,now);
@@ -172,13 +173,14 @@ function Activity({jobs,open,now,revision}:{jobs:Job[];open:OpenActivity;now:num
       }catch{if(live)setFailure({key,message:"Activity could not be refreshed."});}
       finally{busy=false;}
     }
-    void refresh();
+    if(seed?.key!==key||Date.now()-seed.checked>15000||retry>0)void refresh();
     const timer=setInterval(refresh,60000);
     window.addEventListener("focus",refresh);
     document.addEventListener("visibilitychange",refresh);
     return ()=>{live=false;clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
-  },[from,to,key,retry,revision,recorded]);
-  const rows=hosted||recorded?(remote?.key===key?remote.rows:undefined):jobs;
+  },[from,to,key,retry,revision,recorded,seed]);
+  const current=remote?.key===key&&(!seed||seed.key!==key||remote.checked>=seed.checked)?remote:seed?.key===key?seed:undefined;
+  const rows=hosted||recorded?current?.rows:jobs;
   const buckets=useMemo(()=>rows?creationActivity(rows,period,now):[],[rows,period,now]);
   const totals=buckets.map(b=>b.primary.length+b.secondary.length);
   const primary=buckets.reduce((sum,b)=>sum+b.primary.length,0);
@@ -207,7 +209,7 @@ function Activity({jobs,open,now,revision}:{jobs:Job[];open:OpenActivity;now:num
       <div><small><i className="ci-dot ci-secondary"/>Secondary</small><strong>{number(secondary)}</strong></div>
     </div>
     <div className="activity-window activity-detail">
-      <span>{(hosted||recorded)&&remote?"Updated "+activityClock(remote.checked)+" IST":"Based on CNS document dates"}</span>
+      <span>{(hosted||recorded)&&current?"Updated "+activityClock(current.checked)+" IST":"Based on CNS document dates"}</span>
       <button type="button" className="link activity-toggle" aria-pressed={table} onClick={()=>setTable(!table)}>
         {table?<><ChartColumn size={15}/>Show chart</>:<><Table2 size={15}/>View table</>}
       </button>
@@ -313,13 +315,13 @@ function Summary({counts,groups,open}:{counts:Counts;groups:Movements;open:OpenR
   </section>;
 }
 
-export default function Dashboard({jobs,activityJobs=jobs,open,openActivity,now,revision=0}:{jobs:Job[];activityJobs?:Job[];open:OpenRecords;openActivity:OpenActivity;now:number;revision?:number}){
+export default function Dashboard({jobs,activityJobs=jobs,open,openActivity,now,revision=0,activitySnapshot}:{jobs:Job[];activityJobs?:Job[];open:OpenRecords;openActivity:OpenActivity;now:number;revision?:number;activitySnapshot?:ActivitySnapshot}){
   const counts=useMemo(()=>dashboardCounts(jobs),[jobs]);
   const groups=useMemo(()=>dashboardMovements(jobs),[jobs]);
   return <div className="cns-insight">
     <Performance counts={counts} open={open}/>
     <div className="ci-analysis">
-      <Activity jobs={activityJobs} open={openActivity} now={now} revision={revision}/>
+      <Activity jobs={activityJobs} open={openActivity} now={now} revision={revision} seed={activitySnapshot}/>
       <Priorities counts={counts} groups={groups} open={open}/>
     </div>
     <div className="ci-analysis">

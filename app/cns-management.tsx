@@ -170,11 +170,17 @@ export default function CnsManagement(session:SessionProps){
   useEffect(()=>{
     if(!hosted||!sobActive)return;
     let live=true;
-    setSobBusy(true);setSobError("");
-    void request<Snapshot[]>({op:"sobRead"}).then(rows=>{
-      if(live)setSobSnapshots(rows);
-    }).catch(e=>{if(live){setSobSnapshots(undefined);setSobError(message(e));}})
-      .finally(()=>{if(live)setSobBusy(false);});
+    async function load(){
+      await Promise.resolve();
+      if(!live)return;
+      setSobBusy(true);setSobError("");
+      try{
+        const rows=await request<Snapshot[]>({op:"sobRead"});
+        if(live)setSobSnapshots(rows);
+      }catch(e){if(live){setSobSnapshots(undefined);setSobError(message(e));}}
+      finally{if(live)setSobBusy(false);}
+    }
+    void load();
     return ()=>{live=false;};
   },[sobActive,sobRefresh]);
   const localSob=useMemo(()=>!hosted&&data?Object.values(data.state.work||{}).filter((v):v is Snapshot=>v.kind==="sob"&&v.approved):undefined,[data]);

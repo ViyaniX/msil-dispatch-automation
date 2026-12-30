@@ -214,7 +214,8 @@ export default function CnsManagement(session:SessionProps){
     return ()=>{live=false;clearInterval(timer);};
   },[tab,edited]);
   const cnsView=tab===0||tab===2||tab===4||tab===5;
-  const list=useMemo(()=>data?Object.values(data.state.jobs).filter(j=>j.active):[],[data]);
+  const jobs=data?.state.jobs;
+  const list=useMemo(()=>jobs?Object.values(jobs).filter(j=>j.active):[],[jobs]);
   const suggest=useMemo(()=>data&&cnsView?cnsDateDefaults(data.state):()=>"",[data,cnsView]);
   const index=useMemo(()=>{
     if(!cnsView)return new Map<Job,ReturnType<typeof values>>();
@@ -258,7 +259,7 @@ export default function CnsManagement(session:SessionProps){
     return (desc?-1:1)*compareCells(x,y);
   }):[],[filtered,drill,movement,exceptions,update,secondaryView,category,stage,index,sort,desc,tab]);
   const approvable=useMemo(()=>exceptions&&data?.rights.role==="Admin"?bulkCandidates(ordered,active):[],[exceptions,data?.rights.role,ordered,active]);
-  const exported=tab===5&&mode==="All"?[...list].sort((a,b)=>(desc?-1:1)*compareCells(index.get(a)![sort],index.get(b)![sort])):ordered;
+  const exported=useMemo(()=>tab===5&&mode==="All"?[...list].sort((a,b)=>(desc?-1:1)*compareCells(index.get(a)![sort],index.get(b)![sort])):ordered,[tab,mode,list,index,sort,desc,ordered]);
   const exportList=useMemo(()=>tab===5&&data?pick(report,exported,data.state.settings):[],[tab,data,report,exported]);
   if(!data)return <CnsShell {...session} page={tab} navigate={view}>{error?<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>:<div className="loading" role="status" aria-label="Loading workspace"><div/><div/></div>}</CnsShell>;
   const {state,rights}=data,s=state.settings;
@@ -539,3 +540,4 @@ export default function CnsManagement(session:SessionProps){
     {opened&&<Trip j={opened.job} quickUpdate={opened.quickUpdate} suggested={suggest(opened.job)} draft={drafts[keyOf(opened.job)]} close={()=>setOpened(undefined)} save={save} workspace={data} now={now}/>}
   </div></CnsShell>;
 }
+

@@ -1,10 +1,13 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type Role, type Session } from "../lib/permissions";
 import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
-import {readHostedWorkspace} from "../lib/cns-paged-read";
+import {readHostedWorkspace,applyExportAudit,type HostedWorkspace} from "../lib/cns-paged-read";
 
 const organization = process.env.NEXT_PUBLIC_TLI_ORG_ID;
 let client: SupabaseClient | undefined;
+let snapshot:HostedWorkspace|undefined;
+let snapshotOwner="";
+function clearSnapshot(){snapshot=undefined;snapshotOwner="";}
 function connect() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -18,11 +21,13 @@ async function session(input: Record<string,unknown>): Promise<Session> {
   const db = connect();
   const signedOut = {user:null,setup:false,localLogin:true};
   if (input.action==="logout") {
+    clearSnapshot();
     const {error} = await db.auth.signOut({scope:"local"});
     if (error) throw new Error("Sign out failed.");
     return signedOut;
   }
   if (input.action==="password") {
+    clearSnapshot();
     const email=hostedLoginEmail(input.username);
     if(!email || typeof input.password!=="string" || !input.password || input.password.length>256)
       throw new Error("Enter your work username and password.");
@@ -30,11 +35,12 @@ async function session(input: Record<string,unknown>): Promise<Session> {
     if(error) throw new Error("Invalid username or password. Contact your administrator if needed.");
   } else if(input.action) throw new Error("Contact your organization administrator for access.");
   const {data} = await db.auth.getSession();
-  if (!data.session) return signedOut;
+  if (!data.session){clearSnapshot();return signedOut;}
   const {data:{user}} = await db.auth.getUser();
   const {data:membership,error} = user ? await db.from("memberships").select("role").eq("org_id",organization)
     .eq("user_id",user.id).eq("active",true).maybeSingle() : {data:null,error:null};
   if (error || !membership || !user?.email || !user.email_confirmed_at || !["Admin","Operations"].includes(membership.role)) {
+    clearSnapshot();
     await db.auth.signOut({scope:"local"});
     throw new Error("No active membership was found for this organization.");
   }
@@ -51,11 +57,18 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     throw new Error("Session ended.");
   }
   if (url==="workspace" && input.action==="cns") {
-    const loadState=()=>readHostedWorkspace(organization!,async params=>{
+    const owner=user.email;
+    if(snapshotOwner!==owner){clearSnapshot();snapshotOwner=owner;}
+    const loadState=async()=>{
+      const loaded=await readHostedWorkspace(organization!,async params=>{
         const {data,error}=await connect().rpc("cns_read_page",{organization,...params});
         if(error)throw new Error(error.code==="40001"?"Workspace changed during loading. Retry.":"Workspace page could not be loaded. Check your connection or permissions.");
         return data;
-      });
+      },snapshot);
+      // A concurrent sign-out/account switch must not re-populate the cache.
+      if(snapshotOwner===owner&&(!snapshot||loaded.state.version>=snapshot.state.version))snapshot=loaded;
+      return loaded;
+    };
     if(input.op==="read")return loadState();
     if(["outlookRead","outlookSave","outlookSend"].includes(String(input.op))){
       if(user.role!=="Admin")throw new Error("Administrator access required.");
@@ -92,6 +105,10 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
       throw new Error(detail?.error||"CNS service unavailable. Check permissions and deploy the CNS migration and Edge Function.");
     }
     if(data?.refresh){
+      if(input.op==="export"&&data.auditOnly===true&&snapshotOwner===owner){
+        const next=applyExportAudit(snapshot,input.version,data);
+        if(next){snapshot=next;return {...next,log:data.log};}
+      }
       try{const loaded=await loadState();return {...loaded,log:data.log};}
       catch{throw new Error("Changes saved. Refresh the workspace to see the updated records; do not submit again.");}
     }
@@ -132,4 +149,5 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
   }
   throw new Error("This action is unavailable for your role.");
 }
+
 

@@ -1,4 +1,4 @@
-import {readHostedWorkspace} from "./cns-paged-read.ts";
+import {readHostedWorkspace,readWorkspaceMeta,sameRights} from "./cns-paged-read.ts";
 import {hashInput,monthlyRequest} from "./monthly-command.ts";
 import {readWorkspaceBody,requestTooLarge} from "./cns-limits.ts";
 import {initial,type State} from "./cns-model.ts";
@@ -70,18 +70,27 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
     let state:State, links:DispatchRecord[];
     if(config.paged){
       stage="cns_read_page";
-      const loaded=await readHostedWorkspace(organization,async params=>{
+      const readPage=async(params:Parameters<Parameters<typeof readHostedWorkspace>[1]>[0])=>{
         const response=await send(url+"/rest/v1/rpc/cns_read_page",{
           method:"POST",redirect:"error",headers:{apikey:publicKey,Authorization:auth,"Content-Type":"application/json"},
           body:JSON.stringify({organization,...params})
         });
         if(!response.ok)throw new Error("Workspace page failed.");
         return response.json();
-      });
+      };
+      if(request.op==="export"){
+        // Auditing a download never reads or changes jobs, evidence or dispatch
+        // work. Run the same validation and optimistic transaction on metadata.
+        const meta=await readWorkspaceMeta(readPage);
+        if(!sameRights(meta.rights,rights))throw new Invalid("Access denied.");
+        const result=runCns({...initial(),organization,version:meta.version},request,rights,Date.now());
+        await rpc("cns_save",{rights,expected:meta.version,entry:result.log,changes:result.changes});
+        return reply({refresh:true,auditOnly:true,version:result.state.version,rights,log:result.log});
+      }
+      const loaded=await readHostedWorkspace(organization,readPage);
       state=loaded.state;
-      if(loaded.rights.actor!==rights.actor||loaded.rights.role!==rights.role||
-         loaded.rights.create!==rights.create||loaded.rights.update!==rights.update)throw new Invalid("Access denied.");
-      links=await rpc("cns_command_links",{expected_version:state.version});
+      if(!sameRights(loaded.rights,rights))throw new Invalid("Access denied.");
+      links=request.op==="read"?[]:await rpc("cns_command_links",{expected_version:state.version});
       if(!Array.isArray(links))throw new Error("Invalid dispatch links.");
     }else{
       const loaded:State&{links:DispatchRecord[]}=await rpc("cns_load",{});
@@ -106,3 +115,4 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
     return reply({error:"Workspace request failed. Refresh and check your connection or permissions."},503);
   }
 }
+

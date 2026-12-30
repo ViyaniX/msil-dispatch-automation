@@ -8,16 +8,33 @@ type Meta={version:number;rights:Rights;logs:State["logs"];settings:State["setti
 type Page={version:number;data:Record<string,unknown>};
 type Rpc=(params:{section:"meta"|Section;page_offset?:number;expected_version?:number})=>Promise<unknown>;
 
-export async function readHostedWorkspace(organization:string,rpc:Rpc){
+export type HostedWorkspace={state:State;rights:Rights};
+export const sameRights=(a:Rights,b:Rights)=>a.actor===b.actor&&a.role===b.role&&a.create===b.create&&a.update===b.update;
+
+export async function readWorkspaceMeta(rpc:Rpc):Promise<Meta>{
   const meta=await rpc({section:"meta"}) as Meta;
   if(!meta||!Number.isSafeInteger(meta.version)||meta.version<0||!meta.counts||
      !meta.rights||!["Admin","Operations"].includes(meta.rights.role)||!Array.isArray(meta.logs))
     throw new Error("Invalid workspace metadata.");
+  for(const section of sections){
+    const count=meta.counts[section];
+    if(!Number.isSafeInteger(count)||count<0||count>10000000)throw new Error("Invalid workspace count.");
+  }
+  return meta;
+}
+
+export async function readHostedWorkspace(organization:string,rpc:Rpc,previous?:HostedWorkspace):Promise<HostedWorkspace>{
+  const meta=await readWorkspaceMeta(rpc);
+  // Only reuse a complete, in-memory snapshot after a new caller-authorized
+  // metadata request confirms the organization, revision, rights and counts.
+  if(previous?.state.organization===organization&&previous.state.version===meta.version&&
+     sameRights(previous.rights,meta.rights)&&sections.every(section=>
+       Object.keys(previous.state[section]??{}).length===meta.counts[section]))
+    return previous;
   const state:State={...initial(),organization,version:meta.version,logs:meta.logs,settings:meta.settings??initial().settings,work:{}};
   const queue:{section:Section;offset:number;count:number}[]=[];
   for(const section of sections){
     const count=meta.counts[section];
-    if(!Number.isSafeInteger(count)||count<0||count>10000000)throw new Error("Invalid workspace count.");
     for(let offset=0;offset<count;offset+=PAGE)queue.push({section,offset,count:Math.min(PAGE,count-offset)});
   }
   // Bound query concurrency on the free database. Reject incomplete or stale
@@ -36,8 +53,20 @@ export async function readHostedWorkspace(organization:string,rpc:Rpc){
   // Catch duplicate keys across pages as well as a concurrent revision change.
   for(const section of sections)if(Object.keys(maps[section]).length!==meta.counts[section])
     throw new Error("Workspace incomplete. Retry.");
-  const latest=await rpc({section:"meta"}) as Meta;
-  if(latest.version!==meta.version||sections.some(section=>latest.counts?.[section]!==meta.counts[section]))
+  const latest=await readWorkspaceMeta(rpc);
+  if(latest.version!==meta.version||!sameRights(latest.rights,meta.rights)||sections.some(section=>latest.counts?.[section]!==meta.counts[section]))
     throw new Error("Workspace changed during loading. Retry.");
   return {state:{...state,jobs:maps.jobs as State["jobs"],rows:maps.rows as State["rows"],work:maps.work as State["work"]},rights:meta.rights};
+}
+
+
+// Export changes only the audit revision. Never patch a different revision or
+// different membership; fall back to an authorized full reload in that case.
+export function applyExportAudit(previous:HostedWorkspace|undefined,expected:unknown,
+  result:{version:number;rights:Rights;log:State["logs"][number]}):HostedWorkspace|undefined{
+  if(!previous||previous.state.version!==expected||result.version!==previous.state.version+1||
+    !result.rights||!sameRights(previous.rights,result.rights)||!result.log||
+    result.log.source!=="export"||result.log.actor!==result.rights.actor)return undefined;
+  return {rights:result.rights,state:{...previous.state,version:result.version,
+    logs:[result.log,...previous.state.logs].slice(0,200)}};
 }

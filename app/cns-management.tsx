@@ -146,6 +146,7 @@ export default function CnsManagement(session:SessionProps){
   const [staging,setStaging]=useState<"import"|"results"|null>(null);
   const [startup,setStartup]=useState<{jobs:Job[];month:string;queryMs:number;readyMs:number}>();
   const [needFull,setNeedFull]=useState(!hosted);
+  const [warmMs,setWarmMs]=useState<number>();
   const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
   const [now,clock]=useState(()=>Date.now()),[refresh,reload]=useState(0),[busy,wait]=useState(false);
   const [q,search]=useState(""),[range,setRange]=useState<{from:string;to:string}>(),[chosenBasis,date]=useState(heads.indexOf("Dispatch Date"));
@@ -184,7 +185,7 @@ export default function CnsManagement(session:SessionProps){
   },[notice]);
 
   // Only fetch the current month on a normal hosted dashboard visit.
-  // Full records are fetched on demand, never treated as a partial workspace.
+  // The full snapshot warms separately after the first paint; never use partial records for writes.
   const monthStart=currentMonthIST(now).from;
   useEffect(()=>{
     if(!hosted)return;
@@ -194,6 +195,30 @@ export default function CnsManagement(session:SessionProps){
       .catch(()=>{if(live)setNeedFull(true);});
     return ()=>{live=false;};
   },[refresh,monthStart]);
+  // Warm the complete authorized snapshot after the fast dashboard paints.
+  // This is read-only: the ordinary full-load path still owns any business updates.
+  useEffect(()=>{
+    if(!hosted||!startup||needFull)return;
+    let live=true;
+    setWarmMs(undefined);
+    const timer=setTimeout(()=>{
+      if(document.hidden)return;
+      const started=performance.now();
+      void request<Workspace>({op:"read"}).then(()=>{
+        if(live)setWarmMs(performance.now()-started);
+      }).catch(()=>{ /* Explicit navigation can retry an unavailable read. */ });
+    },150);
+    return ()=>{live=false;clearTimeout(timer);};
+  },[startup,needFull]);
+  // Fetch the spreadsheet module without blocking page or report rendering.
+  const exportReady=warmMs!==undefined||!!data;
+  useEffect(()=>{
+    if(!exportReady)return;
+    const timer=setTimeout(()=>{
+      if(!document.hidden)void Promise.all([import("../lib/cns-export"),import("exceljs")]).catch(()=>{});
+    },500);
+    return ()=>clearTimeout(timer);
+  },[exportReady]);
   useEffect(()=>{
     const timer=setInterval(()=>clock(Date.now()),30000);
     return ()=>clearInterval(timer);
@@ -297,7 +322,7 @@ export default function CnsManagement(session:SessionProps){
     {startup&&startup.month===monthStart.slice(0,7)&&tab===0?<div className="cn cn-stack">
       <section className="panel cn-tools">
         <strong>{monthLabel(startup.month)} · Dispatch Date</strong>
-        <small role="status">Dashboard query {Math.round(startup.queryMs)} ms · Data ready {Math.round(startup.readyMs)} ms</small>
+        <small role="status">Dashboard query {Math.round(startup.queryMs)} ms · Data ready {Math.round(startup.readyMs)} ms{warmMs!==undefined?" · All sections prepared "+(warmMs/1000).toFixed(1)+" s":""}</small>
         <button className="outline" disabled={needFull&&!error} onClick={()=>{fail("");setNeedFull(true);if(error)reload(n=>n+1);}}><SlidersHorizontal size={15}/>{needFull&&!error?"Loading full workspace…":"All dates & filters"}</button>
       </section>
       <Dashboard jobs={startup.jobs} now={now} revision={refresh} openActivity={openActivity} open={(name,items)=>{choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});scope("Filtered");view(5);setNeedFull(true);}}/>

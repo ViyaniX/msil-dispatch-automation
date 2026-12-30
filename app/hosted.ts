@@ -8,10 +8,11 @@ const organization = process.env.NEXT_PUBLIC_TLI_ORG_ID;
 let client: SupabaseClient | undefined;
 let snapshot:HostedWorkspace|undefined;
 let snapshotOwner="";
+let workspaceFlight:{owner:string;actor:string;expiry:number;result:Promise<HostedWorkspace>}|undefined;
 type DashboardPreview={jobs:Job[];month:string;rights:{actor:string;role:string};queryMs:number;readyMs:number};
 type PreviewFlight={owner:string;expiry:number;month:string;started:number;result:Promise<DashboardPreview|undefined>};
 let previewFlight:PreviewFlight|undefined;
-function clearSnapshot(){snapshot=undefined;snapshotOwner="";previewFlight=undefined;}
+function clearSnapshot(){snapshot=undefined;snapshotOwner="";previewFlight=undefined;workspaceFlight=undefined;}
 async function queryDashboard(owner:string,month:string,started:number):Promise<DashboardPreview>{
   const begin=performance.now();
   const {data,error}=await connect().rpc("cns_dashboard_start",{organization,month_start:month});
@@ -71,27 +72,39 @@ async function session(input: Record<string,unknown>): Promise<Session> {
 // The paged RPC verifies the authenticated caller's active membership on
 // every read. Do not repeat getUser + membership REST calls for read-only
 // refreshes; writes and account management retain their existing checks.
-async function loadWorkspace(owner:string){
+async function loadWorkspace(owner:string,fresh=false){
   if(snapshotOwner!==owner){clearSnapshot();snapshotOwner=owner;}
   const {data:{session:active}}=await connect().auth.getSession();
   if(!active||!active.user.email||active.user.email!==owner||!active.expires_at||active.expires_at*1000<=Date.now()){
     clearSnapshot();window.dispatchEvent(new Event("tli-expired"));throw new Error("Session ended.");
   }
-  const loaded=await readHostedWorkspace(organization!,async params=>{
+  if(!fresh&&workspaceFlight?.owner===owner&&workspaceFlight.actor===active.user.id&&workspaceFlight.expiry===active.expires_at)
+    return workspaceFlight.result;
+  const actor=active.user.id,expiry=active.expires_at;
+  const missingFast=new Error("Fast read is not deployed.");
+  const read=async(fast:boolean,params:{section:"meta"|"jobs"|"rows"|"work";page_offset?:number;expected_version?:number})=>{
     for(let attempt=0;;attempt++){
-      const {data,error}=await connect().rpc("cns_read_page",{organization,...params});
+      const {data,error}=await connect().rpc(fast?"cns_read_page_fast":"cns_read_page",{organization,...params});
       if(!error)return data;
+      if(fast&&params.section==="meta"&&["PGRST202","42883"].includes(error.code))throw missingFast;
       if(error.code==="40001")throw new Error("Workspace changed during loading. Retry.");
-      // Transient free-tier/database/network failures may be retried; never
-      // retry authorization failures or an invalid request.
       if(attempt<2&&/^(57014|53300|57P01|08...|PGRST00[012]|)$/.test(error.code||"")){
         await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));continue;
       }
       throw new Error("Workspace page could not be loaded. Retry shortly; no saved records were changed.");
     }
-  },snapshot,2,active.user.id);
-  if(snapshotOwner===owner&&(!snapshot||loaded.state.version>=snapshot.state.version))snapshot=loaded;
-  return loaded;
+  };
+  const result:Promise<HostedWorkspace>=(async()=>{
+    let loaded:HostedWorkspace;
+    try{loaded=await readHostedWorkspace(organization!,params=>read(true,params),snapshot,3,actor,2500);}
+    catch(e){if(e!==missingFast)throw e;
+      loaded=await readHostedWorkspace(organization!,params=>read(false,params),snapshot,4,actor);
+    }
+    if(snapshotOwner===owner&&workspaceFlight?.result===result&&(!snapshot||loaded.state.version>=snapshot.state.version))snapshot=loaded;
+    return loaded;
+  })();
+  workspaceFlight={owner,actor,expiry,result};
+  try{return await result;}finally{if(workspaceFlight?.result===result)workspaceFlight=undefined;}
 }
 
 export async function hostedRequest(url: string, body?: object): Promise<unknown> {
@@ -164,7 +177,7 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
   }
   if (url==="workspace" && input.action==="cns") {
     const owner=user.email;
-    const loadState=async()=>loadWorkspace(owner);
+    const loadState=async()=>loadWorkspace(owner,true);
     if(["outlookRead","outlookSave","outlookSend"].includes(String(input.op))){
       if(user.role!=="Admin")throw new Error("Administrator access required.");
       const {data,error}=await connect().functions.invoke("cns-online-mail",{body:input});

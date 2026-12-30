@@ -20,6 +20,28 @@ assert.equal(Object.keys(first.state.jobs).length,9100);
 assert.equal(Object.keys(first.state.rows).length,15069);
 assert.equal(max,3);
 const coldCalls=calls;
+// Larger authorized read pages retain every row and the same metadata checks.
+calls=0;max=0;
+const readLarge=async({section,page_offset=0,expected_version})=>{
+  calls++;
+  if(section==="meta")return meta;
+  assert.equal(expected_version,meta.version);
+  pending++;max=Math.max(max,pending);
+  await Promise.resolve();pending--;
+  const len=Math.min(2500,meta.counts[section]-page_offset);
+  return {version:meta.version,data:Object.fromEntries(Array.from({length:len},(_,i)=>[String(page_offset+i),{synthetic:page_offset+i}]))};
+};
+const large=await readHostedWorkspace(organization,readLarge,undefined,3,rights.actor,2500);
+assert.deepEqual(large,first);
+assert.equal(max,3);
+assert.equal(calls,13);
+const largeColdCalls=calls;
+calls=0;
+assert.equal(await readHostedWorkspace(organization,readLarge,large,3,rights.actor,2500),large);
+assert.equal(calls,1);
+await assert.rejects(readHostedWorkspace(organization,readLarge,undefined,3,rights.actor,3001),/Invalid page size/);
+console.log("PASS: "+coldCalls+" → "+largeColdCalls+" cold RPCs with identical complete records.");
+
 calls=0;max=0;
 const fast=await readHostedWorkspace(organization,read,undefined,4,rights.actor);
 assert.equal(fast.state.version,first.state.version);

@@ -23,7 +23,8 @@ export async function readWorkspaceMeta(rpc:Rpc):Promise<Meta>{
   return meta;
 }
 
-export async function readHostedWorkspace(organization:string,rpc:Rpc,previous?:HostedWorkspace,parallel=3,expectedActor?:string):Promise<HostedWorkspace>{
+export async function readHostedWorkspace(organization:string,rpc:Rpc,previous?:HostedWorkspace,parallel=3,expectedActor?:string,pageSize=PAGE):Promise<HostedWorkspace>{
+  if(!Number.isInteger(pageSize)||pageSize<PAGE||pageSize>3000)throw new Error("Invalid page size.");
   const meta=await readWorkspaceMeta(rpc);
   if(expectedActor&&meta.rights.actor!==expectedActor)throw new Error("Workspace membership changed. Sign in again.");
   // Only reuse a complete, in-memory snapshot after a new caller-authorized
@@ -36,7 +37,7 @@ export async function readHostedWorkspace(organization:string,rpc:Rpc,previous?:
   const queue:{section:Section;offset:number;count:number}[]=[];
   for(const section of sections){
     const count=meta.counts[section];
-    for(let offset=0;offset<count;offset+=PAGE)queue.push({section,offset,count:Math.min(PAGE,count-offset)});
+    for(let offset=0;offset<count;offset+=pageSize)queue.push({section,offset,count:Math.min(pageSize,count-offset)});
   }
   // Bound query concurrency on the free database. Reject incomplete or stale
   // snapshots instead of showing partial data as if it were the full workspace.

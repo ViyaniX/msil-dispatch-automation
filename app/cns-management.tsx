@@ -7,6 +7,7 @@ import {MonthlyWorkspace} from "./monthly-workspace";
 import {BatchList} from "./monthly-forms";
 
 import {MismatchReview} from "./cns-review";
+import {BulkMismatchReview,bulkCandidates} from "./cns-bulk-review";
 import {FieldFilters,filterData,reviewRows,type Filters} from "./cns-field-filters";
 import {DateFields,OriginShortcuts,PeriodShortcuts} from "./quick-filters";
 import {useState,useEffect,useMemo} from "react";
@@ -161,6 +162,7 @@ export default function CnsManagement(session:SessionProps){
   const [onwardBasis,setOnwardBasis]=useState(3);
   const basis=secondaryView||movement==="Secondary"?secondaryBasis:podView?onwardBasis:chosenBasis;
   const headings=podView?podHeads:heads;
+  const [bulkOpen,setBulkOpen]=useState(false);
   const [drafts,edit]=useState<Record<string,Fields>>({}),[source,pickSource]=useState<Source>("IMP-01");
   const [extra,rawCols]=useState<string[]>([]);
   const [columnSearch,findColumn]=useState("");
@@ -255,6 +257,7 @@ export default function CnsManagement(session:SessionProps){
     const x=index.get(a)![sort],y=index.get(b)![sort];
     return (desc?-1:1)*compareCells(x,y);
   }):[],[filtered,drill,movement,exceptions,update,secondaryView,category,stage,index,sort,desc,tab]);
+  const approvable=useMemo(()=>exceptions&&data?.rights.role==="Admin"?bulkCandidates(ordered,active):[],[exceptions,data?.rights.role,ordered,active]);
   const exported=tab===5&&mode==="All"?[...list].sort((a,b)=>(desc?-1:1)*compareCells(index.get(a)![sort],index.get(b)![sort])):ordered;
   const exportList=useMemo(()=>tab===5&&data?pick(report,exported,data.state.settings):[],[tab,data,report,exported]);
   if(!data)return <CnsShell {...session} page={tab} navigate={view}>{error?<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>:<div className="loading" role="status" aria-label="Loading workspace"><div/><div/></div>}</CnsShell>;
@@ -268,7 +271,7 @@ export default function CnsManagement(session:SessionProps){
     });
     const log=result.state.logs[0];
     set(result);clock(Date.parse(log.at));
-    const summary=cmd.op==="review"?(log.matched?"Review saved. ERP matched.":"Review saved. Differences remain.") :cmd.source==="IMP-06"&&log.filled!==undefined
+    const summary=cmd.op==="approveMismatchField"?log.updated+" field approvals · "+log.matched+" ERP matched · "+log.unmatched+" still have differences":cmd.op==="review"?(log.matched?"Review saved. ERP matched.":"Review saved. Differences remain.") :cmd.source==="IMP-06"&&log.filled!==undefined
       ?"ERP reconciliation complete · "+log.filled+" filled · "+log.held+" held for review"
       :cmd.op==="export"?"Prepared "+cmd.file:cmd.op==="verify"?"Reconciliation complete":log.status==="Review"?"Saved with issues to review":"Saved";
     notify([summary,cmd.source==="IMP-06"||cmd.op==="verify"?log.matched+" matched · "+log.unmatched+" unmatched · "+log.rejected+" rejected":cmd.op==="commit"?log.inserted+" added, "+log.updated+" updated, "+log.ignored+" skipped":"",result.mailNotice].filter(Boolean).join(" · "));
@@ -280,7 +283,7 @@ export default function CnsManagement(session:SessionProps){
     toggleFilters(false);
   }
   function navigate(i:number){
-    setStaging(null);setDispatchView(8);setMovement("");
+    setBulkOpen(false);setStaging(null);setDispatchView(8);setMovement("");
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
     if(i===5){choose(exceptions?13:reportOptions[0]);scope("Filtered");}
   }
@@ -504,6 +507,7 @@ export default function CnsManagement(session:SessionProps){
             {canWrite&&<button className="primary" aria-label={"Save All Edited Records ("+edited+")"} disabled={busy||!edited} onClick={()=>submit(Object.keys(drafts))}><SaveIcon size={15}/>Save all{edited?" ("+edited+")":""}</button>}
             <button className="outline" disabled={busy||!ordered.some(pending)} onClick={()=>generate("xlsx",7,ordered.filter(pending),"Filtered")}><Download size={15}/>Export pending Excel</button>
           </>}
+          {exceptions&&rights.role==="Admin"&&<button className="primary" disabled={busy||!!edited||!approvable.length} onClick={()=>setBulkOpen(true)}>Bulk approve field</button>}
           {exceptions&&<button className="outline" disabled={busy||!ordered.length} onClick={()=>generate("xlsx",13,ordered,"Filtered")}>Export mismatches</button>}
           {!exceptions&&<button className="outline" aria-expanded={showColumns} aria-controls="cn-column-fields" onClick={()=>{findColumn("");toggleColumns(!showColumns);}}><Columns3 size={15}/>Columns</button>}
         </div>
@@ -531,6 +535,7 @@ export default function CnsManagement(session:SessionProps){
         <div className="toolbar between"><button className="outline" disabled={!p} onClick={()=>go(p-1)}>Previous</button><small>Page {p+1} of {max+1}</small><button className="outline" disabled={p===max} onClick={()=>go(p+1)}>Next</button></div></div>
       </>}
     </>}
+    {exceptions&&bulkOpen&&rights.role==="Admin"&&<BulkMismatchReview key={state.version} candidates={approvable} version={state.version} save={save} close={()=>setBulkOpen(false)}/>}
     {opened&&<Trip j={opened.job} quickUpdate={opened.quickUpdate} suggested={suggest(opened.job)} draft={drafts[keyOf(opened.job)]} close={()=>setOpened(undefined)} save={save} workspace={data} now={now}/>}
   </div></CnsShell>;
 }

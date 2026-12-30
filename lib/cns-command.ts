@@ -3,7 +3,7 @@ import {archiveKey,cnsIndex,jobKey,sameCns,valuesOf,type CnsChange,type CnsDecis
 import type {ArchiveRow} from "./dispatch-data.ts";
 import type {Action} from "./monthly.ts";
 import {limits,rowLimitMessage} from "./cns-limits.ts";
-import {correctionKey,equivalentField,amounts,businessKey,dates,dateValid,fields,id,mismatch,istDay,norm,normalized,primaryErpName,sourceNames,type Evidence,type Fields,type Input,type Log,type Settings,type Source,type State} from "./cns-model.ts";
+import {correctionKey,equivalentField,canApproveMismatchField,bulkApprovalLimit,amounts,businessKey,dates,dateValid,fields,id,mismatch,istDay,norm,normalized,primaryErpName,sourceNames,type Evidence,type Fields,type Input,type Log,type Settings,type Source,type State} from "./cns-model.ts";
 import {planErpEntries,queryKey,verify,type ErpProposal} from "./cns-verify.ts";
 import {canRecordCns,evidenceKey,pendingDirectTrips,prepare,status,optionalFreight,freightEligibilityIssue} from "./cns-engine.ts";
 import {transporterList,secondaryReasons,secondaryEvidence} from "./cns-secondary.ts";
@@ -12,7 +12,8 @@ import type {DispatchRecord} from "./types.ts";
 export type Rights={role:string;actor:string;create:boolean;update:boolean};
 export type Change={entity:string;key:string;before:unknown;after:unknown};
 export type ReviewAction={field:string;action:"Approve"|"Reject"|"Update";value?:string};
-export type Command=Action&{op:string;dispatchCns?:CnsChange&{action:"Submit"|"Approve"|"Reject"};review?:{trip:string;code:string;actions:ReviewAction[]};headers?:string[];source?:Source;rows?:Input[];version?:number;file?:string;reason?:string;settings?:Settings;mapping?:Settings["customers"][number]};
+export type FieldApprovalItem={trip:string;code:string;cns:string;system:string;erp:string};
+export type Command=Action&{op:string;fieldApproval?:{field:string;items:FieldApprovalItem[]};dispatchCns?:CnsChange&{action:"Submit"|"Approve"|"Reject"};review?:{trip:string;code:string;actions:ReviewAction[]};headers?:string[];source?:Source;rows?:Input[];version?:number;file?:string;reason?:string;settings?:Settings;mapping?:Settings["customers"][number]};
 export const allowed=(r:Rights)=>["Admin","Operations","Management","Billing","Accounting"].includes(r.role);
 export function canImport(r:Rights,source:Source){
   return r.role==="Admin"||r.role==="Operations"&&(r.create||r.update)||
@@ -286,6 +287,40 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
   }else if(["dispatchEdit","dispatchReview","dispatchRollback","sob"].includes(cmd.op)||monthlyRequest(cmd)&&(hash!==undefined||cmd.period!==undefined||!!s.work)){
     try{dispatchCommand(s,cmd,r,log,now,history,hash||"",archive);}
     catch(e){if(e instanceof DispatchError)throw new Invalid(e.message);throw e;}
+  }else if(cmd.op==="approveMismatchField"){
+    requireValid(r.role==="Admin","Access denied.");
+    const batch=cmd.fieldApproval;
+    requireValid(batch&&equivalentField(batch.field),"Only consignee names and addresses can be approved for equivalence.");
+    requireValid(Array.isArray(batch.items)&&batch.items.length>0&&batch.items.length<=bulkApprovalLimit&&log.reason.length>=5,
+      "Select up to "+bulkApprovalLimit+" differences and explain your approval.");
+    const selected=new Map<string,FieldApprovalItem>();
+    for(const item of batch.items){
+      requireValid(item&&typeof item==="object","Invalid selection.");
+      const key=businessKey(clean(item.trip),clean(item.code));
+      requireValid(!selected.has(key),"Duplicate records in the selection.");
+      clean(item.cns);clean(item.system);clean(item.erp);
+      selected.set(key,item);
+    }
+    const includes=(j:import("./cns-model.ts").Job)=>selected.has(businessKey(j.trip,j.code));
+    verify(s,includes);
+    for(const [key,item] of selected){
+      const j=s.jobs[key];
+      const d=j?.differences?.find(v=>v.field===batch.field);
+      requireValid(j&&d&&canApproveMismatchField(j,d)&&j.cns===item.cns&&d.system===item.system&&d.erp===item.erp,
+        "A selected difference is no longer eligible or has changed. Refresh and preview again.");
+      j.reviews=(j.reviews||[]).filter(v=>v.field!==d.field);
+      j.reviews.push({...d,decision:"Approve",branch:s.settings.branch,code:j.code,cns:j.cns,actor:r.actor,at,reason:log.reason});
+    }
+    verify(s,includes);
+    for(const key of selected.keys()){
+      requireValid(s.jobs[key].reviews?.some(v=>v.field===batch.field&&v.decision==="Approve")&&
+        !s.jobs[key].differences?.some(d=>d.field===batch.field),"Approval could not be verified. No changes saved.");
+    }
+    log.source="Bulk mismatch field approval";
+    log.total=log.updated=selected.size;
+    log.matched=[...selected.keys()].filter(key=>s.jobs[key].erp==="Matched").length;
+    log.unmatched=log.total-log.matched;
+    log.reason=batch.field+" - "+log.reason;
   }else if(cmd.op==="review"){
     requireValid(r.role==="Admin","Access denied.");
     const review=cmd.review;

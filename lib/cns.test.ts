@@ -1030,6 +1030,41 @@ it("rejects retired bulk approvals even for administrators",()=>{
   expect(active(mismatched).every(j=>j.erp==="Mismatch Found")).toBe(true);
 });
 
+it("bulk approves only the selected field and exact selected trip pairs",()=>{
+  const now=t+48*hour;
+  const prepared=submit(initial(),"IMP-01",[direct,{...direct,trip:"002",vin:"v2"},{...direct,trip:"003",vin:"v3"}]).state;
+  const erpRows=[{...erp,consignee:"Sample Limited",address:"Example Region"},
+    {...erp,trip:"002",cns:"000004",consignee:"Sample Limited",address:"Example Region"},
+    {...erp,trip:"003",cns:"000005",consignee:"Sample Limited",address:"Example Region"}];
+  const state=submit(prepared,"IMP-06",erpRows,now).state;
+  const field="Consignee Name Mismatch";
+  const items=active(state).slice(0,2).map(j=>({trip:j.trip,code:j.code,cns:j.cns,...j.differences!.find(d=>d.field===field)!}));
+  const cmd={op:"approveMismatchField",version:state.version,reason:"Verified equivalent customer names",fieldApproval:{field,items}};
+  const original=structuredClone(state);
+  expect(()=>runCns(state,cmd,{...admin,role:"Operations",update:true},now)).toThrow(/Access denied/);
+  expect(()=>runCns(state,{...cmd,version:state.version-1},admin,now)).toThrow(/Data changed/);
+  expect(()=>runCns(state,{...cmd,fieldApproval:{field:"Carrier Number Mismatch",items}},admin,now)).toThrow(/Only consignee/);
+  expect(()=>runCns(state,{...cmd,fieldApproval:{field,items:[items[0],items[0]]}},admin,now)).toThrow(/Duplicate/);
+  expect(()=>runCns(state,{...cmd,fieldApproval:{field,items:[items[0],{...items[1],erp:"Changed"}]}},admin,now)).toThrow(/changed/);
+  expect(()=>runCns(state,{...cmd,reason:""},admin,now)).toThrow(/explain/);
+  expect(state).toEqual(original);
+  const result=runCns(state,cmd,admin,now);
+  expect(result.log).toMatchObject({updated:2,matched:0,unmatched:2});
+  expect(result.state.rows).toEqual(state.rows);
+  for(const item of items){
+    const j=result.state.jobs[businessKey(item.trip,item.code)];
+    expect(j.erpError).toBe("Consignee Address Mismatch");
+    expect(j.reviews).toEqual([{field,system:item.system,erp:item.erp,decision:"Approve",branch:"CBBN",cns:item.cns,code:item.code,actor:admin.actor,at:new Date(now).toISOString(),reason:cmd.reason}]);
+  }
+  expect(result.state.jobs[businessKey("003","1068")]).toEqual(state.jobs[businessKey("003","1068")]);
+  const address="Consignee Address Mismatch";
+  const addressItems=items.map(i=>{const j=result.state.jobs[businessKey(i.trip,i.code)];return {...i,...j.differences!.find(d=>d.field===address)!};});
+  const approved=runCns(result.state,{...cmd,version:result.state.version,fieldApproval:{field:address,items:addressItems}},admin,now);
+  expect(approved.log).toMatchObject({updated:2,matched:2,unmatched:0});
+  const changed=submit(approved.state,"IMP-06",[{...erpRows[0],consignee:"New name"}],now).state;
+  expect(changed.jobs[businessKey(erp.trip,erp.code)].erpError).toBe(field);
+});
+
 it("reviews each exact consignee pair, keeps rejections visible, and reopens changed ERP evidence",()=>{
   const now=t+48*hour;
   const fields={...erp,consignee:"Sample Limited",address:"Example Region"};

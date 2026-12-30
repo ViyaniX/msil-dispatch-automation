@@ -1,5 +1,11 @@
 # TLI MSIL Digital
 
+## 30 December 2026 — Field-wise mismatch bulk approval
+
+- Admins can select an eligible mismatch field, inspect exact system/ERP value pairs and affected trip/customer/CNS records across all filtered pages, select pairs, and enter a single reason to approve up to 5,000 differences in one transaction. Name/address equivalence only; carrier, invoice, CNS number/date and customer identity discrepancies still require existing individual correction or ERP resolution. Previously rejected selected differences are explicitly identified.
+- The server checks the workspace revision, exact CNS and values, identity guards, role and duplicates, re-verifies all selected requirements, and records individual audit verdicts without changing source evidence. Changing evidence invalidates prior approval. Legacy unrestricted bulkReview remains rejected. Hosted request allowlist includes the new Admin-only operation; deployment of the updated Edge Function and frontend is required for online use.
+- Synthetic verification: the new regression scenario ran against the real command/model/verification modules with Node 24 and assertion equivalents, passing selective approval, remaining differences, unrelated record preservation, role/revision/duplicate/stale-value/reason rejection, audit and evidence invalidation. Full lint/typecheck/Vitest/build and browser acceptance remain pending because project dependencies are unavailable in the scratch workspace. No live mail or database operations performed.
+
 ## 30 December 2026 — Transystem corporate workspace palette
 
 - Applied a unified neutral white/grey and navy interface with restrained cyan action and selection accents. The existing Transystem logo and carrier photograph are retained; lime remains a small brand detail rather than a dashboard fill. The CNS dashboard, dispatch register, report selectors, email configuration, profile and authentication share the same light/dark tokens. Existing mobile breakpoints, density settings and keyboard interactions remain intact.

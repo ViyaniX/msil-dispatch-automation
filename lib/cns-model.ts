@@ -189,6 +189,13 @@ export type Job={
   eligible:string;deadline:string;cns:string;created:string;time:string;updated:string;by:string;remarks:string;bill:string;
   workflow?:number;fromUnmapped?:boolean;differences?:Difference[];leg:string;provisional:boolean;issues:string[];status:string;erp:string;erpError:string;active:boolean;secondLoad:string;secondVehicle:string;
 };
+// Bulk approvals retain the same identity and equivalence safeguards as individual reviews.
+export const bulkApprovalLimit=5000;
+export function canApproveMismatchField(j:Job,d:Difference){
+  return !!(j.active&&j.cns&&j.created&&j.erp==="Mismatch Found"&&
+    equivalentField(d.field)&&norm(d.system)&&norm(d.erp)&&
+    !j.differences?.some(v=>["ERP Customer Code Mismatch","CNS Number Mismatch"].includes(v.field)));
+}
 // Existing jobs can contain the BID load and carrier in the main fields.
 // For 1069 the challan must use both values from the onward movement.
 export function challanMovement(j:Pick<Job,"code"|"load"|"vehicle"|"secondLoad"|"secondVehicle">){

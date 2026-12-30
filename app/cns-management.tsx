@@ -191,7 +191,7 @@ export default function CnsManagement(session:SessionProps){
     if(!hosted)return;
     let live=true;
     request<{jobs:Job[];month:string;queryMs:number;readyMs:number}>({op:"dashboardStart",monthStart})
-      .then(preview=>{if(live)setStartup(preview);})
+      .then(preview=>{if(live){setWarmMs(undefined);setStartup(preview);}})
       .catch(()=>{if(live)setNeedFull(true);});
     return ()=>{live=false;};
   },[refresh,monthStart]);
@@ -200,7 +200,6 @@ export default function CnsManagement(session:SessionProps){
   useEffect(()=>{
     if(!hosted||!startup||needFull)return;
     let live=true;
-    setWarmMs(undefined);
     const timer=setTimeout(()=>{
       if(document.hidden)return;
       const started=performance.now();

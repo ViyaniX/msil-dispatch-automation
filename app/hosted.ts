@@ -8,7 +8,7 @@ const organization = process.env.NEXT_PUBLIC_TLI_ORG_ID;
 let client: SupabaseClient | undefined;
 let snapshot:HostedWorkspace|undefined;
 let snapshotOwner="";
-let workspaceFlight:{owner:string;actor:string;expiry:number;result:Promise<HostedWorkspace>}|undefined;
+let workspaceFlight:{owner:string;actor:string;expiry:number;marker:object;result:Promise<HostedWorkspace>}|undefined;
 type DashboardPreview={jobs:Job[];month:string;rights:{actor:string;role:string};queryMs:number;readyMs:number};
 type PreviewFlight={owner:string;expiry:number;month:string;started:number;result:Promise<DashboardPreview|undefined>};
 let previewFlight:PreviewFlight|undefined;
@@ -94,16 +94,17 @@ async function loadWorkspace(owner:string,fresh=false){
       throw new Error("Workspace page could not be loaded. Retry shortly; no saved records were changed.");
     }
   };
+  const marker={};
   const result:Promise<HostedWorkspace>=(async()=>{
     let loaded:HostedWorkspace;
     try{loaded=await readHostedWorkspace(organization!,params=>read(true,params),snapshot,3,actor,2500);}
     catch(e){if(e!==missingFast)throw e;
       loaded=await readHostedWorkspace(organization!,params=>read(false,params),snapshot,4,actor);
     }
-    if(snapshotOwner===owner&&workspaceFlight?.result===result&&(!snapshot||loaded.state.version>=snapshot.state.version))snapshot=loaded;
+    if(snapshotOwner===owner&&workspaceFlight?.marker===marker&&(!snapshot||loaded.state.version>=snapshot.state.version))snapshot=loaded;
     return loaded;
   })();
-  workspaceFlight={owner,actor,expiry,result};
+  workspaceFlight={owner,actor,expiry,marker,result};
   try{return await result;}finally{if(workspaceFlight?.result===result)workspaceFlight=undefined;}
 }
 

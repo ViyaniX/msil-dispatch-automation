@@ -15,7 +15,7 @@ const amount=(r:SobInput)=>r.actual-r.target;
 const percent=(r:SobInput)=>r.reportedAttainment??(r.target?r.actual/r.target*100:undefined);
 const sum=(rows:SobInput[])=>({target:rows.reduce((n,r)=>n+r.target,0),actual:rows.reduce((n,r)=>n+r.actual,0)});
 export function SobImport({state,save,admin}:{state:State;save:Save;admin:boolean}){
-  const today=istDay(Date.now()),[day,setDay]=useState(today),[origin,setOrigin]=useState("BID"),[mode,setMode]=useState("daily");
+  const [today]=useState(()=>istDay(Date.now())),[day,setDay]=useState(today),[origin,setOrigin]=useState("BID"),[mode,setMode]=useState("daily");
   const [rows,setRows]=useState<SobInput[]>([]),[busy,wait]=useState(false),[error,fail]=useState(""),[notice,notify]=useState("");
   const old=useMemo(()=>entries(state),[state]); // workspace revisions invalidate previous preview comparisons
   const fresh=rows.filter(r=>!old.some(o=>sameSob(o,r)));
@@ -71,7 +71,7 @@ export function SobDashboard({state,today,goImport}:{state:State;today:string;go
       const book=await workbook([
         {name:"Monthly comparison",header:["Month","MSIL Target","MSIL Achievement","Variance","Internal confirmed CBUs","Portal coverage"],rows:monthly.map(r=>[r.m,r.rows.length?r.target:"",r.rows.length?r.actual:"",r.rows.length?r.actual-r.target:"",r.internal,r.rows.length?r.rows.map(v=>v.cluster+":"+v.asOf).join("; "):"Not imported"])},
         {name:"SOB snapshot history",header:["Origin","Group","As of","FY quarter","SOB %","Required","Invoiced","Achievement","Source","Actor","Saved at","Revision"],rows:history.map(v=>[v.cluster,safe(v.group),v.asOf,quarter(v.asOf),v.sobPercent??"",v.target,v.invoiced??"",v.actual,safe(v.file),safe(v.actor),v.at,v.version])}
-      ],Date.now());
+      ],new Date(today+"T00:00:00+05:30").getTime());
       download(new Blob([await book.xlsx.writeBuffer()],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"MSIL_SOB_"+month+".xlsx");
     }catch(err){fail(message(err));}finally{setExporting(false);}
   }

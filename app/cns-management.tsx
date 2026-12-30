@@ -143,7 +143,8 @@ async function printReports(list:Sheet[],at:number){
 export default function CnsManagement(session:SessionProps){
   const [dispatchView,setDispatchView]=useState(8);
   const [staging,setStaging]=useState<"import"|"results"|null>(null);
-  const [startup,setStartup]=useState<{jobs:Job[];month:string}>();
+  const [startup,setStartup]=useState<{jobs:Job[];month:string;queryMs:number;readyMs:number}>();
+  const [needFull,setNeedFull]=useState(!hosted);
   const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
   const [now,clock]=useState(()=>Date.now()),[refresh,reload]=useState(0),[busy,wait]=useState(false);
   const [q,search]=useState(""),[range,setRange]=useState<{from:string;to:string}>(),[chosenBasis,date]=useState(heads.indexOf("Dispatch Date"));
@@ -181,26 +182,29 @@ export default function CnsManagement(session:SessionProps){
     return ()=>clearTimeout(timer);
   },[notice]);
 
+  // Only fetch the current month on a normal hosted dashboard visit.
+  // Full records are fetched on demand, never treated as a partial workspace.
+  const monthStart=currentMonthIST(now).from;
   useEffect(()=>{
+    if(!hosted)return;
+    let live=true;
+    request<{jobs:Job[];month:string;queryMs:number;readyMs:number}>({op:"dashboardStart",monthStart})
+      .then(preview=>{if(live)setStartup(preview);})
+      .catch(()=>{if(live)setNeedFull(true);});
+    return ()=>{live=false;};
+  },[refresh,monthStart]);
+  useEffect(()=>{
+    const timer=setInterval(()=>clock(Date.now()),30000);
+    return ()=>clearInterval(timer);
+  },[]);
+  useEffect(()=>{
+    if(!needFull)return;
     let live=true;
     async function load(){
-      // Current-month metrics are authoritative, not a truncated full workspace.
-      // Render them before downloading source evidence and older records.
-      if(hosted){
-        const monthStart=currentMonthIST(Date.now()).from;
-        try{
-          const preview=await request<{jobs:Job[];month:string}>({op:"dashboardStart",monthStart});
-          if(!live)return;
-          setStartup(preview);
-          await new Promise(resolve=>setTimeout(resolve,100));
-        }catch{/* A failed optional preview must not block the full workspace. */}
-      }
-      if(!live)return;
       let v:Workspace;
       try{v=await request<Workspace>({op:"read"});}
       catch(e){if(live)fail(message(e));return;}
       if(!live)return;
-      // The quick dashboard is already visible while legacy auto-fix runs.
       const {state,rights}=v;
       if((rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&pendingDirectTrips(state).size){
         try{
@@ -208,14 +212,14 @@ export default function CnsManagement(session:SessionProps){
           if(live)notify(v.state.logs[0].updated+" direct dealer trips assigned to MSIL 1068.");
         }catch(e){if(live)fail(message(e));}
       }
-      if(live){set(v);setStartup(undefined);}
+      if(live)set(v);
     }
     void load();
-    const timer=setInterval(()=>clock(Date.now()),30000);
-    return ()=>{live=false;clearInterval(timer);};
-  },[refresh]);
+    return ()=>{live=false;};
+  },[refresh,needFull]);
+  const hasWorkspace=!!data;
   useEffect(()=>{
-    if(tab!==6||edited)return;
+    if(!hasWorkspace||tab!==6||edited)return;
     let live=true;
     async function sync(){
       if(document.hidden)return;
@@ -227,7 +231,7 @@ export default function CnsManagement(session:SessionProps){
     void sync();
     const timer=setInterval(sync,60000);
     return ()=>{live=false;clearInterval(timer);};
-  },[tab,edited]);
+  },[tab,edited,hasWorkspace]);
   const cnsView=tab===0||tab===2||tab===4||tab===5;
   const jobs=data?.state.jobs;
   const list=useMemo(()=>jobs?Object.values(jobs).filter(j=>j.active):[],[jobs]);
@@ -273,14 +277,20 @@ export default function CnsManagement(session:SessionProps){
   const approvable=useMemo(()=>exceptions&&data?.rights.role==="Admin"?bulkCandidates(ordered,active):[],[exceptions,data?.rights.role,ordered,active]);
   const exported=useMemo(()=>tab===5&&mode==="All"?[...list].sort((a,b)=>(desc?-1:1)*compareCells(index.get(a)![sort],index.get(b)![sort])):ordered,[tab,mode,list,index,sort,desc,ordered]);
   const exportList=useMemo(()=>tab===5&&data?pick(report,exported,data.state.settings):[],[tab,data,report,exported]);
-  if(!data)return <CnsShell {...session} page={tab} navigate={view}>
+  if(!data)return <CnsShell {...session} page={tab} navigate={i=>{
+    view(i);focus(undefined);if(i!==0){setNeedFull(true);if(error){fail("");reload(n=>n+1);}}
+  }} actions={<div className="cn-actions">
+    <button className="icon" aria-label="Reload CNS" title="Refresh" onClick={()=>{fail("");setStartup(undefined);reload(n=>n+1);}}><RefreshCw size={15}/></button>
+    {tab===0&&<button className="outline" onClick={()=>{choose(2);scope("Filtered");focus(undefined);view(5);setNeedFull(true);}}><Download size={15}/>Export</button>}
+  </div>}>
     {error&&<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>}
-    {startup&&tab===0?<div className="cn cn-stack">
-      <section className="panel cn-tools" role="status">
+    {startup&&startup.month===monthStart.slice(0,7)&&tab===0?<div className="cn cn-stack">
+      <section className="panel cn-tools">
         <strong>{monthLabel(startup.month)} · Dispatch Date</strong>
-        <small>{error?"Current-month dashboard available. Retry to load full reports.":"Full workspace loading in background — historical filters and exports will be available shortly."}</small>
+        <small role="status">Dashboard query {Math.round(startup.queryMs)} ms · Data ready {Math.round(startup.readyMs)} ms</small>
+        <button className="outline" disabled={needFull&&!error} onClick={()=>{fail("");setNeedFull(true);if(error)reload(n=>n+1);}}><SlidersHorizontal size={15}/>{needFull&&!error?"Loading full workspace…":"All dates & filters"}</button>
       </section>
-      <Dashboard jobs={startup.jobs} open={(name,items)=>{choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});scope("Filtered");view(5);}}/>
+      <Dashboard jobs={startup.jobs} open={(name,items)=>{choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});scope("Filtered");view(5);setNeedFull(true);}}/>
     </div>:!error&&<div className="loading" role="status" aria-label="Loading workspace"><div/><div/></div>}
     </CnsShell>;
   const {state,rights}=data,s=state.settings;
@@ -400,7 +410,7 @@ export default function CnsManagement(session:SessionProps){
         {displayDate(istDay(now)).replaceAll("-"," ")} · FY {fyName(currentFY)}
       </time><button className="icon" aria-label="Reload CNS" title="Refresh"  onClick={()=>{
         if(Object.keys(drafts).length&&!confirm("Discard unsaved entries and reload?"))return;
-        edit({});fail("");set(undefined);reload(n=>n+1);
+        edit({});fail("");set(undefined);setStartup(undefined);setNeedFull(!hosted||tab!==0);reload(n=>n+1);
       }}><RefreshCw size={15}/></button>
       {(tab===1||exceptions)&&verifyAllowed&&<button className="primary" disabled={busy} onClick={async()=>{
         if(!confirm("Recheck saved CNS against stored ERP data? Enabled Outlook automation may submit newly matched records."))return;

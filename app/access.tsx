@@ -34,7 +34,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
     const sync = async () => {
       const check=++generation.current;
       try {
-        const next = await api<Session>("session");
+        const next = await api<Session>("session",hosted&&!user?{dashboardPrefetch:true}:undefined);
         if (!active || check!==generation.current) return;
         if (user && !next.user) return expire();
         if (!user || user.expires !== next.user?.expires || user.email !== next.user.email || user.role !== next.user.role) accept(next);
@@ -73,6 +73,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
     }
   }
   if (user) return <Workspace key={user.email+"|"+user.role+"|"+user.expires} user={user} logout={logout}/>;
+  if(hosted&&!session&&!error)return <div className="loading" role="status" aria-label="Checking access"><div/><div/></div>;
   return <div className="shell entrance" data-theme={dark?"dark":"light"}>
     <section className="welcome" aria-label="TLI MSIL Digital">
       <Image className="carrier-scene" src={carrier} alt="Car carrier with the Transystem logo on the cab and Maruti Suzuki on the trailer" unoptimized loading="eager" fetchPriority="high"/>

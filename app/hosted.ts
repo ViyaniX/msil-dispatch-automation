@@ -1,13 +1,25 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type Role, type Session } from "../lib/permissions";
 import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
+import {currentMonthIST,type Job} from "../lib/cns-model";
 import {readHostedWorkspace,applyExportAudit,type HostedWorkspace} from "../lib/cns-paged-read";
 
 const organization = process.env.NEXT_PUBLIC_TLI_ORG_ID;
 let client: SupabaseClient | undefined;
 let snapshot:HostedWorkspace|undefined;
 let snapshotOwner="";
-function clearSnapshot(){snapshot=undefined;snapshotOwner="";}
+type DashboardPreview={jobs:Job[];month:string;rights:{actor:string;role:string};queryMs:number;readyMs:number};
+type PreviewFlight={owner:string;expiry:number;month:string;started:number;result:Promise<DashboardPreview|undefined>};
+let previewFlight:PreviewFlight|undefined;
+function clearSnapshot(){snapshot=undefined;snapshotOwner="";previewFlight=undefined;}
+async function queryDashboard(owner:string,month:string,started:number):Promise<DashboardPreview>{
+  const begin=performance.now();
+  const {data,error}=await connect().rpc("cns_dashboard_start",{organization,month_start:month});
+  if(error)throw new Error("Quick dashboard unavailable.");
+  if(!data||data.rights?.actor!==owner||!["Admin","Operations"].includes(data.rights.role)||
+     data.month!==month.slice(0,7)||!Array.isArray(data.jobs))throw new Error("Invalid dashboard response.");
+  return {...data,queryMs:performance.now()-begin,readyMs:performance.now()-started};
+}
 function connect() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -18,6 +30,7 @@ function connect() {
 }
 
 async function session(input: Record<string,unknown>): Promise<Session> {
+  const started=performance.now();
   const db = connect();
   const signedOut = {user:null,setup:false,localLogin:true};
   if (input.action==="logout") {
@@ -36,9 +49,16 @@ async function session(input: Record<string,unknown>): Promise<Session> {
   } else if(input.action) throw new Error("Contact your organization administrator for access.");
   const {data} = await db.auth.getSession();
   if (!data.session){clearSnapshot();return signedOut;}
+  // Start the authorized read in parallel with the existing account checks.
+  // No preview is displayed until both account checks have succeeded.
+  if((input.dashboardPrefetch===true||input.action==="password")&&data.session.expires_at&&data.session.expires_at*1000>Date.now()){
+    const month=currentMonthIST(Date.now()).from;
+    previewFlight={owner:data.session.user.id,expiry:data.session.expires_at,month,started,
+      result:queryDashboard(data.session.user.id,month,started).catch(()=>undefined)};
+  }
   const [{data:{user}},{data:membership,error}]=await Promise.all([db.auth.getUser(),db.from("memberships").select("role").eq("org_id",organization)
     .eq("user_id",data.session.user.id).eq("active",true).maybeSingle()]);
-  if(user&&user.id!==data.session.user.id)throw new Error("Session changed. Sign in again.");
+  if(user&&user.id!==data.session.user.id){clearSnapshot();throw new Error("Session changed. Sign in again.");}
   if (error || !membership || !user?.email || !user.email_confirmed_at || !["Admin","Operations"].includes(membership.role)) {
     clearSnapshot();
     await db.auth.signOut({scope:"local"});
@@ -81,11 +101,13 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     const {data:{session:active}}=await connect().auth.getSession();
     if(!active||!active.expires_at||active.expires_at*1000<=Date.now())throw new Error("Session ended.");
     if(typeof input.monthStart!=="string"||!/^\d{4}-\d{2}-01$/.test(input.monthStart))throw new Error("Invalid dashboard month.");
-    const {data,error}=await connect().rpc("cns_dashboard_start",{organization,month_start:input.monthStart});
-    if(error)throw new Error("Quick dashboard unavailable.");
-    if(!data||data.rights?.actor!==active.user.id||!["Admin","Operations"].includes(data.rights.role)||
-       data.month!==input.monthStart.slice(0,7)||!Array.isArray(data.jobs))throw new Error("Invalid dashboard response.");
-    return data;
+    const flight=previewFlight;
+    previewFlight=undefined;
+    if(flight&&flight.owner===active.user.id&&flight.expiry===active.expires_at&&flight.month===input.monthStart&&performance.now()-flight.started<15000){
+      const preview=await flight.result;
+      if(preview)return {...preview,readyMs:performance.now()-flight.started};
+    }
+    return queryDashboard(active.user.id,input.monthStart,performance.now());
   }
   if(url==="workspace"&&input.action==="cns"&&input.op==="read"){
     const {data:{session:active}}=await connect().auth.getSession();

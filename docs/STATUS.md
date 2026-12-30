@@ -1,5 +1,11 @@
 # TLI MSIL Digital
 
+## 30 December 2026 — Transystem corporate workspace palette
+
+- Applied a unified neutral white/grey and navy interface with restrained cyan action and selection accents. The existing Transystem logo and carrier photograph are retained; lime remains a small brand detail rather than a dashboard fill. The CNS dashboard, dispatch register, report selectors, email configuration, profile and authentication share the same light/dark tokens. Existing mobile breakpoints, density settings and keyboard interactions remain intact.
+- Based on the CNS-only workspace commit a6d75da: no retired Operations trackers restored, no changes to application logic, database, exports, mail or deployment.
+- Static validation: all eight modified stylesheets passed balanced delimiter checks; 13 representative light/dark text/surface combinations exceeded 4.5:1 contrast. Full app lint, typecheck, build and browser testing could not run in this partial workspace (dependencies and Chromium binary unavailable). Local visual acceptance is pending.
+
 ## 30 December 2026 — CNS Management only
 
 - The portal opens on CNS Productivity Dashboard. The sidebar, desktop and phone shortcuts and page finder now lead only to the seven CNS Management pages. Dispatch Data, reports, email settings, sign-in and role controls remain available.

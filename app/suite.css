@@ -1,14 +1,14 @@
 .module-rail,.suite-section,.suite-heading { display:none }
 @media screen {
-  .shell[data-page] { --suite:#052947; --surface-radius:9px; --action:#154f86; --action-hover:#0b3967 }
-  .shell[data-theme=light] { --bg:#fafbfd; --blue:#135796; --tint:#eaf3fc; --line:#dce3ea; --ink:#102e47 }
-  .shell[data-page] .stage .cn-header { background:var(--suite); border:0; color:white; box-shadow:0 1px 4px #041e3520 }
-  .shell[data-page] .cn-header :is(.icon,.business-day,h1,.crumb,.portal-heading small) { color:#f1f7ff }
-  .shell[data-page] .cn-header .cn-actions { border-color:#ffffff40 }
+  .shell[data-page] { --surface-radius:10px }
+  .shell[data-page] .stage .cn-header { background:var(--panel); border-bottom:1px solid var(--line); color:var(--ink); box-shadow:none }
+  .shell[data-page] .cn-header :is(.icon,.business-day,h1,.crumb,.portal-heading small) { color:var(--ink) }
+  .shell[data-page] .cn-header .cn-actions { border-color:var(--line) }
   .shell[data-page] .cn-header .cn-actions .icon { background:transparent; border-color:transparent }
-  .shell[data-page] .cn-header .avatar { background:#87c6ff; color:#052947 }
-  .shell[data-page] .cn-header :is(.icon,.avatar,.primary,.outline):is(:hover,:focus-visible) { background:#256092; color:white }
-  .shell .cn-header :focus-visible { outline-color:#aedcff }
+  .shell[data-page] .cn-header .avatar { background:var(--tint); color:var(--blue) }
+  .shell[data-page] .cn-header :is(.icon,.avatar):is(:hover,:focus-visible) { background:var(--hover); color:var(--blue) }
+  .shell[data-page] .cn-header :is(.primary,.outline):is(:hover,:focus-visible) { background:var(--action-hover); color:white }
+  .shell .cn-header :focus-visible { outline-color:var(--cyan) }
   .shell .report-tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:thin }
   .shell .report-tabs button { position:relative; flex:none; padding:12px 16px; color:var(--muted); font-size:13px; font-weight:550 }
   .shell .report-tabs button::after { content:""; position:absolute; inset:auto 0 0; height:3px; background:var(--blue); transform:scaleX(0) }
@@ -20,20 +20,20 @@
   .shell .cn .cn-table tbody tr:focus-within>td { background-color:var(--tint) }
 }
 @media screen and (min-width:1001px) {
-  .shell[data-page] { --top:60px; --rail:68px }
+  .shell[data-page] { --top:64px; --rail:68px }
   .shell[data-page]:not(.compact) { --nav:298px }
   .shell[data-page] .stage .cn-header { min-height:var(--top); padding-block:8px }
   .shell .cn-header .portal-heading { display:none }
   .suite-section { display:block; font-size:14px; font-weight:550 }
   .shell .cn-header .crumb { margin-left:0 }
-  .shell .cn-header .divider { background:#ffffff52 }
+  .shell .cn-header .divider { background:var(--line) }
   .shell .suite-heading { display:block }
   .suite-heading h1 { font-weight:620; font-size:clamp(23px,1.8vw,29px); letter-spacing:-.035em }
   .shell #workspace-navigation .brand {
     position:fixed; inset:0 auto auto 0; width:var(--nav); height:var(--top); padding:0 14px;
-    color:white; background:var(--suite); border:0; border-right:1px solid #ffffff30;
+    color:var(--ink); background:var(--panel); border-bottom:1px solid var(--line); border-right:1px solid var(--line);
   }
-  .shell #workspace-navigation .brand strong { color:white }
+  .shell #workspace-navigation .brand strong { color:var(--ink) }
   .shell #workspace-navigation .brand .company-logo { width:43px; padding:3px }
   .shell #workspace-navigation { top:var(--top); padding-top:15px; border-right:1px solid var(--line) }
   .shell:not(.compact) #workspace-navigation { left:var(--rail); width:calc(var(--nav) - var(--rail)) }
@@ -49,7 +49,7 @@
   .shell .module-rail button { flex:none; height:62px; margin:0; padding:0; flex-direction:column; justify-content:center; gap:4px; color:var(--text); font-size:11px }
   .shell .module-rail svg { width:32px; height:32px; padding:6px; border-radius:7px }
   .shell .module-rail button[aria-current=page] { font-weight:700; color:var(--blue) }
-  .shell .module-rail button[aria-current=page] svg { color:white; background:var(--action) }
+  .shell .module-rail button[aria-current=page] svg { color:var(--blue); background:var(--tint) }
 }
 @media screen and (hover:hover) and (pointer:fine) {
   .shell .module-rail button:hover,.shell .report-tabs button:hover,
@@ -64,20 +64,15 @@
     transition:transform .17s ease,box-shadow .17s ease,border-color .17s ease,background-color .17s ease;
   }
   @media (hover:hover) and (pointer:fine) {
-    .shell :is(.module-rail button:hover svg,.cn .primary:enabled:hover) { transform:translateY(-2px) }
+    .shell :is(.module-rail button:hover svg,.cn .primary:enabled:hover) { transform:translateY(-1px) }
     .shell .cn .primary:enabled:active { transform:translateY(0) }
   }
 }
 @media screen {
-  .shell[data-page] { --surface-radius:8px; --shadow:0 1px 3px #06284909 }
-  .shell[data-page][data-theme=light] {
-    --bg:#f6f8fb; --ink:#092c49; --action:#0b507d; --action-hover:#073b5e;
-    --blue:#085b86; --cyan:#007e9f; --tint:#e6f5fa; --muted:#52657a; --line:#d8e2eb;
-  }
-  .shell[data-page][data-theme=dark] { --cyan:#54d9f1; --blue:#83ddff; --tint:#173b50 }
+  .shell[data-page] { --surface-radius:10px }
   .shell .suite-heading h1 { letter-spacing:-.024em; font-weight:650 }
-  .shell .module-rail button[aria-current=page] svg { box-shadow:inset 0 -3px var(--lime) }
-  .shell .cn-header .avatar { box-shadow:0 0 0 2px #5bd4f366 }
+  .shell .module-rail button[aria-current=page] svg { box-shadow:inset 0 -2px var(--cyan) }
+  .shell .cn-header .avatar { box-shadow:none }
   .shell .cn :is(.panel,.cn-filterbar,.cn-register) { border-radius:8px; box-shadow:var(--shadow) }
   .shell .cn .cn-movements button { border-radius:8px }
   .shell .cn :is(.cn-table,.scroll) table { border-spacing:0; font-size:12.5px; font-variant-numeric:tabular-nums }
@@ -92,15 +87,15 @@
   .shell .report-movement { justify-self:start; align-self:flex-start }
   .shell .report-scope,.shell .cn .filter-tags button {
     display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:9px 12px; border-radius:6px;
-    background:var(--tint); color:var(--blue); font-size:13px;
+    background:var(--soft); color:var(--text); font-size:13px;
   }
   .shell .cn .cn-report-heading { border-left:3px solid var(--cyan); padding-left:12px }
   .shell .cn .cn-report-heading h2 { font-size:17px; font-weight:650 }
-  .shell .cn .cn-report-heading strong { background:var(--tint); color:var(--blue); padding:6px 10px; border-radius:6px }
+  .shell .cn .cn-report-heading strong { background:var(--soft); color:var(--ink); padding:6px 10px; border-radius:6px }
   .shell .cn .empty { min-height:106px; color:var(--muted); background:var(--soft); padding:18px }
   .shell .loading div { border-radius:8px; background:var(--line) }
   .shell .loading::before { content:attr(aria-label); color:var(--muted); font-weight:550 }
-  .shell .cn .cn-popup { border-left:4px solid var(--lime); border-radius:8px }
+  .shell .cn .cn-popup { border-left:3px solid var(--cyan); border-radius:8px }
   .shell .cn .error[role=alert] { border-left:4px solid var(--bad); border-radius:8px }
 }
 @media screen and (max-width:760px) {

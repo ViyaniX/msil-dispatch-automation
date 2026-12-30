@@ -6,19 +6,8 @@
   .mail-fields #bcc-help, .mail-fields label:has([name=subject]) { grid-column:1/-1 }
   .shell[data-page="7"] .mail-fields .primary { grid-column:span 2 }
   .shell[data-page] {
-    --surface-radius: 13px;
-    --shadow: 0 1px 3px #14294e08;
-    --banner: linear-gradient(115deg,#101e3b,#153676 75%,#194da8);
-  }
-  .shell[data-page][data-theme=light] {
-    --bg: #f5f7fb;
-    --ink: #0f172a;
-    --line: #dfe5ee;
-    --text: #33445e;
-    --muted: #536780;
-    --tint: #eaf1ff;
-    --blue: #1b52c1;
-    --action: #2563eb;
+    --surface-radius: 10px;
+    --banner: var(--brand-navy);
   }
   .shell[data-page] .cn-header { min-height: 72px; height: auto; padding-block: 10px }
   .shell[data-page] .cn-header h1 { font-size: clamp(21px,1.7vw,27px); letter-spacing: -.04em; line-height:1.25 }
@@ -37,9 +26,9 @@
     border:0;box-shadow:none;gap:3px;min-height:60px;padding:9px 6px;border-radius:9px;
   }
   .shell .cn .cn-movements button:hover { background: var(--hover) }
-  .shell .cn .cn-movements button[aria-pressed=true] { background:var(--banner);color:white }
-  .shell .cn .cn-movements button[aria-pressed=true] span { color:#dbe7ff }
-  .shell .ci-hero { background:var(--banner) }
+  .shell .cn .cn-movements button[aria-pressed=true] { background:var(--tint);color:var(--blue);box-shadow:inset 0 -2px var(--cyan) }
+  .shell .cn .cn-movements button[aria-pressed=true] span { color:var(--text) }
+  .shell .ci-hero { background:var(--panel) }
   .shell .ci-kpi-icon { border-radius:9px }
   .shell .cn .cn-record-tools { padding:14px 16px;gap:10px }
   .shell .cn .cn-record-tools>strong { font-size:14px;letter-spacing:-.02em }

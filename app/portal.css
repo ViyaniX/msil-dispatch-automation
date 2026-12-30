@@ -1,10 +1,10 @@
 /* Shared portal surfaces. Leave reports and print layouts under their own rules. */
 @media screen {
   .shell[data-page] {
-    --surface-radius:14px;
+    --surface-radius:10px;
     --highlight:color-mix(in srgb,var(--cyan) 7%,var(--panel));
     --quiet-edge:color-mix(in srgb,var(--blue) 18%,var(--line));
-    --banner:linear-gradient(115deg,#102145,#184193);
+    --banner:var(--brand-navy);
   }
   .shell .portal-skip{position:fixed;top:8px;left:8px;z-index:200;transform:translateY(-160%);background:var(--panel);padding:10px 15px;border-radius:8px}
   .shell .portal-skip:focus{transform:none}
@@ -19,7 +19,7 @@
   .shell .panel h3,.shell .panel h2{color:var(--ink);letter-spacing:-.025em}
   .shell .panel :is(p,small),.shell dialog :is(p,small){overflow-wrap:anywhere}
   .shell :is(.outline,.primary){border-radius:9px;font-weight:600}
-  .shell .primary,.shell .cn-header .cn-actions .outline{box-shadow:0 3px 7px #245ee41c,inset 0 1px #ffffff1c}
+  .shell .primary,.shell .cn-header .cn-actions .outline{box-shadow:none}
   .shell :is(.primary,.outline):disabled{box-shadow:none}
   .shell :is(.cn,.dialog-content) :is(input:not([type=checkbox],[type=radio],[type=file]),textarea,select):focus{
     outline:3px solid color-mix(in srgb,var(--cyan) 20%,transparent);outline-offset:0;border-color:var(--cyan)
@@ -32,7 +32,7 @@
   .shell .cn-movements button{border-radius:11px;padding-block:13px;gap:5px}
   .shell .cn-movements button[aria-pressed=true]{background:var(--tint);color:var(--blue);border-color:var(--cyan);box-shadow:inset 0 -2px var(--cyan)}
   .shell .cn-movements button[aria-pressed=true] span{color:var(--text)}
-  .shell .cn .cn-drop:not([data-loaded=true]){background:linear-gradient(115deg,var(--tint),var(--panel));border-color:var(--quiet-edge)}
+  .shell .cn .cn-drop:not([data-loaded=true]){background:var(--soft);border-color:var(--quiet-edge)}
   .shell .cn .cn-drop:is(:hover,:focus-within,[data-dragging=true]){border-color:var(--cyan);background:var(--tint)}
   .shell .cn .cn-table{scrollbar-color:var(--quiet-edge) var(--soft);overscroll-behavior-inline:contain}
   .shell .cn .cn-table th{font-weight:650;color:var(--text);background:var(--soft);border-bottom:1px solid var(--quiet-edge)}
@@ -44,7 +44,7 @@
   .shell .monthly{--accent:var(--blue);--ok:var(--good);--warn:var(--amber)}
   .shell .mo-info{border-color:var(--cyan);background:var(--highlight);border-radius:0 9px 9px 0}
   .shell .mo-metrics>*{border-color:var(--line);background:var(--panel);border-radius:11px;overflow-wrap:anywhere}
-  .shell .mo-metrics>:first-child{background:var(--banner);color:white}
+  .shell .mo-metrics>:first-child{background:var(--panel);color:var(--ink);border-left:3px solid var(--cyan)}
   .shell .mo-metrics strong{letter-spacing:-.045em}
   .shell[data-page="7"] .cn-stack form>.cn-tools:has(input[name=to]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));align-items:start;gap:15px}
   .shell[data-page="7"] form :is(input,select){width:100%}
@@ -89,10 +89,10 @@
 
 @media screen {
   .shell .profile-identity,.shell .mail-heading,.shell .column-picker-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  .shell .profile-identity{padding:17px 19px;background:var(--banner);color:white;border-radius:13px}
-  .shell .profile-identity>span{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#e6efff;color:#204bab;font-weight:700}
+  .shell .profile-identity{padding:17px 19px;background:var(--soft);color:var(--ink);border:1px solid var(--line);border-radius:10px}
+  .shell .profile-identity>span{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--tint);color:var(--blue);font-weight:700}
   .shell .profile-identity>div{min-width:0;overflow-wrap:anywhere}
-  .shell .profile-identity small{color:#d7e7ff}
+  .shell .profile-identity small{color:var(--muted)}
   .shell .roles summary{min-height:40px}
   .shell .column-picker-header{margin-bottom:16px}
   .shell .column-picker-header input{flex:1 1 160px;max-width:380px}
@@ -101,11 +101,11 @@
   .shell #cn-column-fields label{justify-content:center;min-height:38px;padding:7px 10px;overflow-wrap:anywhere;border-radius:7px;background:var(--soft)}
   .shell #cn-column-fields label:has(:checked){background:var(--tint);color:var(--blue)}
   .shell #cn-column-fields label:focus-within{outline:2px solid var(--cyan)}
-  .shell .billing-reports{background:var(--banner);border:0;color:white}
-  .shell .billing-reports :is(h2,strong){color:white}
-  .shell .billing-reports p{color:#d0e9f4;max-width:80ch}
-  .shell .billing-reports .outline{border-color:#ffffff3d;color:white;background:#ffffff12}
-  .shell .billing-reports .outline:hover:enabled{background:#ffffff25}
+  .shell .billing-reports{background:var(--panel);border:1px solid var(--line);color:var(--ink)}
+  .shell .billing-reports :is(h2,strong){color:var(--ink)}
+  .shell .billing-reports p{color:var(--muted);max-width:80ch}
+  .shell .billing-reports .outline{border-color:var(--line);color:var(--text);background:var(--panel)}
+  .shell .billing-reports .outline:hover:enabled{background:var(--hover);color:var(--blue)}
   .shell .mail-heading{justify-content:space-between}
   .shell .mail-heading .badge{padding:6px 11px;border-radius:20px}
   .shell .mail-heading [data-enabled=true]{background:var(--mint);color:var(--good)}

@@ -143,6 +143,7 @@ async function printReports(list:Sheet[],at:number){
 export default function CnsManagement(session:SessionProps){
   const [dispatchView,setDispatchView]=useState(8);
   const [staging,setStaging]=useState<"import"|"results"|null>(null);
+  const [startup,setStartup]=useState<{jobs:Job[];month:string}>();
   const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
   const [now,clock]=useState(()=>Date.now()),[refresh,reload]=useState(0),[busy,wait]=useState(false);
   const [q,search]=useState(""),[range,setRange]=useState<{from:string;to:string}>(),[chosenBasis,date]=useState(heads.indexOf("Dispatch Date"));
@@ -182,19 +183,34 @@ export default function CnsManagement(session:SessionProps){
 
   useEffect(()=>{
     let live=true;
-    request<Workspace>({op:"read"}).then(async v=>{
+    async function load(){
+      // Current-month metrics are authoritative, not a truncated full workspace.
+      // Render them before downloading source evidence and older records.
+      if(hosted){
+        const monthStart=currentMonthIST(Date.now()).from;
+        try{
+          const preview=await request<{jobs:Job[];month:string}>({op:"dashboardStart",monthStart});
+          if(!live)return;
+          setStartup(preview);
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }catch{/* A failed optional preview must not block the full workspace. */}
+      }
       if(!live)return;
+      let v:Workspace;
+      try{v=await request<Workspace>({op:"read"});}
+      catch(e){if(live)fail(message(e));return;}
+      if(!live)return;
+      // The quick dashboard is already visible while legacy auto-fix runs.
       const {state,rights}=v;
       if((rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&pendingDirectTrips(state).size){
         try{
           v=await request<Workspace>({op:"directDealers",version:state.version});
           if(live)notify(v.state.logs[0].updated+" direct dealer trips assigned to MSIL 1068.");
-        }catch(e){
-          if(live)fail(message(e));
-        }
+        }catch(e){if(live)fail(message(e));}
       }
-      if(live)set(v);
-    }).catch(e=>{if(live)fail(message(e));});
+      if(live){set(v);setStartup(undefined);}
+    }
+    void load();
     const timer=setInterval(()=>clock(Date.now()),30000);
     return ()=>{live=false;clearInterval(timer);};
   },[refresh]);
@@ -257,7 +273,16 @@ export default function CnsManagement(session:SessionProps){
   const approvable=useMemo(()=>exceptions&&data?.rights.role==="Admin"?bulkCandidates(ordered,active):[],[exceptions,data?.rights.role,ordered,active]);
   const exported=useMemo(()=>tab===5&&mode==="All"?[...list].sort((a,b)=>(desc?-1:1)*compareCells(index.get(a)![sort],index.get(b)![sort])):ordered,[tab,mode,list,index,sort,desc,ordered]);
   const exportList=useMemo(()=>tab===5&&data?pick(report,exported,data.state.settings):[],[tab,data,report,exported]);
-  if(!data)return <CnsShell {...session} page={tab} navigate={view}>{error?<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>:<div className="loading" role="status" aria-label="Loading workspace"><div/><div/></div>}</CnsShell>;
+  if(!data)return <CnsShell {...session} page={tab} navigate={view}>
+    {error&&<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>}
+    {startup&&tab===0?<div className="cn cn-stack">
+      <section className="panel cn-tools" role="status">
+        <strong>{monthLabel(startup.month)} · Dispatch Date</strong>
+        <small>{error?"Current-month dashboard available. Retry to load full reports.":"Full workspace loading in background — historical filters and exports will be available shortly."}</small>
+      </section>
+      <Dashboard jobs={startup.jobs} open={(name,items)=>{choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});scope("Filtered");view(5);}}/>
+    </div>:!error&&<div className="loading" role="status" aria-label="Loading workspace"><div/><div/></div>}
+    </CnsShell>;
   const {state,rights}=data,s=state.settings;
   const save=async(cmd:Command)=>{
     const result=await request<Workspace>({version:state.version,...cmd});

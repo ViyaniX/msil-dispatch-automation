@@ -36,9 +36,9 @@ async function session(input: Record<string,unknown>): Promise<Session> {
   } else if(input.action) throw new Error("Contact your organization administrator for access.");
   const {data} = await db.auth.getSession();
   if (!data.session){clearSnapshot();return signedOut;}
-  const {data:{user}} = await db.auth.getUser();
-  const {data:membership,error} = user ? await db.from("memberships").select("role").eq("org_id",organization)
-    .eq("user_id",user.id).eq("active",true).maybeSingle() : {data:null,error:null};
+  const [{data:{user}},{data:membership,error}]=await Promise.all([db.auth.getUser(),db.from("memberships").select("role").eq("org_id",organization)
+    .eq("user_id",data.session.user.id).eq("active",true).maybeSingle()]);
+  if(user&&user.id!==data.session.user.id)throw new Error("Session changed. Sign in again.");
   if (error || !membership || !user?.email || !user.email_confirmed_at || !["Admin","Operations"].includes(membership.role)) {
     clearSnapshot();
     await db.auth.signOut({scope:"local"});
@@ -58,10 +58,18 @@ async function loadWorkspace(owner:string){
     clearSnapshot();window.dispatchEvent(new Event("tli-expired"));throw new Error("Session ended.");
   }
   const loaded=await readHostedWorkspace(organization!,async params=>{
-    const {data,error}=await connect().rpc("cns_read_page",{organization,...params});
-    if(error)throw new Error(error.code==="40001"?"Workspace changed during loading. Retry.":"Workspace page could not be loaded. Check your connection or permissions.");
-    return data;
-  },snapshot,4,active.user.id);
+    for(let attempt=0;;attempt++){
+      const {data,error}=await connect().rpc("cns_read_page",{organization,...params});
+      if(!error)return data;
+      if(error.code==="40001")throw new Error("Workspace changed during loading. Retry.");
+      // Transient free-tier/database/network failures may be retried; never
+      // retry authorization failures or an invalid request.
+      if(attempt<2&&/^(57014|53300|57P01|08...|PGRST00[012]|)$/.test(error.code||"")){
+        await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));continue;
+      }
+      throw new Error("Workspace page could not be loaded. Retry shortly; no saved records were changed.");
+    }
+  },snapshot,2,active.user.id);
   if(snapshotOwner===owner&&(!snapshot||loaded.state.version>=snapshot.state.version))snapshot=loaded;
   return loaded;
 }
@@ -69,6 +77,16 @@ async function loadWorkspace(owner:string){
 export async function hostedRequest(url: string, body?: object): Promise<unknown> {
   const input = (body ?? {}) as Record<string,unknown>;
   if (url==="session") return session(input);
+  if(url==="workspace"&&input.action==="cns"&&input.op==="dashboardStart"){
+    const {data:{session:active}}=await connect().auth.getSession();
+    if(!active||!active.expires_at||active.expires_at*1000<=Date.now())throw new Error("Session ended.");
+    if(typeof input.monthStart!=="string"||!/^\d{4}-\d{2}-01$/.test(input.monthStart))throw new Error("Invalid dashboard month.");
+    const {data,error}=await connect().rpc("cns_dashboard_start",{organization,month_start:input.monthStart});
+    if(error)throw new Error("Quick dashboard unavailable.");
+    if(!data||data.rights?.actor!==active.user.id||!["Admin","Operations"].includes(data.rights.role)||
+       data.month!==input.monthStart.slice(0,7)||!Array.isArray(data.jobs))throw new Error("Invalid dashboard response.");
+    return data;
+  }
   if(url==="workspace"&&input.action==="cns"&&input.op==="read"){
     const {data:{session:active}}=await connect().auth.getSession();
     return loadWorkspace(active?.user.email||"");

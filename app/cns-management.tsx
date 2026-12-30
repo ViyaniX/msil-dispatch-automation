@@ -141,6 +141,11 @@ async function printReports(list:Sheet[],at:number){
   await Promise.allSettled(Array.from(el.querySelectorAll("img"),img=>img.decode()));
   document.body.append(el);try{window.print();}finally{el.remove();}
 }
+async function loadActivity():Promise<ActivitySnapshot>{
+  const {from,to}=activityWindow("Last 24h",Date.now());
+  const rows=await request<ActivityRecord[]>({op:"recordedActivity",from,to});
+  return {key:"recorded|"+from+"|"+to,rows,checked:Date.now()};
+}
 export default function CnsManagement(session:SessionProps){
   const [dispatchView,setDispatchView]=useState(8);
   const [staging,setStaging]=useState<"import"|"results"|null>(null);
@@ -236,7 +241,7 @@ export default function CnsManagement(session:SessionProps){
       let v:Workspace;
       let activity:ActivitySnapshot|undefined;
       try{
-        const activityRead=hosted&&tab===0?loadActivity().catch(()=>undefined):Promise.resolve(undefined);
+        const activityRead=hosted?loadActivity().catch(()=>undefined):Promise.resolve(undefined);
         [v,activity]=await Promise.all([request<Workspace>({op:"read"}),activityRead]);
       }
       catch(e){if(live){fail(message(e));setRefreshing(false);}return;}
@@ -253,11 +258,6 @@ export default function CnsManagement(session:SessionProps){
     void load();
     return ()=>{live=false;};
   },[refresh,needFull]);
-  async function loadActivity():Promise<ActivitySnapshot>{
-    const {from,to}=activityWindow("Last 24h",Date.now());
-    const rows=await request<ActivityRecord[]>({op:"recordedActivity",from,to});
-    return {key:"recorded|"+from+"|"+to,rows,checked:Date.now()};
-  }
   const hasWorkspace=!!data;
   useEffect(()=>{
     if(!hasWorkspace||tab!==6||edited)return;
@@ -388,7 +388,7 @@ export default function CnsManagement(session:SessionProps){
       return remaining;
     });
     const log=result.state.logs[0];
-    setActivitySnapshot(undefined);set(result);clock(Date.now());
+    setActivitySnapshot(undefined);set(result);clock(Date.parse(log.at));
     const summary=cmd.op==="repairSecondaryDates"?log.updated+" dispatch dates corrected · "+log.ignored+" protected or unmatched records skipped":cmd.op==="approveMismatchField"?log.updated+" field approvals · "+log.matched+" ERP matched · "+log.unmatched+" still have differences":cmd.op==="review"?(log.matched?"Review saved. ERP matched.":"Review saved. Differences remain.") :cmd.source==="IMP-06"&&log.filled!==undefined
       ?"ERP reconciliation complete · "+log.filled+" filled · "+log.held+" held for review"
       :cmd.op==="export"?"Prepared "+cmd.file:cmd.op==="verify"?"Reconciliation complete":log.status==="Review"?"Saved with issues to review":"Saved";

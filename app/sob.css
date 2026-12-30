@@ -29,11 +29,10 @@
 .sob-callout{background:var(--tint);border:1px solid color-mix(in srgb,var(--blue) 22%,var(--line));padding:11px 13px;border-radius:10px;display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
 .sob-callout>div{flex:1;min-width:min(100%,220px)}
 .sob-callout strong{font-size:13px;color:var(--ink)}.sob-callout p{font-size:12px;line-height:1.5;margin-top:3px}
-.sob-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:11px;min-width:0}
+.sob-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;min-width:0}
 .sob-metric{--sob-metric-color:var(--blue);min-width:0;display:flex;flex-direction:column;gap:9px;padding:14px 13px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--shadow)}
 .sob-metric[data-kind=achievement]{--sob-metric-color:var(--good)}
 .sob-metric[data-kind=short]{--sob-metric-color:var(--bad)}
-.sob-metric[data-kind=provisional]{--sob-metric-color:var(--amber)}
 .sob-metric-top{display:flex;align-items:flex-start;justify-content:space-between;gap:5px;color:var(--muted);font-size:11.5px;font-weight:600;line-height:1.35;min-height:31px}
 .sob-metric-icon{display:grid;place-items:center;border-radius:7px;background:color-mix(in srgb,var(--sob-metric-color) 11%,var(--panel));color:var(--sob-metric-color);width:30px;height:30px;flex:none}
 .sob-metric strong{font-size:clamp(20px,1.7vw,27px);font-weight:710;letter-spacing:-.05em;color:var(--sob-metric-color);line-height:1.13;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -66,8 +65,6 @@
 .sob-movement-scale{display:grid;gap:5px}
 .sob-mini-track{height:6px;background:var(--line);border-radius:9px;overflow:hidden}
 .sob-mini-track i{display:block;height:100%;border-radius:9px}
-.sob-movement-foot{display:flex;gap:5px 12px;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:9px;font-size:11px;color:var(--muted)}
-.sob-movement-foot b{color:var(--ink);margin-left:3px}
 .sob-perf{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:650;color:var(--muted);white-space:nowrap}
 .sob-perf[data-status=met],.sob-positive{color:var(--good)}
 .sob-perf[data-status=short],.sob-negative{color:var(--bad)}
@@ -84,7 +81,7 @@
 .sob-detail-filters{display:grid;grid-template-columns:minmax(130px,1.5fr) repeat(2,minmax(115px,1fr));gap:10px}
 .sob-empty{min-height:88px;display:grid;place-items:center;text-align:center;padding:16px;font-size:12px;color:var(--muted);white-space:normal;line-height:1.5}
 .sob-archive summary{padding:8px 0}
-@media(max-width:1260px){.sob-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.sob-overview-grid{grid-template-columns:minmax(0,1fr)}.sob-movement-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}}
+@media(max-width:1260px){.sob-overview-grid{grid-template-columns:minmax(0,1fr)}.sob-movement-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}}
 @media(max-width:640px){.sob-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sob-metric{padding:12px 10px;gap:6px}.sob-metric-top{min-height:30px}.sob-metric strong{font-size:23px}.sob-metric-icon{width:25px;height:25px}.sob-metric-icon svg{width:15px;height:15px}.sob-panel{gap:12px}.sob-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.sob-filter-grid label:last-child{grid-column:1/-1}.sob-filter-grid :is(select,input){padding-inline:7px}.sob-filter-top{align-items:flex-start}.sob-actions .outline,.sob-actions .primary{font-size:12px;padding-inline:10px}.sob-heading h3{font-size:16px}.sob-detail-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.sob-detail-filters label:first-child{grid-column:1/-1}.sob-chart-bars{height:120px}.sob-chart-month{min-height:167px}.sob-table-wrap{max-height:380px}}
 @media(max-width:365px){.sob-filter-grid{grid-template-columns:minmax(0,1fr)}.sob-filter-grid label:last-child{grid-column:auto}.sob-segment button{padding-inline:9px}}
 @media print{.sob-controls,.sob-detail-filters,.sob-archive,.sob-actions{display:none!important}.sob-dashboard .sob-table-wrap,.sob-chart-scroll{max-height:none;overflow:visible}.sob-dashboard .sob-panel{break-inside:avoid}.sob-dashboard .sob-overview-grid{display:block}}

@@ -610,3 +610,8 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 - Local dependency-free Node assertions passed for latest/cumulative snapshots, origin fallback, quarter/cutoff, filters, provisional separation and prior revision context. Added Vitest regression coverage; full dependency-based checks and hosted UI verification await deployment.
 
 - Cloudflare Pages deployed `f85e2f8` successfully. Live administrator smoke test verified FY through November (1,272 target, 4,675 achievement; 16/16 movement-month reports), Q3 movement filter, group filter, portal coverage and reset. Visual review prompted compact chart labels and one-decimal displayed attainment; exports retain source and calculated precision. No production records modified.
+
+
+## 30 December 2026 — Simplified SOB dashboard
+- Removed confirmed/provisional dispatch metrics from all SOB dashboard sections and Excel export sheets at operator request. Four official performance KPI cards now occupy one desktop row and two columns on mobile. Underlying data, group filtering, SOB revision history, CNS workflows and email automation unchanged.
+- Static regression checks passed: four KPI cards, responsive four/two-column grid, all six export sheets have matching headers and row lengths, no confirmed/provisional columns or dashboard labels. Hosted build/visual checks pending.

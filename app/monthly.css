@@ -1,6 +1,4 @@
-#productivity-options>button[aria-current]{background:var(--tint);color:var(--blue);box-shadow:inset 3px 0 var(--cyan)}
 .monthly{--accent:#2563eb;--ok:#047857;--warn:#b45309;min-width:0}
-[data-theme=dark] #productivity-options>button[aria-current]{background:var(--tint);color:var(--blue);box-shadow:inset 3px 0 var(--cyan)}
 .monthly{--accent:#93c5fd;--ok:#6ee7b7;--warn:#fcd34d}
 .mo-panel,.mo-batches{padding:18px;display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
 .mo-filter{container:dispatch / inline-size;gap:12px}

@@ -180,7 +180,7 @@
 }
 .brand { padding:18px;gap:11px }
 .brand strong { display:block;color:var(--ink);font-size:16px;letter-spacing:-.03em;white-space:nowrap;font-weight:710 }
-.brand small,.workspace small { color:var(--nav-muted);font-size:11.5px;margin-top:1px }
+.workspace small { color:var(--nav-muted);font-size:11.5px;margin-top:1px }
 .brand .company-logo { width:52px }
 #workspace-navigation .icon { color:var(--muted) }
 #workspace-navigation .icon:hover { background:var(--hover);color:var(--blue) }
@@ -209,17 +209,12 @@
 #workspace-navigation nav .cns-menu-button { color:var(--ink);font-size:13px;font-weight:660;margin-top:10px }
 .cns-chevron { margin-left:auto;transition:transform .16s }
 .cns-menu-button[aria-expanded=true] .cns-chevron { transform:rotate(90deg) }
-#workspace-navigation nav #productivity-menu {
-  border-top:1px solid var(--rule);border-radius:0;min-height:33px;padding:11px 10px 4px;color:var(--nav-muted);
-  text-transform:uppercase;letter-spacing:.14em;font-size:10px;font-weight:650;margin:8px 0 0;
-}
-#workspace-navigation nav #productivity-menu+div>#cns-menu-button { margin-top:0 }
-#cns-options,#operations-options { padding-left:0 }
+#cns-options { padding-left:0 }
 @media(max-width:1000px) {
-  #workspace-navigation nav :is(#cns-options,#operations-options) button { min-height:44px }
+  #workspace-navigation nav #cns-options button { min-height:44px }
 }
 
-#workspace-navigation nav :is(#cns-options,#operations-options) button { font-size:13px;min-height:37px }
+#workspace-navigation nav #cns-options button { font-size:13px;min-height:37px }
 .workspace { padding:15px 18px;gap:10px;border-top:1px solid var(--line) }
 .workspace b { color:var(--ink);font-size:13px;font-weight:610 }
 .workspace>div { min-width:0 }
@@ -233,24 +228,22 @@
   .compact .workspace .db,.compact .cns-chevron,.compact .page-finder :is(kbd,span) { display:none }
   .compact .logout { margin:0 }
   .compact .page-finder { justify-content:center }
-  .compact #cns-options,.compact #operations-options { padding-left:0 }
+  .compact #cns-options { padding-left:0 }
   .compact #workspace-navigation nav button { justify-content:center;padding-inline:0 }
   .compact .brand .company-logo { width:47px }
-  .shell:not(.compact) #productivity-menu>svg:first-child { display:none }
-  .shell:not(.compact) #workspace-navigation nav .cns-menu-button:not(#productivity-menu)>svg:first-child { display:none }
-  .shell:not(.compact) #workspace-navigation nav .cns-menu-button:not(#productivity-menu) {
+  .shell:not(.compact) #workspace-navigation nav .cns-menu-button>svg:first-child { display:none }
+  .shell:not(.compact) #workspace-navigation nav .cns-menu-button {
     font-size:11px;text-transform:uppercase;letter-spacing:.065em;color:var(--muted);min-height:30px;margin-top:9px
   }
 }
 @media(max-width:1000px) {
   aside { width:min(300px,92vw) }
-  #productivity-menu>svg:first-child { display:none }
   #workspace-navigation nav button { min-height:44px }
 }
 @media(min-width:1001px) and (max-height:810px) {
   .brand { padding-block:13px }
   .page-finder { margin-bottom:7px }
-  #workspace-navigation nav :is(#cns-options,#operations-options) button { padding-block:5px;min-height:32px;font-size:12.5px }
+  #workspace-navigation nav #cns-options button { padding-block:5px;min-height:32px;font-size:12.5px }
   .fleet { display:none }
 }
 .roles{border-block:1px solid var(--line);padding:14px 0}

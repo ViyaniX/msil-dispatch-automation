@@ -139,6 +139,22 @@ describe("Local SMS access", () => {
     expect(call("workspace",admin,{action:"disable",email:"billing@example.test"}).status).toBe(200);
     expect(readCns(billing).status).toBe(401);
   });
+  it("keeps retired tracker records in storage and rejects writes from old clients",async()=>{
+    const admin=await bootstrap();
+    const key='ops:["fleet","TEST01"]';
+    const operations={kind:"opsFleet",vehicle:"TEST01",home:"BID",status:"Available",capacity:null,note:""};
+    const db=new DatabaseSync(join(root,"accounts.sqlite"));
+    try{
+      db.prepare("insert into cns_batches values(1,?,?,?)").run(email,new Date(now).toISOString(),"{}");
+      db.prepare("insert into cns_changes values(1,'dispatch',?,null,?)").run(key,JSON.stringify(operations));
+      const state=readCns(admin).body.state as {version:number;work:unknown};
+      expect(state.version).toBe(1);
+      expect(state.work).toEqual({});
+      expect(call("workspace",admin,{action:"cns",op:"history",key}).body.events).toEqual([]);
+      expect(call("workspace",admin,{action:"cns",op:"operationsSave",version:1,operations:{...operations,status:"On trip"}}).status).toBe(400);
+      expect(db.prepare("select version,after_value from cns_changes").all()).toEqual([{version:1,after_value:JSON.stringify(operations)}]);
+    }finally{db.close();}
+  });
   it("limits CNS import permissions to administrators and blocks retired workflows",async()=>{
     const admin=await bootstrap(), ops=await invite(admin,"Operations"), reader=await invite(admin,"Management");
     const member="operations@example.test";

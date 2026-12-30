@@ -1,4 +1,11 @@
-# TLI MSIL Digital · 26 December 2026
+# TLI MSIL Digital
+
+## 30 December 2026 — CNS Management only
+
+- The portal opens on CNS Productivity Dashboard. The sidebar, desktop and phone shortcuts and page finder now lead only to the seven CNS Management pages. Dispatch Data, reports, email settings, sign-in and role controls remain available.
+- Removed the separate Dashboard, Dedicated Fleet, Daily Target vs Achievement, Pending POD, On-Time Delivery and Freight & Billing pages and their tracker write command. Existing local tracker changes stay in the audit database and are excluded from CNS workspace and item history reads. No database migration, data deletion or deployment was performed.
+- Lint, standalone type checking and the static build passed. The exported JavaScript contained no retired Operations page labels or save command. Vitest passed 111 tests across 9 files, including a synthetic SQLite check for preserved tracker history and rejected writes from older clients.
+- Chrome passed 13 of 14 scenarios on the first run. The page finder assertion counted options from unrelated date filters. After limiting that assertion to the Pages list and removing duplicate header labels, a fresh build passed all 7 navigation and layout scenarios, including the corrected test. All 14 scenarios passed across the two runs. Hosted acceptance remains separate.
 
 ## 29 December 2026 — Integrated corporate UI and CNS reporting
 

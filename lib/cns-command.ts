@@ -1,4 +1,3 @@
-import {saveOperations,OperationsError,type OperationsInput} from "./operations.ts";
 import {dispatchCommand,DispatchError,monthlyRequest} from "./monthly-command.ts";
 import {archiveKey,cnsIndex,jobKey,sameCns,valuesOf,type CnsChange,type CnsDecision} from "./dispatch-cns.ts";
 import type {ArchiveRow} from "./dispatch-data.ts";
@@ -13,7 +12,7 @@ import type {DispatchRecord} from "./types.ts";
 export type Rights={role:string;actor:string;create:boolean;update:boolean};
 export type Change={entity:string;key:string;before:unknown;after:unknown};
 export type ReviewAction={field:string;action:"Approve"|"Reject"|"Update";value?:string};
-export type Command=Action&{op:string;operations?:OperationsInput;dispatchCns?:CnsChange&{action:"Submit"|"Approve"|"Reject"};review?:{trip:string;code:string;actions:ReviewAction[]};headers?:string[];source?:Source;rows?:Input[];version?:number;file?:string;reason?:string;settings?:Settings;mapping?:Settings["customers"][number]};
+export type Command=Action&{op:string;dispatchCns?:CnsChange&{action:"Submit"|"Approve"|"Reject"};review?:{trip:string;code:string;actions:ReviewAction[]};headers?:string[];source?:Source;rows?:Input[];version?:number;file?:string;reason?:string;settings?:Settings;mapping?:Settings["customers"][number]};
 export const allowed=(r:Rights)=>["Admin","Operations","Management","Billing","Accounting"].includes(r.role);
 export function canImport(r:Rights,source:Source){
   return r.role==="Admin"||r.role==="Operations"&&(r.create||r.update)||
@@ -282,13 +281,7 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
   let proposals:ErpProposal[]|undefined;
   const log:Log={source:correction?"Admin correction":manual?"Individual":cmd.op==="export"||cmd.op==="config"?cmd.op:source||cmd.op,file:clean(cmd.file||""),actor:r.actor,at,status:"Completed",
     total:0,inserted:0,duplicate:0,updated:0,ignored:0,rejected:0,unmatched:0,conflicting:0,matched:0,errors:[],reason:clean(cmd.reason||"")};
-  if(cmd.op==="operationsSave"){
-    try{
-      saveOperations(s,cmd.operations,r,now,archive);
-      log.source="Operations tracker";
-      log.total=log.updated=1;
-    }catch(e){if(e instanceof OperationsError)throw new Invalid(e.message);throw e;}
-  }else if(cmd.op==="dispatchCns"){
+  if(cmd.op==="dispatchCns"){
     reviewDispatchCns(s,cmd,r,log,now,history,archive);
   }else if(["dispatchEdit","dispatchReview","dispatchRollback","sob"].includes(cmd.op)||monthlyRequest(cmd)&&(hash!==undefined||cmd.period!==undefined||!!s.work)){
     try{dispatchCommand(s,cmd,r,log,now,history,hash||"",archive);}

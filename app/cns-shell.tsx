@@ -2,8 +2,7 @@ import {useEffect,useRef,useState,type ReactNode} from "react";
 import {ChevronRight,FileDown,FileUp,FolderKanban,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Search,Table2,Mail,LogOut,Menu,PanelLeft,Truck,UserRound,TriangleAlert,X} from "lucide-react";
 
 import {CompanyLogo} from "./company-logo";
-import {Dialog,hosted,ThemeButton,usePreference} from "./ui";
-import {opsPages} from "./operations-workspace";
+import {Dialog,ThemeButton,usePreference} from "./ui";
 import {Accounts,PasswordSettings} from "./access";
 import type {User} from "../lib/permissions";
 
@@ -16,7 +15,6 @@ const cnsPages=[
   {id:1,label:"CNS Data Import",Icon:FileUp},
   {id:6,label:"Dispatch Data",Icon:Table2},
 ];
-const pages=hosted?cnsPages:[opsPages[0],...cnsPages,...opsPages.slice(1)];
 export type SessionProps={user:User;logout:()=>Promise<void>};
 export function CnsShell({user,logout,page,navigate,actions,children}:SessionProps&{page:number;navigate:(page:number)=>void;actions?:ReactNode;children:ReactNode}){
   const identity=user.username || user.email;
@@ -28,9 +26,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   const [dark,toggleTheme]=usePreference("tli-theme","dark","light");
   const [dense,toggleDensity]=usePreference("tli-density","compact","comfortable");
   const [compact,collapse]=usePreference("tli-nav","compact","wide");
-  const [productivity,setProductivity]=useState(true);
   const [expanded,setExpanded] = useState(true);
-  const [operationsExpanded,setOperationsExpanded]=useState(true);
   const [drawer, toggle] = useState(false);
   const drawerRef=useRef<HTMLElement>(null);
   const drawerTrigger=useRef<HTMLElement|null>(null);
@@ -70,7 +66,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   const [query,setQuery]=useState("");
   const [highlight,setHighlight]=useState(0);
   const words=query.toLowerCase().trim().split(/\s+/);
-  const matches=pages.filter(({label})=>words.every(word=>label.toLowerCase().includes(word)));
+  const matches=cnsPages.filter(({label})=>words.every(word=>label.toLowerCase().includes(word)));
   function findPage(){
     setQuery("");setHighlight(0);setFinder(true);toggle(false);
   }
@@ -87,11 +83,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   }, []);
 
   function go(p:number){
-    if(p!==8) {
-      setProductivity(true);
-      if(p<8)setExpanded(true);
-      else setOperationsExpanded(true);
-    }
+    setExpanded(true);
     navigate(p); toggle(false); setProfile(false);setFinder(false);
     window.scrollTo(0,0);
   }
@@ -101,13 +93,12 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     {drawer && <button aria-label="Close menu" className="scrim" tabIndex={-1} onClick={() => toggle(false)}/>}
     <nav className="module-rail" aria-label="Module shortcuts">
       {[
-        {id:hosted?0:8,label:"Home",Icon:LayoutDashboard},
+        {id:0,label:"Home",Icon:LayoutDashboard},
         {id:1,label:"Import",Icon:FileUp},
         {id:6,label:"Dispatch",Icon:Table2},
         {id:2,label:"CNS",Icon:ClipboardCheck},
         {id:5,label:"Reports",Icon:ChartNoAxesCombined},
         {id:7,label:"Email",Icon:Mail},
-        ...hosted?[]:[{id:9,label:"Fleet",Icon:Truck}],
       ].map(({id,label,Icon})=><button key={id} aria-label={"Go to "+label} aria-current={page===id?"page":undefined} onClick={()=>go(id)}>
         <Icon size={20}/>{label}
       </button>)}
@@ -115,19 +106,13 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     <aside id="workspace-navigation" ref={drawerRef} role={drawer?"dialog":undefined} aria-modal={drawer?true:undefined} aria-label="Workspace navigation">
       <div className="brand">
         <CompanyLogo/>
-        <div><strong>TLI MSIL Digital</strong><small>Operations portal</small></div>
+        <div><strong>TLI MSIL Digital</strong></div>
         <button className="icon mobile" aria-label="Close navigation" onClick={() => toggle(false)}><X size={20}/></button>
       </div>
       <button className="page-finder" aria-label="Find a page" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" title="Find a page" onClick={findPage}>
         <Search size={16}/><span>Find a page</span><kbd>Ctrl K</kbd>
       </button>
       <nav aria-label="Main navigation">
-        {!hosted&&<button id="overall-overview-link" title="Dashboard" aria-label="Dashboard" aria-current={page===8?"page":undefined} onClick={()=>go(8)}><LayoutDashboard size={19}/><span>Dashboard</span></button>}
-        <button className="cns-menu-button" id="productivity-menu" title="Productivity" aria-label="Productivity"
-          aria-controls="productivity-options" aria-expanded={productivity} onClick={()=>setProductivity(!productivity)}>
-          <ChartNoAxesCombined size={19}/><span>Productivity</span><ChevronRight className="cns-chevron" size={15}/>
-        </button>
-        <div id="productivity-options" role="group" aria-labelledby="productivity-menu" hidden={!productivity}>
         <button type="button" id="cns-menu-button" className="cns-menu-button"
           aria-label="CNS Management" title="CNS Management" aria-expanded={expanded}
           aria-controls="cns-options" onClick={()=>setExpanded(open=>!open)}>
@@ -141,15 +126,6 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
               <Icon size={17}/><span>{label}</span>
             </button>;
           })}
-        </div>
-        {!hosted&&<>
-          <button className="cns-menu-button" title="Operations Management" aria-label="Operations Management" aria-expanded={operationsExpanded} aria-controls="operations-options" onClick={()=>setOperationsExpanded(v=>!v)}>
-            <Truck size={19}/><span>Operations Management</span><ChevronRight className="cns-chevron" size={15}/>
-          </button>
-          <div id="operations-options" role="group" aria-label="Operations Management" hidden={!operationsExpanded}>
-            {opsPages.slice(1).map(({id:key,label,Icon})=><button key={label} title={label} aria-label={label} aria-current={page===key?"page":undefined} onClick={()=>go(key)}><Icon size={17}/><span>{label}</span></button>)}
-          </div>
-        </>}
         </div>
       </nav>
       <div className="side-bottom">
@@ -167,10 +143,10 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           <button className="icon desktop" title={compact?"Expand sidebar":"Collapse sidebar"} aria-expanded={!compact} aria-controls="workspace-navigation" aria-label="Toggle sidebar" onClick={collapse}><PanelLeft size={19}/></button>
           <button className="icon mobile" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={drawer} onClick={openDrawer}><Menu size={21}/></button>
           <span className="divider"/>
-          <span className="suite-section">{page>=8?"Operations Management":"CNS Management"}</span>
+          <span className="suite-section">CNS Management</span>
           <div className="portal-heading" aria-live="polite">
-            <small>Productivity <ChevronRight size={12}/> {page>=8?"Operations Management":"CNS Management"}</small>
-            <h1>{pages.find(p=>p.id===page)?.label}</h1>
+            <small>CNS Management</small>
+            <h1>{cnsPages.find(p=>p.id===page)?.label}</h1>
           </div>
         </div>
         {actions}
@@ -181,20 +157,19 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
       </header>
       <main id="portal-content" tabIndex={-1} className="cns-main">
         <div className="suite-heading" aria-live="polite">
-          <small>Productivity <ChevronRight size={12}/> {page>=8?"Operations Management":"CNS Management"}</small>
-          <h1>{pages.find(p=>p.id===page)?.label}</h1>
+          <h1>{cnsPages.find(p=>p.id===page)?.label}</h1>
         </div>
         {children}
       </main>
       <nav className="mobile-dock" aria-label="Quick navigation">
         {[
-          {id:hosted?0:8,label:"Dashboard",Icon:LayoutDashboard},
+          {id:0,label:"Dashboard",Icon:LayoutDashboard},
           {id:2,label:"CNS Update",Icon:ClipboardCheck},
           {id:5,label:"Reports",Icon:FileDown}
         ].map(({id,label,Icon})=><button key={id} type="button" aria-current={page===id?"page":undefined} onClick={()=>go(id)}>
           <Icon size={20}/><span>{label}</span>
         </button>)}
-        <button type="button" aria-label="Open all modules" aria-controls="workspace-navigation" aria-expanded={drawer} onClick={openDrawer}>
+        <button type="button" aria-label="Open CNS menu" aria-controls="workspace-navigation" aria-expanded={drawer} onClick={openDrawer}>
           <Menu size={20}/><span>Menu</span>
         </button>
       </nav>

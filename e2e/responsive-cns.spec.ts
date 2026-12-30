@@ -20,12 +20,8 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
     });
     await page.setViewportSize({width:390,height:850});
     await page.goto("/");
-    await expect(page.getByRole("heading",{name:"Dashboard",level:1})).toBeVisible();
-    await expect(page.getByRole("heading",{name:"Dispatch trend"})).toBeVisible();
-    const mode=page.getByRole("group",{name:"Dispatch chart display"});
-    await mode.getByRole("button",{name:"Share"}).click();
-    await expect(mode.getByRole("button",{name:"Share"})).toHaveAttribute("aria-pressed","true");
-    await mode.getByRole("button",{name:"Volume"}).click();
+    await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1,exact:true})).toBeVisible();
+    await expect(page.getByLabel("Dashboard month")).toBeVisible();
     await page.getByRole("button",{name:"My account"}).click();
     const density=page.getByRole("switch",{name:"Compact tables"});
     await density.click();
@@ -34,6 +30,9 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+k");
     const finder=page.getByLabel("Search pages");
+    await expect(page.getByRole("listbox",{name:"Pages"}).getByRole("option")).toHaveCount(7);
+    await finder.fill("fleet");
+    await expect(page.getByRole("listbox",{name:"Pages"}).getByRole("option")).toHaveCount(0);
     await finder.fill("CNS");
     await finder.press("ArrowDown");
     await expect(finder).toHaveAttribute("aria-activedescendant","finder-2");
@@ -53,7 +52,7 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
     await expect(picker.locator(".cn-fields").first().getByText("Trip No",{exact:true})).toBeVisible();
     await picker.getByRole("button",{name:"Done"}).click();
     await expect(picker).toHaveCount(0);
-    const opener=quick.getByRole("button",{name:"Open all modules"});
+    const opener=quick.getByRole("button",{name:"Open CNS menu"});
     await opener.click();
     await expect(page.getByRole("dialog",{name:"Workspace navigation"})).toBeVisible();
     await expect(page.locator(".stage")).toHaveAttribute("inert","");

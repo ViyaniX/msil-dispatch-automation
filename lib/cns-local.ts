@@ -118,12 +118,13 @@ export function cnsAction(db:DatabaseSync,user:User,input:Record<string,unknown>
     return {status:200,body:lookup(db,input.origin,trip,history(db,root,python))};
   }
   if(input.op==="history"){
-    const rows=db.prepare("select before_value,after_value,log from cns_changes join cns_batches using(version) where entity in ('source','job','dispatch') and item=? order by version desc").all(String(input.key));
+    const rows=db.prepare("select before_value,after_value,log from cns_changes join cns_batches using(version) where entity in ('source','job','dispatch') and item not glob 'ops:*' and item=? order by version desc").all(String(input.key));
     return {status:200,body:{events:rows.map(row=>({before:JSON.parse(String(row.before_value)),after:JSON.parse(String(row.after_value)),log:JSON.parse(String(row.log))}))}};
   }
   const s=initial();
   s.organization="Local TLI";
-  s.work=Object.fromEntries(db.prepare("select item,after_value from cns_changes where entity='dispatch' and (item,version) in (select item,max(version) from cns_changes where entity='dispatch' group by item)").all().map(row=>[String(row.item),JSON.parse(String(row.after_value))]));
+  // Keep retired tracker entries in the audit database, outside the CNS workspace.
+  s.work=Object.fromEntries(db.prepare("select item,after_value from cns_changes where entity='dispatch' and (item,version) in (select item,max(version) from cns_changes where entity='dispatch' and item not glob 'ops:*' group by item)").all().map(row=>[String(row.item),JSON.parse(String(row.after_value))]));
   const config=db.prepare("select after_value from cns_changes where entity='settings' order by version desc limit 1").get();
   if(config)s.settings=JSON.parse(String(config.after_value));
   if(input.op==="dispatchArchive")return {status:200,body:{rows:dispatchArchive(db,root,s.settings)}};
@@ -138,8 +139,8 @@ export function cnsAction(db:DatabaseSync,user:User,input:Record<string,unknown>
   try{
     const cmd=input as Command;
     const hash=monthlyRequest(cmd)?createHash("sha256").update(hashInput(cmd)).digest("hex"):"";
-    const archive=cmd.op==="dispatchCns"||cmd.op==="operationsSave"&&cmd.operations?.kind==="opsDelivery"||monthlyRequest(cmd)?dispatchArchive(db,root,s.settings):[];
-    const result=runCns(s,cmd,rights,now,input.op==="export"||input.op==="operationsSave"?[]:history(db,root,python),hash,archive);
+    const archive=cmd.op==="dispatchCns"||monthlyRequest(cmd)?dispatchArchive(db,root,s.settings):[];
+    const result=runCns(s,cmd,rights,now,input.op==="export"?[]:history(db,root,python),hash,archive);
     const {changes,log,state}=result;
     if(input.op==="preview")return {status:200,body:{log,changes:changes.slice(0,100),total:changes.length,proposals:result.proposals}};
     if(monthlyRequest(cmd)&&!changes.length)return {status:409,body:{error:"Already imported. No new records."}};

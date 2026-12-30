@@ -10,7 +10,7 @@ type Batch={kind:"batch";id:string;hash:string;period:string;source:string;file:
   version:number;rolledBack?:string;count:number};
 export type Snapshot={kind:"sob";id:string;cluster:string;group:string;from:string;to:string;asOf:string;target:number;actual:number;
   file:string;actor:string;at:string;version:number;approved:boolean};
-export type Ledger=Record<string,Batch|Review|Snapshot|import('./dispatch-cns.ts').CnsDecision|import('./operations.ts').OperationsEntry>;
+export type Ledger=Record<string,Batch|Review|Snapshot|import('./dispatch-cns.ts').CnsDecision>;
 export type Action={period?:string;selection?:{key:string;version:number}[];patch?:Fields;reviewId?:string;decision?:Decision;
   value?:string;batch?:string;snapshot?:Pick<Snapshot,"cluster"|"group"|"from"|"to"|"asOf"|"target"|"actual"|"file">};
 export const isMonthly=(source:string)=>source==="IMP-01"||source==="IMP-02";

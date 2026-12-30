@@ -43,9 +43,7 @@ export async function check(request: NextRequest, command: Command | "request" |
     // Do not expose storage paths, provider errors or request contents to the browser.
     return localJson({error:"The local service is unavailable. Refresh and try again."},503);
   }
-  const operation=input as {action?:string;op?:string}|undefined;
-  // Operations trackers do not issue CNS and must not prepare or submit mail.
-  if(command==="workspace"&&!(operation?.action==="cns"&&operation.op==="operationsSave"))await afterCnsCommit(result,input);
+  if(command==="workspace")await afterCnsCommit(result,input);
   const response = localJson(result.body,result.status);
   if (result.token !== undefined) response.cookies.set(cookie,result.token,{
     httpOnly:true, sameSite:"strict", path:"/api", maxAge:result.token ? sessionSeconds : 0,

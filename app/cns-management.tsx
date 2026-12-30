@@ -26,7 +26,6 @@ import {currentMonthIST,displayCell,displayDate,enteredDate,istDay,monthRange,mo
 import {fiscal,fyMonths,fyName} from "../lib/monthly";
 import {CnsDate} from "./cns-date";
 import {Outlook} from "./cns-outlook";
-import {OperationsWorkspace} from "./operations-workspace";
 import "./cns.css";
 
 import {CnsShell,type SessionProps} from "./cns-shell";
@@ -143,7 +142,7 @@ async function printReports(list:Sheet[],at:number){
 export default function CnsManagement(session:SessionProps){
   const [dispatchView,setDispatchView]=useState(8);
   const [staging,setStaging]=useState<"import"|"results"|null>(null);
-  const [data,set]=useState<Workspace>(),[tab,view]=useState(hosted?0:8),[error,fail]=useState(""),[notice,notify]=useState("");
+  const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
   const [now,clock]=useState(()=>Date.now()),[refresh,reload]=useState(0),[busy,wait]=useState(false);
   const [q,search]=useState(""),[range,setRange]=useState<{from:string;to:string}>(),[chosenBasis,date]=useState(heads.indexOf("Dispatch Date"));
   const [searchTerms,setSearchTerms]=useState<string[]>([]),[searchOpen,setSearchOpen]=useState(false);
@@ -291,12 +290,6 @@ export default function CnsManagement(session:SessionProps){
     if(movement&&specific&&movement!==specific)setMovement("");
     choose(id);focus(undefined);go(0);
   }
-  function openOverviewCns(target:0|7|9|12,from:string,to:string,origin:string){
-    navigate(target?5:0);
-    if(target)choose(target);
-    search("");setSearchTerms([]);setSearchOpen(false);date(heads.indexOf("Dispatch Date"));
-    setRange({from,to});filter(origin?{"Dispatched From":[origin]}:{});
-  }
   async function generate(format:string,id=report,items=exportList,selection=mode){
     wait(true);fail("");
     try{
@@ -397,7 +390,7 @@ export default function CnsManagement(session:SessionProps){
     </div>}
     {notice&&!error&&<div className="prod-saved cn-popup" role="status">{notice}<button className="icon" aria-label="Dismiss notification" onClick={()=>notify("")}><X size={16}/></button></div>}
     {error&&<p role="alert" className="error">{error}</p>}
-    {tab>=8&&!hosted?<OperationsWorkspace {...data} save={save} today={istDay(now)} page={tab} navigate={navigate} openCns={openOverviewCns}/>:tab===7?<section className="cn-stack">
+    {tab===7?<section className="cn-stack">
       <div className="panel cn-stack billing-reports"><h2>Billing reports</h2><p>Only newly created, ERP-matched CNS appear in the email. Both attachments include consolidated matched records and exclude freight amounts.</p>
       <div className="cn-tools"><strong>{list.filter(matchedForBilling).length} ERP-matched CNS</strong></div>
       <div className="cn-tools">{["Monthly","Financial Year"].map(period=><button key={period} className="outline" disabled={busy} onClick={async()=>{

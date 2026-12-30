@@ -83,7 +83,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
         </g>)}
       </svg>
       <div className="welcome-copy">
-        <span className="access-kicker">Operations portal</span>
+        <span className="access-kicker">CNS Management</span>
         <h1>TLI MSIL Digital</h1>
         <p>Manage dispatches, track CNS records and review reports.</p>
       </div>

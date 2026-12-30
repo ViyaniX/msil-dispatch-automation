@@ -42,7 +42,7 @@ test("SMS verification, role assignment, sign out and restricted sign in",async 
       await page.getByText("Verify and sign in").click();
     };
     await login(admin.phone);
-    await expect(page.getByRole("heading",{name:"Dashboard",level:1})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1,exact:true})).toBeVisible();
     expect(reads).toBe(0);
     await page.getByLabel("My account").click();
     await page.getByText("User Management").click();
@@ -58,7 +58,7 @@ test("SMS verification, role assignment, sign out and restricted sign in",async 
     await expect(page.getByText("Send OTP")).toBeVisible();
     const priorReads=reads;
     await login("+15555550101");
-    await expect(page.getByRole("heading",{name:"Dashboard",level:1})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1,exact:true})).toBeVisible();
     await expect(page.getByTitle("Driver Training")).toHaveCount(0);
     await page.getByLabel("My account").click();
     await expect(page.getByText("User Management")).toHaveCount(0);

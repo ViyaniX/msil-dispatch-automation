@@ -1,6 +1,6 @@
-# Productivity → CNS Management
+# CNS Management
 
-TLI MSIL Digital opens **CNS Productivity Dashboard**. Use **Productivity → CNS Management** for the CNS tools. On mobile, open the menu first. Creation in TLI ERP remains manual. Outlook delivery is optional and off by default.
+TLI MSIL Digital opens **CNS Productivity Dashboard**. Use **CNS Management** for the CNS tools. On mobile, open the menu first. Creation in TLI ERP remains manual. Outlook delivery is optional and off by default.
 
 ## Historical Dispatch
 

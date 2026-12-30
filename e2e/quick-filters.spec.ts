@@ -2,7 +2,7 @@ import {expect,test} from "@playwright/test";
 import {initial,type Job} from "../lib/cns-model";
 
 // Exercise the Indian calendar boundary while Chrome is still on 31 March UTC.
-test("operations and CNS shortcuts keep the selected cohort and show custom dates on mobile",async({page})=>{
+test("CNS shortcuts keep the selected cohort and show custom dates on mobile",async({page})=>{
   const now=Date.parse("2027-03-31T20:30:00Z");
   await page.clock.setFixedTime(now);
   const user={email:"ops@example.test",username:"operator",role:"Operations",expires:now+120000};
@@ -29,23 +29,10 @@ test("operations and CNS shortcuts keep the selected cohort and show custom date
   const to=page.getByLabel("To",{exact:true});
   await expect(from).toHaveValue("2027-04-01");
   await expect(page.locator(".periods [aria-pressed=true]")).toHaveCount(1);
-  const year=page.getByLabel("Dashboard financial year");
-  await expect(year).toHaveValue("2027");
-  await expect(page.locator(".dashboard-stat")).toHaveCount(9);
-  await expect(page.locator(".overview")).not.toContainText(/Freight|Immediate Action|GPS|Driver Trainings|Invoice to Exit|50 km/i);
-  await year.selectOption("2026");
-  await expect(from).toHaveValue("2026-04-01");
-  await expect(to).toHaveValue("2027-03-31");
-  await expect(page.locator(".ops-completion")).toContainText("Required2");
-  await year.selectOption("2027");
   await button("Last 7 days").click();
-  await expect(year).toHaveValue("");
   await expect(from).toHaveValue("2027-03-26");
   await expect(to).toHaveValue("2027-04-01");
-  await expect(page.locator(".ops-completion")).toContainText("Required2");
   await button("TVPB").click();
-  await expect(page.locator(".ops-completion")).toContainText("Required1");
-  await button("CNS dashboard").click();
   await expect(button("TVPB")).toHaveAttribute("aria-pressed","true");
   await expect(button("Total CNS Requirements 1")).toBeVisible();
   await expect(button("On hold 1")).toHaveAttribute("aria-pressed","true");
@@ -85,10 +72,6 @@ test("operations and CNS shortcuts keep the selected cohort and show custom date
   await button("Dark mode").click();
   await expect(page.locator(".shell")).toHaveAttribute("data-theme","dark");
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(361);
-  await page.setViewportSize({width:1440,height:900});
-  await button("Pending POD").click();
-  await expect(page.getByText(/POD ageing covers all dispatch periods/)).toBeVisible();
-  await expect(from).toHaveCount(0);
 });
 
 test("Admin can save Bcc and see it again without submitting mail",async({page})=>{

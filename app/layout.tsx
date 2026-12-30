@@ -12,7 +12,7 @@ import "./suite.css";
 export const metadata: Metadata = {
   icons: {icon:logoPath},
   title: "TLI MSIL Digital",
-  description: "MSIL logistics operations and productivity at Transystem Logistics International",
+  description: "MSIL CNS management at Transystem Logistics International",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

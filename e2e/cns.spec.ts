@@ -104,15 +104,9 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     };
     await page.goto("/");
     await expect(page).toHaveTitle("TLI MSIL Digital");
-    await expect(page.getByRole("heading",{name:"Dashboard",level:1})).toBeVisible();
-    await click("CNS Productivity Dashboard");
-    await expect(page.getByText("Operations overview",{exact:true})).toHaveCount(0);
+    await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1,exact:true})).toBeVisible();
     const menu=page.getByRole("navigation",{name:"Main navigation"});
-    const productivity=menu.getByRole("button",{name:"Productivity",exact:true});
-    const parent=menu.getByRole("group",{name:"Productivity",exact:true}).getByRole("button",{name:"CNS Management",exact:true});
-    await productivity.press("Enter");
-    await expect(parent).toBeHidden();
-    await productivity.press("Space");
+    const parent=menu.getByRole("button",{name:"CNS Management",exact:true});
     await expect(parent).toHaveAttribute("aria-expanded","true");
     const basis=page.getByLabel("CNS date basis");
     await expect(basis.locator("option:checked")).toHaveText("Dispatch Date");
@@ -151,7 +145,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await expect(menu.getByRole("button",{name:/Historical/})).toHaveCount(0);
     await parent.press("Enter");
     await expect(options.getByRole("button")).toHaveCount(0);
-    await expect(menu.getByRole("button",{name:"Dashboard",exact:true})).toBeVisible();
+    await expect(menu.getByRole("button",{name:"Dashboard",exact:true})).toHaveCount(0);
     await expect(parent).toHaveAttribute("aria-expanded","false");
     await parent.press("Space");
     await expect(options.getByRole("button",{name:"CNS Productivity Dashboard"})).toHaveAttribute("aria-current","page");
@@ -203,7 +197,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await expect(options).toBeHidden();
     await parent.click();
     await click("Toggle sidebar");
-    await expect(productivity).toHaveAttribute("aria-expanded","true");
+    await expect(parent).toHaveAttribute("aria-expanded","true");
     await page.keyboard.press("Control+k");
     await expect(page.getByRole("dialog",{name:"Find a page"})).toBeVisible();
     await page.getByLabel("Search pages").fill("import");
@@ -356,7 +350,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await click("Cancel");
     await expect(page.getByRole("table",{name:"CNS requirements"})).toContainText("000009");
     await page.reload();
-    await expect(page.getByRole("heading",{name:"Dashboard",level:1})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1,exact:true})).toBeVisible();
     await click("CNS Created Data Update");
     await page.getByLabel("CNS status",{exact:true}).selectOption("CNS Created");
     await expect(basis.locator("option:checked")).toHaveText("Dispatch Date");

@@ -28,24 +28,19 @@
   .shell .cn .cn-search-chips input[type=search]:focus{outline:none}
   .shell .cn-search-options button:hover,.shell .cn-search-options button:focus-visible{background:var(--tint);border-radius:6px}
   .shell .cn-search-chip{border-radius:7px;font-weight:550}
-  .shell .cn-filterbar,.shell .ops-toolbar,.shell .mo-filter{background:var(--panel);border:1px solid var(--line)}
+  .shell .cn-filterbar,.shell .mo-filter{background:var(--panel);border:1px solid var(--line)}
   .shell .cn-movements button{border-radius:11px;padding-block:13px;gap:5px}
   .shell .cn-movements button[aria-pressed=true]{background:var(--tint);color:var(--blue);border-color:var(--cyan);box-shadow:inset 0 -2px var(--cyan)}
   .shell .cn-movements button[aria-pressed=true] span{color:var(--text)}
   .shell .cn .cn-drop:not([data-loaded=true]){background:linear-gradient(115deg,var(--tint),var(--panel));border-color:var(--quiet-edge)}
   .shell .cn .cn-drop:is(:hover,:focus-within,[data-dragging=true]){border-color:var(--cyan);background:var(--tint)}
-  .shell .cn .cn-table,.shell .ops-table .scroll{scrollbar-color:var(--quiet-edge) var(--soft);overscroll-behavior-inline:contain}
-  .shell .cn .cn-table th,.shell .ops-table th{font-weight:650;color:var(--text);background:var(--soft);border-bottom:1px solid var(--quiet-edge)}
+  .shell .cn .cn-table{scrollbar-color:var(--quiet-edge) var(--soft);overscroll-behavior-inline:contain}
+  .shell .cn .cn-table th{font-weight:650;color:var(--text);background:var(--soft);border-bottom:1px solid var(--quiet-edge)}
   .shell .cn-table tbody tr:not(.selected):not(.cn-subtotal):is(:hover,:focus-within)>td{background-color:var(--highlight)}
   .shell .cn-table tbody tr.selected>td{background-color:var(--tint)}
   .shell .cn-table tbody tr.selected>td:first-child{box-shadow:inset 3px 0 var(--cyan)}
   .shell .cn-table th[aria-sort=ascending],.shell .cn-table th[aria-sort=descending]{background:var(--tint);color:var(--blue)}
   .shell .cn-table :is(th,td) button:focus-visible{outline-offset:-1px}
-  .shell .ops-table .scroll,.shell .overview-movement{border:1px solid var(--line);border-radius:10px}
-  .shell .ops-table .cn-tools:first-child small{padding:3px 9px;background:var(--soft);border-radius:6px}
-  .shell .ops-status{font-weight:560;padding:5px 9px;border-radius:7px}
-  .shell .ops-status.ops-good{color:var(--good);background:var(--mint)}
-  .shell .ops-status.ops-warn{background:color-mix(in srgb,var(--amber) 9%,var(--panel))}
   .shell .monthly{--accent:var(--blue);--ok:var(--good);--warn:var(--amber)}
   .shell .mo-info{border-color:var(--cyan);background:var(--highlight);border-radius:0 9px 9px 0}
   .shell .mo-metrics>*{border-color:var(--line);background:var(--panel);border-radius:11px;overflow-wrap:anywhere}

@@ -1,10 +1,10 @@
 # TLI MSIL Digital
 
-Open **Productivity → CNS Management → Dispatch Data** for fiscal April through today. Dispatch tools provides monthly reports, source files and field review. See the [monthly workflow and rollout notes](docs/MONTHLY-DISPATCH.md).
+Open **CNS Management → Dispatch Data** for fiscal April through today. Dispatch tools provides monthly reports, source files and field review. See the [monthly workflow and rollout notes](docs/MONTHLY-DISPATCH.md).
 
 The portal opens on **CNS Productivity Dashboard** with Dispatch Date selected.
 
-Open **Productivity → CNS Management** for the dashboard, CNS Created Data Update, Mismatch Report, Reports & Export, CNS Email Reporting, CNS Data Import and Dispatch Data. An administrator can assign roles from My account and grant import access in CNS Data Import. Committing **ERP Query Details** fills uniquely matched pending CNS entries and reconciles saved entries in one step. A clean local installation starts empty.
+Open **CNS Management** for the dashboard, CNS Created Data Update, Mismatch Report, Reports & Export, CNS Email Reporting, CNS Data Import and Dispatch Data. An administrator can assign roles from My account and grant import access in CNS Data Import. Committing **ERP Query Details** fills uniquely matched pending CNS entries and reconciles saved entries in one step. A clean local installation starts empty.
 
 See the [operator guide and source mapping](docs/CNS-MANAGEMENT.md) and [implementation status](docs/STATUS.md).
 

@@ -7,12 +7,14 @@ test("desktop shortcuts, report categories and motion preferences",async({page})
     ?{user,localLogin:true,setup:false}:{state:initial(),rows:[],rights:{role:user.role}}}));
   await page.setViewportSize({width:1440,height:900});
   await page.goto("/");
-  const card=page.locator("button.dashboard-stat").first();
-  await card.hover();
-  await expect.poll(()=>card.evaluate(el=>getComputedStyle(el).transform)).not.toBe("none");
-  await page.emulateMedia({reducedMotion:"reduce"});
-  await expect(card).toHaveCSS("transform","none");
   const rail=page.getByRole("navigation",{name:"Module shortcuts"});
+  await expect(rail.getByRole("button",{name:"Go to Fleet"})).toHaveCount(0);
+  const home=rail.getByRole("button",{name:"Go to Home"});
+  const icon=home.locator("svg");
+  await home.hover();
+  await expect.poll(()=>icon.evaluate(el=>getComputedStyle(el).transform)).not.toBe("none");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await expect(icon).toHaveCSS("transform","none");
   await rail.getByRole("button",{name:"Go to Reports"}).click();
   const tab=page.getByRole("button",{name:"ERP verification",exact:true});
   await tab.focus();
@@ -24,4 +26,6 @@ test("desktop shortcuts, report categories and motion preferences",async({page})
   await expect(rail).toBeHidden();
   await page.getByRole("button",{name:"Toggle sidebar"}).click();
   await expect(rail).toBeVisible();
+  await home.click();
+  await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1,exact:true})).toBeVisible();
 });

@@ -2,7 +2,7 @@
 import {useMemo,useState,type ReactNode} from "react";
 import {FileUp,Download,CalendarDays,ChartNoAxesCombined,Filter,RotateCcw,Target,TrendingUp,ArrowUpRight,ArrowDownRight} from "lucide-react";
 import {readPortalFile} from "../lib/msil-file";
-import {fyName,register,type Snapshot,type SobInput} from "../lib/monthly";
+import {fyName,type Snapshot,type SobInput} from "../lib/monthly";
 import {parseHistoricalSob,parseSob,sameSob,quarter} from "../lib/sob";
 import {istDay,type State} from "../lib/cns-model";
 import type {Save} from "./cns-import";
@@ -82,14 +82,13 @@ function Trend({view,selectMonth,year}:{view:DashboardView;selectMonth:(m:string
     <div className="sob-note"><span>Selected period is highlighted. Select a month to drill down.</span><span>Values in CBUs; blank data is not zero.</span></div>
   </section>;
 }
-export function SobDashboard({state,today,goImport}:{state:State;today:string;goImport:()=>void}){
+export function SobDashboard({snapshots:all,today,goImport}:{snapshots:Snapshot[];today:string;goImport:()=>void}){
   const [month,setMonth]=useState(today.slice(0,7)),[period,setPeriod]=useState<SobPeriod>("fy"),[origin,setOrigin]=useState(""),[group,setGroup]=useState(""),[asOf,setAsOf]=useState(today);
   const [status,setStatus]=useState(""),[detailSearch,setDetailSearch]=useState(""),[sort,setSort]=useState("month"),[exporting,setExporting]=useState(false),[error,fail]=useState("");
-  const all=useMemo(()=>entries(state),[state]),registry=useMemo(()=>register(state),[state]);
   const year=sobFiscalYear(month),currentYear=sobFiscalYear(today.slice(0,7));
-  const years=useMemo(()=>[...new Set([currentYear,year,...all.map(v=>sobFiscalYear(v.from.slice(0,7))),...registry.filter(v=>v.month).map(v=>sobFiscalYear(v.month))])].filter(Number.isFinite).sort((a,b)=>b-a),[all,registry,currentYear,year]);
+  const years=useMemo(()=>[...new Set([currentYear,year,...all.map(v=>sobFiscalYear(v.from.slice(0,7)))])].filter(Number.isFinite).sort((a,b)=>b-a),[all,currentYear,year]);
   const fiscalMonths=sobFiscalMonths(year).filter(m=>m<=today.slice(0,7));
-  const view=useMemo(()=>buildSobView(all,registry,{month,period,origin,group,asOf}),[all,registry,month,period,origin,group,asOf]);
+  const view=useMemo(()=>buildSobView(all,[],{month,period,origin,group,asOf}),[all,month,period,origin,group,asOf]);
   const total=view.totals,hasReports=total.reports>0,variance=total.actual-total.target,attainment=ratio(total.target,total.actual);
   const coverage=view.coverage;
   const periodName=period==="month"?monthText(month):period==="quarter"?"FY "+fyName(year)+" · Q"+sobQuarterNumber(month):"FY "+fyName(year)+" · through "+monthText(month);
@@ -168,3 +167,4 @@ export function SobDashboard({state,today,goImport}:{state:State;today:string;go
     </section>
   </div>;
 }
+

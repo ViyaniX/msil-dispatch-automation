@@ -120,3 +120,52 @@ it("previews, commits and updates a synthetic import through paginated server co
   expect(stale.status).toBe(400);expect(writes).toBe(2);
   expect(send.mock.calls.some(([endpoint])=>String(endpoint).endsWith("cns_load"))).toBe(false);
 });
+
+
+it("reads only approved SOB projections with membership-scoped filters and no writes",async()=>{
+  const editor={role:"Operations",actor:rights.actor,create:false,update:false};
+  const payload={kind:"sob",id:"synthetic",approved:true,target:10,actual:12};
+  const send=vi.fn<typeof fetch>(async(endpoint,opts)=>{
+    if(String(endpoint).endsWith("cns_rights"))return Response.json(editor);
+    const u=new URL(String(endpoint));
+    expect(u.pathname).toBe("/rest/v1/dispatch_work");
+    expect(u.searchParams.get("org_id")).toBe("eq."+organization);
+    expect(u.searchParams.get("kind")).toBe("eq.sob");
+    expect(u.searchParams.get("payload->>approved")).toBe("eq.true");
+    expect(opts?.method).toBe("GET");
+    expect(new Headers(opts?.headers).get("apikey")).toBe(config.secret);
+    return Response.json([{payload}],{headers:{"content-range":"0-0/1"}});
+  });
+  const response=await workspaceRequest(call("sobRead"),{...config,paged:true},send);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({snapshots:[payload],rights:editor});
+  expect(send).toHaveBeenCalledTimes(2);
+  send.mockResolvedValueOnce(Response.json(rights));
+  expect((await workspaceRequest(call("sobRead"),{...config,paged:true},send)).status).toBe(403);
+  expect(send).toHaveBeenCalledTimes(3);
+});
+it("paginates the SOB-only projection without dropping archived revisions",async()=>{
+  const editor={role:"Admin",actor:rights.actor,create:true,update:true};
+  const reports=Array.from({length:501},(_,i)=>({kind:"sob",id:String(i),approved:true}));
+  const send=vi.fn<typeof fetch>(async(endpoint)=>{
+    if(String(endpoint).endsWith("cns_rights"))return Response.json(editor);
+    const offset=Number(new URL(String(endpoint)).searchParams.get("offset"));
+    return Response.json(reports.slice(offset,offset+500).map(payload=>({payload})),{headers:{"content-range":offset+"-"+Math.min(offset+499,500)+"/501"}});
+  });
+  const response=await workspaceRequest(call("sobRead"),{...config,paged:true},send);
+  expect(response.status).toBe(200);
+  expect((await response.json()).snapshots).toEqual(reports);
+  expect(send).toHaveBeenCalledTimes(3);
+});
+it("falls back to work pages only on missing projection permissions",async()=>{
+  const editor={role:"Admin",actor:rights.actor,create:true,update:true};
+  const payload={kind:"sob",id:"saved",approved:true};
+  const send=vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(editor))
+    .mockResolvedValueOnce(new Response(null,{status:403}))
+    .mockResolvedValueOnce(Response.json({version:7,rights:editor,logs:[],settings:null,counts:{jobs:10000,rows:20000,work:2}}))
+    .mockResolvedValueOnce(Response.json({version:7,data:{saved:payload,other:{kind:"batch"}}}));
+  const response=await workspaceRequest(call("sobRead"),{...config,paged:true},send);
+  expect(response.status).toBe(200);
+  expect((await response.json()).snapshots).toEqual([payload]);
+  expect(send.mock.calls.slice(2).map(([,options])=>JSON.parse(String(options?.body)).section)).toEqual(["meta","work"]);
+});

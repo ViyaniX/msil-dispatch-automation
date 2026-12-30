@@ -202,6 +202,21 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
       throw new Error("Activity changed during loading. Retry.");
     return rows;
   }
+  if(url==="workspace"&&input.action==="cns"&&input.op==="sobRead"){
+    const {data:{session:active}}=await connect().auth.getSession();
+    if(!active||!active.expires_at||active.expires_at*1000<=Date.now()){
+      clearSnapshot();window.dispatchEvent(new Event("tli-expired"));throw new Error("Session ended.");
+    }
+    const response=await fetch("/api/cns",{method:"POST",redirect:"error",cache:"no-store",credentials:"omit",
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+active.access_token},
+      body:JSON.stringify({organization,request:{action:"cns",op:"sobRead"}})});
+    if(response.status===401)window.dispatchEvent(new Event("tli-expired"));
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||"SOB reports unavailable. Retry.");
+    if(result.rights?.actor!==active.user.id||!["Admin","Operations"].includes(result.rights.role)||!Array.isArray(result.snapshots))
+      throw new Error("Invalid SOB response. Sign in again.");
+    return result.snapshots;
+  }
   if(url==="workspace"&&input.action==="cns"&&input.op==="read"){
     const {data:{session:active}}=await connect().auth.getSession();
     return loadWorkspace(active?.user.email||"");
@@ -294,6 +309,7 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
   }
   throw new Error("This action is unavailable for your role.");
 }
+
 
 
 

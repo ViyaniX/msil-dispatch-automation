@@ -615,3 +615,10 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 ## 30 December 2026 — Simplified SOB dashboard
 - Removed confirmed/provisional dispatch metrics from all SOB dashboard sections and Excel export sheets at operator request. Four official performance KPI cards now occupy one desktop row and two columns on mobile. Underlying data, group filtering, SOB revision history, CNS workflows and email automation unchanged.
 - Static regression checks passed: four KPI cards, responsive four/two-column grid, all six export sheets have matching headers and row lengths, no confirmed/provisional columns or dashboard labels. Hosted build/visual checks pending.
+
+
+### 30 Dec 2026 — isolated SOB dashboard read
+- Cold navigation baseline: 7.3 s (live browser click to SOB overview; earlier observed workspace stall). SOB was gated by the complete CNS workspace and built an unused VIN dispatch register.
+- Hosted read now uses an authenticated, organization-pinned, approved-SOB-only projection through the existing Pages Function; bounded pagination includes archived revisions and fallback reads only work pages. No schema migration or data write. The browser holds only session-instance snapshots and revalidates on entry or refresh, clearing the cache after a successful SOB import. 
+- Dashboard calculation and six-sheet Excel output retain official cumulative snapshot semantics. FY/group choices derive from official snapshots, not unrelated dispatch-only data. No changes to CNS generation/reconciliation, mail, other export or SOB import commands.
+- Synthetic Node regression harness passed 31 assertions/cases (projection, 501-row pagination, access/organization checks, work-only fallback, 27 filter parity combinations and cutoff semantics). Vitest, ESLint, Next typecheck/build not installed in this runner; automated Vitest cases added; deployment build and live smoke pending.

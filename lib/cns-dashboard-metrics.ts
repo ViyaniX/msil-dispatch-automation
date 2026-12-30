@@ -1,4 +1,4 @@
-import {dateValid,mismatch,type Job} from "./cns-model.ts";
+import {dateValid,istDay,mismatch,type Job} from "./cns-model.ts";
 import {isCnsEligible} from "./cns-engine.ts";
 
 export const isCreated=(j:Job)=>Boolean(j.cns&&j.created);
@@ -31,9 +31,10 @@ export function dashboardMovements(jobs:Job[]){
     .filter(g=>g.name!=="Primary review"||g.jobs.length>0);
 }
 
-export type ActivityPeriod="Daily"|"Weekly"|"Monthly";
+export type ActivityPeriod="Last 24h"|"Daily"|"Weekly"|"Monthly";
+export type ActivityRecord=Pick<Job,"trip"|"code"|"origin"|"cns"|"created"|"time"|"active">;
 const dateKey=(ms:number)=>new Date(ms).toISOString().slice(0,10);
-const DAY=86400000;
+const DAY=86400000,HOUR=3600000,IST=19800000;
 function startOf(date:string,period:ActivityPeriod){
   const d=new Date(date+"T00:00:00Z");
   if(period==="Monthly")d.setUTCDate(1);
@@ -46,17 +47,50 @@ function shift(ms:number,period:ActivityPeriod,n:number){
   }
   return ms+(period==="Weekly"?7:1)*DAY*n;
 }
-export function creationActivity(jobs:Job[],period:ActivityPeriod){
-  const done=jobs.filter(j=>isCreated(j)&&dateValid(j.created));
-  if(!done.length)return [];
-  const latest=done.reduce((max,j)=>j.created>max?j.created:max,done[0].created);
-  const end=startOf(latest,period),length=period==="Daily"?14:12;
-  const buckets=Array.from({length},(_,i)=>{
+export function activityWindow(period:ActivityPeriod,now:number){
+  const today=istDay(now);
+  if(period==="Last 24h")return {from:istDay(now-DAY),to:today};
+  const length=period==="Daily"?14:12;
+  return {from:dateKey(shift(startOf(today,period),period,1-length)),to:today};
+}
+const validRecord=(j:ActivityRecord)=>j.active!==false&&!!j.cns&&dateValid(j.created);
+export function cnsInstant(j:ActivityRecord){
+  return validRecord(j)&&/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(j.time||"")?
+    Date.parse(j.created+"T"+j.time+"+05:30"):NaN;
+}
+export function dateOnlyActivity(jobs:ActivityRecord[],now:number){
+  const {from,to}=activityWindow("Last 24h",now);
+  return jobs.filter(j=>validRecord(j)&&j.created>=from&&j.created<=to&&!Number.isFinite(cnsInstant(j)));
+}
+export const activityClock=(ms:number)=>new Date(ms+IST).toISOString().slice(11,16);
+type Bucket={id:string;date:string;until:string;start?:number;end?:number;primary:ActivityRecord[];secondary:ActivityRecord[]};
+export function creationActivity(jobs:ActivityRecord[],period:ActivityPeriod,now=Date.now()):Bucket[]{
+  const {from,to}=activityWindow(period,now);
+  const done=jobs.filter(j=>validRecord(j)&&j.created>=from&&j.created<=to);
+  if(period==="Last 24h"){
+    const first=now-DAY;
+    const buckets:Bucket[]=Array.from({length:6},(_,i)=>{
+      const start=first+i*4*HOUR,end=start+4*HOUR;
+      return {id:String(i),date:istDay(start),until:istDay(end),start,end,primary:[],secondary:[]};
+    });
+    for(const j of done){
+      const instant=cnsInstant(j);
+      if(!Number.isFinite(instant)||instant<first||instant>now)continue;
+      const b=buckets[Math.min(5,Math.floor((instant-first)/(4*HOUR)))];
+      (j.origin==="TVPB"?b.secondary:b.primary).push(j);
+    }
+    return buckets;
+  }
+  const end=startOf(to,period),length=period==="Daily"?14:12;
+  const buckets:Bucket[]=Array.from({length},(_,i)=>{
     const ms=shift(end,period,i-length+1);
-    return {date:dateKey(ms),until:dateKey(shift(ms,period,1)-DAY),primary:[] as Job[],secondary:[] as Job[]};
+    const date=dateKey(ms),until=dateKey(Math.min(shift(ms,period,1)-DAY,Date.parse(to)));
+    return {id:date,date,until,primary:[],secondary:[]};
   });
   const index=new Map(buckets.map(b=>[b.date,b]));
   for(const j of done){
+    const instant=cnsInstant(j);
+    if(Number.isFinite(instant)&&instant>now)continue;
     const b=index.get(dateKey(startOf(j.created,period)));
     if(b)(j.origin==="TVPB"?b.secondary:b.primary).push(j);
   }

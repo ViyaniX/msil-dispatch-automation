@@ -23,6 +23,7 @@ import {ImportCentre,Masters,request,type Workspace,type Save} from "./cns-impor
 import {SourceData} from "./cns-sources";
 import {SecondaryTools} from "./cns-secondary";
 import Dashboard from "./cns-dashboard";
+import type {ActivityRecord} from "../lib/cns-dashboard-metrics";
 import {currentMonthIST,displayCell,displayDate,enteredDate,istDay,monthRange,monthLabel,selectedMonth} from "../lib/cns-model";
 import {fiscal,fyMonths,fyName} from "../lib/monthly";
 import {CnsDate} from "./cns-date";
@@ -277,6 +278,15 @@ export default function CnsManagement(session:SessionProps){
   const approvable=useMemo(()=>exceptions&&data?.rights.role==="Admin"?bulkCandidates(ordered,active):[],[exceptions,data?.rights.role,ordered,active]);
   const exported=useMemo(()=>tab===5&&mode==="All"?[...list].sort((a,b)=>(desc?-1:1)*compareCells(index.get(a)![sort],index.get(b)![sort])):ordered,[tab,mode,list,index,sort,desc,ordered]);
   const exportList=useMemo(()=>tab===5&&data?pick(report,exported,data.state.settings):[],[tab,data,report,exported]);
+  function openActivity(name:string,items:ActivityRecord[]){
+    // Activity is independent of dispatch date. Drill down to exactly the
+    // selected CNS identities, including older dispatches, using CNS Date.
+    const dates=items.map(j=>j.created).sort();
+    search("");filter({});setMovement("");date(heads.indexOf("CNS Date"));
+    setRange({from:dates[0]||"",to:dates.at(-1)||""});go(0);
+    choose(9);scope("Filtered");focus({name,keys:new Set(items.map(j=>businessKey(j.trip,j.code)))});
+    setBulkOpen(false);setStaging(null);toggleFilters(false);toggleColumns(false);view(5);setNeedFull(true);
+  }
   if(!data)return <CnsShell {...session} page={tab} navigate={i=>{
     view(i);focus(undefined);if(i!==0){setNeedFull(true);if(error){fail("");reload(n=>n+1);}}
   }} actions={<div className="cn-actions">
@@ -290,7 +300,7 @@ export default function CnsManagement(session:SessionProps){
         <small role="status">Dashboard query {Math.round(startup.queryMs)} ms · Data ready {Math.round(startup.readyMs)} ms</small>
         <button className="outline" disabled={needFull&&!error} onClick={()=>{fail("");setNeedFull(true);if(error)reload(n=>n+1);}}><SlidersHorizontal size={15}/>{needFull&&!error?"Loading full workspace…":"All dates & filters"}</button>
       </section>
-      <Dashboard jobs={startup.jobs} open={(name,items)=>{choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});scope("Filtered");view(5);setNeedFull(true);}}/>
+      <Dashboard jobs={startup.jobs} now={now} revision={refresh} openActivity={openActivity} open={(name,items)=>{choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});scope("Filtered");view(5);setNeedFull(true);}}/>
     </div>:!error&&<div className="loading" role="status" aria-label="Loading workspace"><div/><div/></div>}
     </CnsShell>;
   const {state,rights}=data,s=state.settings;
@@ -315,6 +325,7 @@ export default function CnsManagement(session:SessionProps){
     toggleFilters(false);
   }
   function navigate(i:number){
+    if(i===0&&drill?.name.startsWith("CNS Created · ")){date(heads.indexOf("Dispatch Date"));setRange(undefined);}
     setBulkOpen(false);setStaging(null);setDispatchView(8);setMovement("");
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
     if(i===5){choose(exceptions?13:reportOptions[0]);scope("Filtered");}
@@ -501,7 +512,7 @@ export default function CnsManagement(session:SessionProps){
         <button className="primary" onClick={()=>navigate(1)}>Open CNS Data Import <ChevronRight size={15}/></button></section>
         :!filtered.length&&<section className="panel cn-start"><Search size={20}/><div><h3>No trips match these filters</h3><p>Check the date range or show all {list.length.toLocaleString("en-IN")} requirements.</p></div>
           <button className="outline" onClick={clearFilters}>Show all dates and trips</button></section>}
-        <Dashboard jobs={filtered} open={(name,items)=>{navigate(5);choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});}}/>
+        <Dashboard jobs={filtered} activityJobs={list} now={now} revision={state.version} openActivity={openActivity} open={(name,items)=>{navigate(5);choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});}}/>
       </>:<>
         {tab===5&&<>
           {movement&&mode==="Filtered"&&<button className="link report-movement" onClick={()=>{setMovement("");go(0);}}>Movement · {movement} <X size={14}/></button>}

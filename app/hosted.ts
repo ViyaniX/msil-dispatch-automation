@@ -1,8 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type Role, type Session } from "../lib/permissions";
 import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
-import {currentMonthIST,type Job} from "../lib/cns-model";
-import {readHostedWorkspace,applyExportAudit,type HostedWorkspace} from "../lib/cns-paged-read";
+import {currentMonthIST,dateValid,type Job} from "../lib/cns-model";
+import {readHostedWorkspace,readWorkspaceMeta,sameRights,applyExportAudit,type HostedWorkspace} from "../lib/cns-paged-read";
 
 const organization = process.env.NEXT_PUBLIC_TLI_ORG_ID;
 let client: SupabaseClient | undefined;
@@ -108,6 +108,50 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
       if(preview)return {...preview,readyMs:performance.now()-flight.started};
     }
     return queryDashboard(active.user.id,input.monthStart,performance.now());
+  }
+  if(url==="workspace"&&input.action==="cns"&&input.op==="creationActivity"){
+    const {data:{session:active}}=await connect().auth.getSession();
+    if(!active||!active.expires_at||active.expires_at*1000<=Date.now())throw new Error("Session ended.");
+    const {from,to}=input;
+    if(typeof from!=="string"||typeof to!=="string"||!dateValid(from)||!dateValid(to)||from>to||Date.parse(to)-Date.parse(from)>370*86400000)
+      throw new Error("Invalid activity dates.");
+    const {data,error}=await connect().rpc("cns_creation_activity",{organization,from_day:from,to_day:to});
+    if(!error){
+      if(data?.actor!==active.user.id||!Array.isArray(data.rows))throw new Error("Invalid creation activity response.");
+      return data.rows;
+    }
+    // Compatibility during deployment: only read requirement pages, not the
+    // source evidence or workspace, and never substitute a partial dataset.
+    if(!["PGRST202","42883"].includes(error.code))throw new Error("Creation activity unavailable. Retry.");
+    const rpc=async(params:object)=>{
+      const result=await connect().rpc("cns_read_page",{organization,...params});
+      if(result.error)throw new Error("Creation activity unavailable. Retry.");
+      return result.data;
+    };
+    const meta=await readWorkspaceMeta(rpc);
+    if(meta.rights.actor!==active.user.id)throw new Error("Workspace membership changed. Sign in again.");
+    const rows:Pick<Job,"trip"|"code"|"origin"|"cns"|"created"|"time"|"active">[]=[];
+    const seen=new Set<string>();
+    let offset=0;
+    await Promise.all(Array.from({length:2},async()=>{
+      while(offset<meta.counts.jobs){
+        const pageOffset=offset;offset+=1000;
+        const page=await rpc({section:"jobs",page_offset:pageOffset,expected_version:meta.version});
+        if(page?.version!==meta.version||!page.data||Object.keys(page.data).length!==Math.min(1000,meta.counts.jobs-pageOffset))
+          throw new Error("Activity changed during loading. Retry.");
+        for(const [key,value] of Object.entries(page.data)){
+          if(seen.has(key))throw new Error("Activity changed during loading. Retry.");
+          seen.add(key);
+          const j=value as Job;
+          if(j.active&&j.cns&&j.created>=from&&j.created<=to)
+            rows.push({trip:j.trip,code:j.code,origin:j.origin,cns:j.cns,created:j.created,time:j.time,active:j.active});
+        }
+      }
+    }));
+    const latest=await readWorkspaceMeta(rpc);
+    if(seen.size!==meta.counts.jobs||latest.version!==meta.version||!sameRights(latest.rights,meta.rights))
+      throw new Error("Activity changed during loading. Retry.");
+    return rows;
   }
   if(url==="workspace"&&input.action==="cns"&&input.op==="read"){
     const {data:{session:active}}=await connect().auth.getSession();

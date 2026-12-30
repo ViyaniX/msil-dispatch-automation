@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {creationActivity,dashboardCounts,dashboardMovements,percent} from '../lib/cns-dashboard-metrics.ts';
+import {activityWindow,creationActivity,dateOnlyActivity,dashboardCounts,dashboardMovements,percent} from '../lib/cns-dashboard-metrics.ts';
 const base={origin:'BID',code:'1068',eligible:'2026-01-01',issues:[],cns:'CNS001',created:'2026-12-28',erp:'Matched'};
 test('CNS dashboard preserves existing count semantics and separates ready backlog from other pending jobs',()=>{
  const records=[base,{...base,code:'1070',cns:'',created:'',erp:'Verification Pending'},
@@ -18,23 +18,54 @@ test('CNS dashboard preserves existing count semantics and separates ready backl
 test('activity uses creation date rather than dispatch date, zero-fills dates and respects period window',()=>{
  const items=[base,{...base,origin:'TVPB',created:'2026-12-27'},{...base,created:'2026-12-15'},
  {...base,created:'2026-12-14'},{...base,created:'2026-02-30'},{...base,cns:'',created:'2026-12-28'}];
- const daily=creationActivity(items,'Daily');
+ const now=Date.parse('2026-12-28T12:00:00+05:30');
+ const daily=creationActivity(items,'Daily',now);
  assert.equal(daily.length,14);assert.equal(daily[0].date,'2026-12-15');assert.equal(daily.at(-1).date,'2026-12-28');
  assert.equal(daily.reduce((n,b)=>n+b.primary.length+b.secondary.length,0),3);
  assert.equal(daily.at(-2).secondary.length,1);
  assert.equal(daily[1].primary.length,0);
- const weekly=creationActivity(items,'Weekly');
+ const weekly=creationActivity(items,'Weekly',now);
  assert.equal(weekly.at(-1).date,'2026-12-28');
- assert.equal(weekly.at(-1).until,'2027-01-03');
+ assert.equal(weekly.at(-1).until,'2026-12-28');
  assert.equal(weekly.at(-2).secondary.length,1);
- const monthly=creationActivity(items,'Monthly');
+ const monthly=creationActivity(items,'Monthly',now);
  assert.equal(monthly[0].date,'2026-01-01');assert.equal(monthly.at(-1).date,'2026-12-01');
  assert.equal(monthly.at(-1).primary.length,3);
- assert.deepEqual(creationActivity([],'Daily'),[]);
+ assert.equal(creationActivity([],'Daily',now).length,14);
 });
 test('calendar activity crosses years and keeps month and Monday boundaries',()=>{
  const items=[{...base,created:'2027-01-01'},{...base,created:'2026-12-31'}];
- assert.equal(creationActivity(items,'Monthly').at(-2).primary.length,1);
- assert.equal(creationActivity(items,'Weekly').at(-1).date,'2026-12-28');
- assert.equal(creationActivity(items,'Weekly').at(-1).primary.length,2);
+ const now=Date.parse('2027-01-01T12:00:00+05:30');
+ assert.equal(creationActivity(items,'Monthly',now).at(-2).primary.length,1);
+ assert.equal(creationActivity(items,'Weekly',now).at(-1).date,'2026-12-28');
+ assert.equal(creationActivity(items,'Weekly',now).at(-1).primary.length,2);
+});
+
+test('daily calendar ends today in IST, even if last CNS was five days ago',()=>{
+ const now=Date.parse('2026-12-30T00:15:00+05:30');
+ const items=[{...base,created:'2026-12-25'},{...base,created:'2026-12-15'}];
+ const b=creationActivity(items,'Daily',now);
+ assert.equal(b[0].date,'2026-12-17');
+ assert.equal(b.at(-1).date,'2026-12-30');
+ assert.equal(b.at(-1).primary.length,0);
+ assert.equal(b.reduce((n,v)=>n+v.primary.length,0),1);
+});
+test('rolling 24h honors exact IST boundary, movement and date-only uncertainty',()=>{
+ const now=Date.parse('2026-12-30T11:30:00+05:30');
+ const items=[
+   {...base,dispatch:'2026-10-01',created:'2026-12-29',time:'11:30'},
+   {...base,origin:'TVPB',created:'2026-12-30',time:'11:30:00'},
+   {...base,created:'2026-12-29',time:'11:29:59'},
+   {...base,created:'2026-12-30',time:'11:31'},
+   {...base,created:'2026-12-30',time:''},
+   {...base,created:'2026-12-29',time:'invalid'},
+   {...base,created:'2026-12-30',time:'09:00',active:false},
+ ];
+ const b=creationActivity(items,'Last 24h',now);
+ assert.equal(b.length,6);
+ assert.equal(b[0].primary.length,1);
+ assert.equal(b.at(-1).secondary.length,1);
+ assert.equal(b.reduce((n,v)=>n+v.primary.length+v.secondary.length,0),2);
+ assert.equal(dateOnlyActivity(items,now).length,2);
+ assert.deepEqual(activityWindow('Last 24h',now),{from:'2026-12-29',to:'2026-12-30'});
 });

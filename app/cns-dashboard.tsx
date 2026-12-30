@@ -1,15 +1,16 @@
 "use client";
 
-import {useMemo,useState} from "react";
+import {useEffect,useMemo,useState} from "react";
 import {
   ArrowRight, ArrowUpRight, ChartColumn, CheckCircle2, ClipboardCheck, ClipboardX,
   Clock3, FileCheck2, Layers3, ListOrdered, ShieldCheck, Table2, TriangleAlert,
 } from "lucide-react";
 import "./productivity.css";
+import {api,hosted} from "./ui";
 import {displayDate,type Job} from "../lib/cns-model";
 import {groupBy} from "../lib/cns-engine";
 import {
-  creationActivity,dashboardCounts,dashboardMovements,percent,type ActivityPeriod,
+  activityClock,activityWindow,creationActivity,dateOnlyActivity,dashboardCounts,dashboardMovements,percent,type ActivityPeriod,type ActivityRecord,
 } from "../lib/cns-dashboard-metrics";
 
 type OpenRecords=(title:string,items:Job[])=>void;
@@ -17,7 +18,7 @@ type Counts=ReturnType<typeof dashboardCounts>;
 type Movements=ReturnType<typeof dashboardMovements>;
 const number=(n:number)=>n.toLocaleString("en-IN");
 const rate=(n:number,total:number)=>total ? percent(n,total)+"%" : "—";
-const periods:ActivityPeriod[]=["Daily","Weekly","Monthly"];
+const periods:ActivityPeriod[]=["Last 24h","Daily","Weekly","Monthly"];
 const movements=["All","Primary","Secondary"] as const;
 const indicators=[
   {label:"CNS Created",key:"created",icon:FileCheck2,related:"Eligible CNS",other:"eligible",secondary:ClipboardCheck},
@@ -148,54 +149,90 @@ function Priorities({counts,groups,open}:{counts:Counts;groups:Movements;open:Op
   </section>;
 }
 
-function Activity({jobs,open}:{jobs:Job[];open:OpenRecords}){
+type OpenActivity=(title:string,items:ActivityRecord[])=>void;
+function Activity({jobs,open,now,revision}:{jobs:Job[];open:OpenActivity;now:number;revision:number}){
   const [table,setTable]=useState(false);
-  const [period,setPeriod]=useState<ActivityPeriod>("Daily");
-  const buckets=useMemo(()=>creationActivity(jobs,period),[jobs,period]);
+  const [period,setPeriod]=useState<ActivityPeriod>("Last 24h");
+  const [remote,setRemote]=useState<{key:string;rows:ActivityRecord[];checked:number}>();
+  const [error,setError]=useState("");
+  const [retry,setRetry]=useState(0);
+  const {from,to}=activityWindow(period,now);
+  const key=from+"|"+to;
+  useEffect(()=>{
+    if(!hosted)return;
+    let live=true,busy=false;
+    async function refresh(){
+      if(busy||document.hidden)return;
+      busy=true;
+      try{
+        const rows=await api<ActivityRecord[]>("workspace",{action:"cns",op:"creationActivity",from,to});
+        if(live){setRemote({key,rows,checked:Date.now()});setError("");}
+      }catch{if(live)setError("Activity could not be refreshed.");}
+      finally{busy=false;}
+    }
+    setError("");
+    void refresh();
+    const timer=setInterval(refresh,60000);
+    window.addEventListener("focus",refresh);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{live=false;clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
+  },[from,to,key,retry,revision]);
+  const rows=hosted?(remote?.key===key?remote.rows:undefined):jobs;
+  const buckets=useMemo(()=>rows?creationActivity(rows,period,now):[],[rows,period,now]);
   const totals=buckets.map(b=>b.primary.length+b.secondary.length);
+  const primary=buckets.reduce((sum,b)=>sum+b.primary.length,0);
+  const secondary=buckets.reduce((sum,b)=>sum+b.secondary.length,0);
+  const unknown=period==="Last 24h"&&rows?dateOnlyActivity(rows,now).length:0;
   const peak=Math.max(1,...totals);
   const steps=Math.min(4,peak);
   const increment=Math.ceil(peak/steps);
-  const unit=period==="Daily"?"days":period==="Weekly"?"weeks":"months";
-  const openBucket=(b:typeof buckets[number])=>open("CNS Created · "+displayDate(b.date)+" – "+displayDate(b.until),[...b.primary,...b.secondary]);
-  return <section className="ci-pane ci-activity">
+  const labelRange=(b:typeof buckets[number])=>b.start!==undefined&&b.end!==undefined
+    ?displayDate(b.date)+" "+activityClock(b.start)+" – "+displayDate(b.until)+" "+activityClock(b.end)
+    :b.date===b.until?displayDate(b.date):displayDate(b.date)+" – "+displayDate(b.until);
+  const openBucket=(b:typeof buckets[number])=>open("CNS Created · "+labelRange(b),[...b.primary,...b.secondary]);
+  const summary=period==="Last 24h"?"Rolling 24 hours · IST":displayDate(from)+" – "+displayDate(to)+" · IST";
+  return <section className="ci-pane ci-activity ci-activity-live">
     <div className="ci-heading">
       <h2><ChartColumn size={18}/> CNS creation activity</h2>
       <div className="ci-segment" role="group" aria-label="Creation activity period">
         {periods.map(p=><button key={p} aria-pressed={period===p} onClick={()=>setPeriod(p)}>{p}</button>)}
       </div>
     </div>
-    {buckets.length?<><div className="ci-activity-note">
-      <strong>{number(totals.reduce((a,b)=>a+b,0))}</strong>
-      <span>created in the latest {buckets.length} {unit} on record</span>
+    <div className="activity-window"><span>{summary}</span><span>All dispatch dates</span></div>
+    {error&&<div className="activity-warning" role="status">{error} {rows&&"Showing last successful data. "}<button className="link" onClick={()=>setRetry(v=>v+1)}>Retry</button></div>}
+    {!rows?<div className="ci-empty" role="status"><Clock3 size={24}/><b>{error?"Creation activity unavailable":"Loading creation activity…"}</b></div>:<>
+    <div className="activity-metrics">
+      <div><small>Total created</small><strong>{number(primary+secondary)}</strong></div>
+      <div><small><i className="ci-dot ci-primary"/>Primary</small><strong>{number(primary)}</strong></div>
+      <div><small><i className="ci-dot ci-secondary"/>Secondary</small><strong>{number(secondary)}</strong></div>
+    </div>
+    <div className="activity-window activity-detail">
+      <span>{hosted&&remote?"Updated "+activityClock(remote.checked)+" IST":"Based on recorded CNS dates"}</span>
       <button type="button" className="link activity-toggle" aria-pressed={table} onClick={()=>setTable(!table)}>
-        {table?<><ChartColumn size={15}/>Show chart</>:<><Table2 size={15}/>View counts as a table</>}
+        {table?<><ChartColumn size={15}/>Show chart</>:<><Table2 size={15}/>View table</>}
       </button>
     </div>
+    {unknown>0&&<div className="activity-warning">{number(unknown)} date-only CNS across today and yesterday have no recorded time and are excluded from the exact 24-hour count. <button className="link" onClick={()=>setPeriod("Daily")}>View daily totals</button></div>}
     {table?<div className="scroll activity-data" tabIndex={0} role="region" aria-label="Activity counts">
       <table aria-label="CNS creation activity by period">
-        <thead><tr><th>Period start</th><th>Primary</th><th>Secondary</th><th>Total</th></tr></thead>
-        <tbody>{buckets.map((b,i)=><tr key={b.date}>
-          <td>{displayDate(b.date)}</td><td>{number(b.primary.length)}</td><td>{number(b.secondary.length)}</td>
-          <td><button className="link" disabled={!totals[i]} aria-label={displayDate(b.date)+" · "+number(totals[i])+" created"}
+        <thead><tr><th>Period (IST)</th><th>Primary</th><th>Secondary</th><th>Total</th></tr></thead>
+        <tbody>{buckets.map((b,i)=><tr key={b.id}>
+          <td>{labelRange(b)}</td><td>{number(b.primary.length)}</td><td>{number(b.secondary.length)}</td>
+          <td><button className="link" disabled={!totals[i]} aria-label={labelRange(b)+" · "+number(totals[i])+" created"}
             onClick={()=>openBucket(b)}>{number(totals[i])}</button></td>
         </tr>)}</tbody>
       </table>
     </div>:<>
-      <div className="ci-chart-legend">
-        <span><i className="ci-dot ci-primary"/>Primary</span>
-        <span><i className="ci-dot ci-secondary"/>Secondary</span>
-      </div>
-      <div className="ci-activity-chart" role="group" aria-label="CNS creation activity chart">
+      <div className="ci-activity-chart" role="group" aria-label="CNS creation activity chart" data-period={period}>
         <div className="ci-axis" aria-hidden="true">
           {Array.from({length:steps+1},(_,i)=><span key={i}>{number((steps-i)*increment)}</span>)}
         </div>
         <div className="ci-columns" style={{backgroundSize:"100% "+100/steps+"%"}}>
           {buckets.map((b,i)=>{
-            const date=displayDate(b.date);
-            const label=period==="Monthly"?date.slice(3):date.slice(0,6);
-            const range=b.date===b.until?date:date+" – "+displayDate(b.until);
-            return <div className="ci-activity-col" key={b.date}>
+            const day=displayDate(b.date);
+            const label=b.start!==undefined?activityClock(b.start):period==="Monthly"?day.slice(3,6):day.slice(0,6);
+            const range=labelRange(b);
+            return <div className="ci-activity-col" key={b.id} data-latest={i===buckets.length-1}>
               <button className="ci-activity-hit" disabled={!totals[i]}
                 aria-label={range+", "+totals[i]+" created, "+b.primary.length+" primary, "+b.secondary.length+" secondary"}
                 onClick={()=>openBucket(b)}>
@@ -203,18 +240,19 @@ function Activity({jobs,open}:{jobs:Job[];open:OpenRecords}){
                   <i className="ci-secondary" style={{flex:b.secondary.length}}/>
                   <i className="ci-primary" style={{flex:b.primary.length}}/>
                 </span>
+                {!!totals[i]&&<span className="activity-bar-value" style={{bottom:totals[i]/(steps*increment)*100+"%"}}>{number(totals[i])}</span>}
               </button>
               <span className="ci-tooltip" aria-hidden="true"><b>{range}</b>
                 <span>Primary {number(b.primary.length)} · Secondary {number(b.secondary.length)}</span>
               </span>
-              {(i===0||i===Math.floor(buckets.length/2)||i===buckets.length-1)&&<small>{label}</small>}
+              <small data-major={i===0||i===Math.floor(buckets.length/2)||i===buckets.length-1}>{label}</small>
             </div>;
           })}
         </div>
       </div>
-    </>}</>:<div className="ci-empty"><ChartColumn size={26}/><b>No recorded creation dates</b>
-      <small>Activity will appear as CNS dates are recorded.</small>
-    </div>}
+      {!primary&&!secondary&&<div className="activity-zero" role="status">No CNS with {period==="Last 24h"?"recorded creation times":"recorded creation dates"} in this period.</div>}
+    </>}
+    </>}
   </section>;
 }
 
@@ -275,13 +313,13 @@ function Summary({counts,groups,open}:{counts:Counts;groups:Movements;open:OpenR
   </section>;
 }
 
-export default function Dashboard({jobs,open}:{jobs:Job[];open:OpenRecords}){
+export default function Dashboard({jobs,activityJobs=jobs,open,openActivity,now,revision=0}:{jobs:Job[];activityJobs?:Job[];open:OpenRecords;openActivity:OpenActivity;now:number;revision?:number}){
   const counts=useMemo(()=>dashboardCounts(jobs),[jobs]);
   const groups=useMemo(()=>dashboardMovements(jobs),[jobs]);
   return <div className="cns-insight">
     <Performance counts={counts} open={open}/>
     <div className="ci-analysis">
-      <Activity jobs={jobs} open={open}/>
+      <Activity jobs={activityJobs} open={openActivity} now={now} revision={revision}/>
       <Priorities counts={counts} groups={groups} open={open}/>
     </div>
     <div className="ci-analysis">

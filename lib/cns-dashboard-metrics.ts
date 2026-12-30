@@ -19,6 +19,33 @@ export function dashboardCounts(jobs:Job[]){
   return {jobs,eligible,nonEligible,created,pending,matched,exceptions,unverified,ready};
 }
 
+/** Show the real workflow verdict for every record previously grouped as "Other". */
+export function dashboardErpVerdicts(counts:ReturnType<typeof dashboardCounts>){
+  const pending:Job[]=[],verification:Job[]=[],missing:Job[]=[];
+  const specific=new Map<string,Job[]>();
+  for(const job of counts.unverified){
+    if(isPending(job))pending.push(job);
+    else if(job.erp==="Verification Pending")verification.push(job);
+    else if(!job.erp?.trim())missing.push(job);
+    else {
+      const status=job.erp.trim();
+      const jobs=specific.get(status);
+      if(jobs)jobs.push(job);else specific.set(status,[job]);
+    }
+  }
+  const extra=[
+    {label:"Pending CNS Creation",items:pending,tone:"other"},
+    {label:"ERP Verification Pending",items:verification,tone:"other"},
+    {label:"ERP Status Not Recorded",items:missing,tone:"other"},
+    ...[...specific].sort(([a],[b])=>a.localeCompare(b)).map(([label,items])=>({label:"ERP status: "+label,items,tone:"other"})),
+  ];
+  return [
+    {label:"ERP Matched",items:counts.matched,tone:"matched"},
+    {label:"ERP Mismatch",items:counts.exceptions,tone:"exceptions"},
+    ...extra.filter(row=>row.items.length>0),
+  ];
+}
+
 const movementDefinitions=[
   {name:"1068",detail:"BID → Dealer",filter:(j:Job)=>j.origin==="BID"&&j.code==="1068"},
   {name:"1070",detail:"BID → TVP",filter:(j:Job)=>j.origin==="BID"&&j.code==="1070"},

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activityWindow,creationActivity,dashboardCounts,dashboardMovements,percent} from '../lib/cns-dashboard-metrics.ts';
-const base={origin:'BID',code:'1068',eligible:'2026-01-01',issues:[],cns:'CNS001',created:'2026-12-28',erp:'Matched'};
+import {activityWindow,creationActivity,dashboardCounts,dashboardErpVerdicts,dashboardMovements,percent} from '../lib/cns-dashboard-metrics.ts';
+import {dashboardReport,pick} from '../lib/cns-reports.ts';
+const base={active:true,origin:'BID',code:'1068',eligible:'2026-01-01',issues:[],cns:'CNS001',created:'2026-12-28',erp:'Matched'};
 test('CNS dashboard preserves existing count semantics and separates ready backlog from other pending jobs',()=>{
  const records=[base,{...base,code:'1070',cns:'',created:'',erp:'Verification Pending'},
   {...base,code:'1069',cns:'CNS',created:'',erp:'Mismatch Found'},
@@ -69,4 +70,23 @@ test('rolling 24h is based on ERP import/manual save audit time, not document da
  assert.equal(b.at(-1).secondary.length,1);
  assert.equal(b.reduce((n,v)=>n+v.primary.length+v.secondary.length,0),2);
  assert.deepEqual(activityWindow('Last 24h',now),{from:'2026-12-29',to:'2026-12-30'});
+});
+
+test('ERP reconciliation displays the actual unverified verdict, with exclusive drill-downs',()=>{
+ const pending={...base,cns:'',created:'',erp:'Manual Update Pending'};
+ const incomplete={...base,created:'',erp:'Verification Pending'};
+ const verify={...base,erp:'Verification Pending'};
+ const missing={...base,erp:''};
+ const unusual={...base,erp:'Import Review'};
+ const mismatch={...base,erp:'Not Found in ERP'};
+ const jobs=[base,pending,incomplete,verify,missing,unusual,mismatch];
+ const rows=dashboardErpVerdicts(dashboardCounts(jobs));
+ assert.deepEqual(rows.map(r=>[r.label,r.items.length]),[
+  ['ERP Matched',1],['ERP Mismatch',1],['Pending CNS Creation',2],
+  ['ERP Verification Pending',1],['ERP Status Not Recorded',1],['ERP status: Import Review',1]
+ ]);
+ assert.equal(rows.flatMap(r=>r.items).length,jobs.length);
+ assert.equal(new Set(rows.flatMap(r=>r.items)).size,jobs.length);
+ for(const row of rows)assert.deepEqual(pick(dashboardReport(row.label),row.items,{}),row.items);
+ assert.deepEqual(dashboardErpVerdicts(dashboardCounts([base,pending])).map(r=>r.label),['ERP Matched','ERP Mismatch','Pending CNS Creation']);
 });

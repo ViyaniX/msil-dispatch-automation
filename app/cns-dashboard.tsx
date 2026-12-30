@@ -10,7 +10,7 @@ import {api,hosted} from "./ui";
 import {displayDate,type Job} from "../lib/cns-model";
 import {groupBy} from "../lib/cns-engine";
 import {
-  activityClock,activityWindow,creationActivity,dashboardCounts,dashboardMovements,percent,type ActivityPeriod,type ActivityRecord,
+  activityClock,activityWindow,creationActivity,dashboardCounts,dashboardErpVerdicts,dashboardMovements,percent,type ActivityPeriod,type ActivityRecord,
 } from "../lib/cns-dashboard-metrics";
 
 type OpenRecords=(title:string,items:Job[])=>void;
@@ -260,11 +260,7 @@ function Activity({jobs,open,now,revision,seed}:{jobs:Job[];open:OpenActivity;no
 
 function Reconciliation({counts,open}:{counts:Counts;open:OpenRecords}){
   const total=counts.jobs.length;
-  const statuses=[
-    {label:"ERP Matched",items:counts.matched,tone:"matched"},
-    {label:"ERP Mismatch",items:counts.exceptions,tone:"exceptions"},
-    {label:"Other ERP statuses",items:counts.unverified,tone:"other"},
-  ];
+  const statuses=dashboardErpVerdicts(counts);
   return <section className="ci-pane ci-reconciliation">
     <h2><ShieldCheck size={18}/> ERP reconciliation</h2>
     <div className="ci-recon-rate"><strong>{rate(counts.matched.length,total)}</strong> matched</div>

@@ -38,19 +38,20 @@ export function dashboardReport(name:string){
   if(labels[0]==="CNS Created")return 9; // creation activity date range
   const metric=labels[labels.length-1];
   switch(metric){
-    case "Pending CNS":case "Eligible pending CNS":return 7;
+    case "Pending CNS":case "Pending CNS Creation":case "Eligible pending CNS":return 7;
     case "CNS Created":return 9;
     case "ERP Matched":return 12;
     case "ERP Mismatch":return 13;
     case "Non Eligible CNS":case "Pending eligibility":return 20;
     case "Eligible CNS":return 21;
-    case "Other ERP statuses":return 22;
+    case "ERP Verification Pending":return 18;
+    case "Other ERP statuses":case "ERP Status Not Recorded":return 22;
     case "Total CNS Requirements":{
       const movement=labels.find(label=>["1068","1070","1069"].includes(label));
       if(movement)return 3+["1068","1070","1069"].indexOf(movement);
       return labels[0]==="Secondary"||labels[0]==="Total Secondary"?6:2;
     }
-    default:return 2;
+    default:return name.startsWith("ERP status: ")?22:2;
   }
 }
 export function pick(report:number,jobs:Job[],s:Settings){

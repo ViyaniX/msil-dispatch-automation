@@ -113,3 +113,6 @@
 .cn-sla-title h3{margin:0}
 .cn-sla-totals{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:680px){.cn-sla-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.cn-tower-flow,.cn-aging-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Touch-sized charts keep accessible button labels and the data table; avoid off-screen hover bubbles. */
+@media(max-width:680px){.ci-activity-live .ci-tooltip{display:none}}

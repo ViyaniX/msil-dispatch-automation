@@ -7,13 +7,16 @@ import {MonthlyWorkspace} from "./monthly-workspace";
 import {BatchList} from "./monthly-forms";
 
 import {MismatchReview} from "./cns-review";
+import {BulkMismatchReview,bulkCandidates} from "./cns-bulk-review";
 import {FieldFilters,filterData,reviewRows,type Filters} from "./cns-field-filters";
+import {DateFields,OriginShortcuts,PeriodShortcuts} from "./quick-filters";
 import {useState,useEffect,useMemo} from "react";
+import {searchTextIndex,searchTermsFor,matchesSearch,suggestionsFor,compareCells} from "../lib/cns-search";
 import {RefreshCw,SlidersHorizontal,ChevronRight,Columns3,Download,Search,Save as SaveIcon,X,FileUp,FileSpreadsheet,Printer} from "lucide-react";
 import {businessKey,sourceNames,displayTime,type Source,type Fields,type Job,type Log} from "../lib/cns-model";
 import {canImport,canEdit,type Command} from "../lib/cns-command";
 import {canRecordCns,primaryPodDates,cnsDateDefaults,pendingDirectTrips} from "../lib/cns-engine";
-import {mismatch,mismatchHeaders,heads,podHeads,keyOf,values,reportNames,pick,exportSheets,matchedForBilling,sharedCnsSheets,inr,ready,type Sheet} from "../lib/cns-reports";
+import {mismatch,mismatchHeaders,heads,podHeads,keyOf,values,reportNames,pick,dashboardReport,reportEvidence,exportSheets,matchedForBilling,sharedCnsSheets,inr,ready,type Sheet} from "../lib/cns-reports";
 import type {DispatchRecord} from "../lib/types";
 import {Dialog,Empty,message} from "./ui";
 import {ImportCentre,Masters,request,type Workspace,type Save} from "./cns-import";
@@ -29,7 +32,7 @@ import "./cns.css";
 import {CnsShell,type SessionProps} from "./cns-shell";
 import {logoPath} from "./company-logo";
 const auditValue=(v:unknown)=>v&&typeof v==="object"?JSON.stringify(v):String(v??"-");
-const reportOptions=[3,4,5,6,7,9,12,13,18,15,20];
+const reportOptions=[3,4,5,6,7,9,12,13,18,15,20,2,21,22];
 const erpColumn=heads.indexOf("ERP Reconciliation"),dependenciesColumn=heads.indexOf("Dependencies");
 const cnsStatus=heads.indexOf("CNS Status"),cnsNumber=heads.indexOf("CNS Number"),cnsDate=heads.indexOf("CNS Date");
 const cols=[0,3,4,14,13,15,8,9,11,12,16,23,cnsDate,cnsNumber,cnsStatus];
@@ -39,6 +42,7 @@ const movements=[
   {key:"1069",title:"1069 · Primary",route:"Second leg by another LSP"},
   {key:"Secondary",title:"Secondary",route:"TVPB → Dealer"}
 ];
+const pending=(j:Job)=>!j.cns||!j.created;
 type Event={before:Job|null;after:Job;log:Log};
 function Trip({j,workspace,save,close,now,suggested,draft,quickUpdate=false}:{j:Job;workspace:Workspace;save:Save;close:()=>void;now:number;suggested:string;draft?:Fields;quickUpdate?:boolean}){
   const [correct,amend]=useState(quickUpdate);
@@ -149,16 +153,20 @@ export default function CnsManagement(session:SessionProps){
   const [secondaryCols,setSecondaryCols]=useState(cols);
   const [sort,order]=useState(14),[desc,reverse]=useState(false),[opened,setOpened]=useState<{job:Job;quickUpdate:boolean}>();
   function expand(job:Job,quickUpdate=false){setOpened({job,quickUpdate});}
-  const [chosen,select]=useState<string[]>([]),[report,choose]=useState(reportOptions[0]),[mode,scope]=useState("Filtered");
+  const [report,choose]=useState(reportOptions[0]),[mode,scope]=useState("Filtered");
   const [drill,focus]=useState<{name:string;keys:Set<string>}>();
   const [category,chooseCategory]=useState("1068"),[stage,showStage]=useState("Pending CNS");
+  const [movement,setMovement]=useState("");
   const secondaryView=tab===2&&category==="Secondary";
-  const podView=tab===2&&category==="1069";
+  const podView=tab===2&&category==="1069"||tab===5&&movement==="1069";
   const [onwardBasis,setOnwardBasis]=useState(3);
-  const basis=secondaryView?secondaryBasis:podView?onwardBasis:chosenBasis;
+  const basis=secondaryView||movement==="Secondary"?secondaryBasis:podView?onwardBasis:chosenBasis;
   const headings=podView?podHeads:heads;
+  const [bulkOpen,setBulkOpen]=useState(false);
   const [drafts,edit]=useState<Record<string,Fields>>({}),[source,pickSource]=useState<Source>("IMP-01");
   const [extra,rawCols]=useState<string[]>([]);
+  const [columnSearch,findColumn]=useState("");
+  const matchesColumn=(title:string)=>title.toLowerCase().includes(columnSearch.trim().toLowerCase());
   const [showFilters,toggleFilters]=useState(false),[showColumns,toggleColumns]=useState(false);
   const edited=Object.keys(drafts).length;
   useEffect(()=>{
@@ -205,28 +213,54 @@ export default function CnsManagement(session:SessionProps){
     const timer=setInterval(sync,60000);
     return ()=>{live=false;clearInterval(timer);};
   },[tab,edited]);
+  const cnsView=tab===0||tab===2||tab===4||tab===5;
   const list=useMemo(()=>data?Object.values(data.state.jobs).filter(j=>j.active):[],[data]);
-  const suggest=useMemo(()=>data?cnsDateDefaults(data.state):()=>"",[data]);
+  const suggest=useMemo(()=>data&&cnsView?cnsDateDefaults(data.state):()=>"",[data,cnsView]);
   const index=useMemo(()=>{
+    if(!cnsView)return new Map<Job,ReturnType<typeof values>>();
     const podDate=data&&podView?primaryPodDates(data.state):undefined;
     return new Map(list.map(j=>[j,values(j,data!.state.settings,0,podDate)]));
-  },[data,list,podView]);
+  },[data,list,podView,cnsView]);
   const currentFY=fiscal(istDay(now).slice(0,7));
   const firstFY=2026;
   const years=Array.from({length:currentFY-firstFY+1},(_,i)=>currentFY-i);
   const selected=selectedMonth(from,to);
   const month=selected&&!years.includes(fiscal(selected))?"custom":selected;
   const [field,setField]=useState("ERP Reconciliation");
-  const controls=useMemo(()=>filterData(data?.state,index,headings,active,field,extra),[data,index,headings,active,field,extra]);
-  const searchOptions=useMemo(()=>Array.from(new Set(list.flatMap(j=>[j.trip,j.cns,...[13,15,17].map(i=>String(index.get(j)?.[i]??""))]).filter(Boolean))).sort(),[list,index]);
-  const suggestions=searchOptions.filter(v=>!searchTerms.includes(v)&&v.toLowerCase().includes(q.trim().toLowerCase())).slice(0,30);
+  const controls=useMemo(()=>filterData(cnsView?data?.state:undefined,index,headings,active,field,extra,showFilters||showColumns),[data,index,headings,active,field,extra,showFilters,showColumns,cnsView]);
+  const searchOptions=useMemo(()=>cnsView?Array.from(new Set(list.flatMap(j=>[j.trip,j.cns,...[13,15,17].map(i=>String(index.get(j)?.[i]??""))]).filter(Boolean))).sort():[],[list,index,cnsView]);
+  const suggestions=useMemo(()=>suggestionsFor(searchOptions,searchTerms,q,searchOpen),[searchOptions,searchTerms,q,searchOpen]);
+  // Normalize once per data revision rather than joining every column per keystroke.
+  const searchIndex=useMemo(()=>searchTextIndex(index),[index]);
   function addSearch(value:string){const terms=value.split(/[,;\n]+/).map(v=>v.trim()).filter(Boolean);setSearchTerms(old=>Array.from(new Set([...old,...terms])));search("");go(0);}
-  const filtered=useMemo(()=>list.filter(j=>{
-    const row=index.get(j)!,day=String(row[basis]).slice(0,10);
-    return (!from||day>=from)&&(!to||!!day&&day<=to)&&(searchTerms.length?searchTerms.some(term=>row.join(" ").toLowerCase().includes(term.toLowerCase())):!q||row.join(" ").toLowerCase().includes(q.toLowerCase()))&&
-      controls.matches(j);
-  }),[q,searchTerms,from,to,basis,index,list,controls]);
-  if(!data)return <CnsShell {...session} page={tab} navigate={view}>{error?<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>:<div className="loading" role="status"><div/><div/></div>}</CnsShell>;
+  const filtered=useMemo(()=>{
+    if(!cnsView)return [];
+    const terms=searchTermsFor(q,searchTerms);
+    return list.filter(j=>{
+      const row=index.get(j)!,day=String(row[basis]).slice(0,10);
+      return (!from||day>=from)&&(!to||!!day&&day<=to)&&
+        matchesSearch(searchIndex.get(j)!,terms)&&controls.matches(j);
+    });
+  },[q,searchTerms,from,to,basis,index,list,controls,searchIndex,cnsView]);
+  const exceptions=tab===4,update=tab===2;
+  const ordered=useMemo(()=>tab===2||tab===4||tab===5?filtered.filter(j=>{
+    if(drill&&!drill.keys.has(keyOf(j)))return false;
+    if(tab===5&&movement&&(movement==="Secondary"?j.origin!=="TVPB":j.code!==movement))return false;
+    if(exceptions)return mismatch(j);
+    if(update){
+      if(secondaryView?j.concern!=="Secondary":j.code!==category)return false;
+      if(stage==="Pending CNS")return pending(j);
+      if(stage==="CNS Created")return !pending(j);
+    }
+    return true;
+  }).sort((a,b)=>{
+    const x=index.get(a)![sort],y=index.get(b)![sort];
+    return (desc?-1:1)*compareCells(x,y);
+  }):[],[filtered,drill,movement,exceptions,update,secondaryView,category,stage,index,sort,desc,tab]);
+  const approvable=useMemo(()=>exceptions&&data?.rights.role==="Admin"?bulkCandidates(ordered,active):[],[exceptions,data?.rights.role,ordered,active]);
+  const exported=tab===5&&mode==="All"?[...list].sort((a,b)=>(desc?-1:1)*compareCells(index.get(a)![sort],index.get(b)![sort])):ordered;
+  const exportList=useMemo(()=>tab===5&&data?pick(report,exported,data.state.settings):[],[tab,data,report,exported]);
+  if(!data)return <CnsShell {...session} page={tab} navigate={view}>{error?<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>:<div className="loading" role="status" aria-label="Loading workspace"><div/><div/></div>}</CnsShell>;
   const {state,rights}=data,s=state.settings;
   const save=async(cmd:Command)=>{
     const result=await request<Workspace>({version:state.version,...cmd});
@@ -237,56 +271,28 @@ export default function CnsManagement(session:SessionProps){
     });
     const log=result.state.logs[0];
     set(result);clock(Date.parse(log.at));
-    const summary=cmd.op==="review"?(log.matched?"Review saved. ERP matched.":"Review saved. Differences remain.") :cmd.source==="IMP-06"&&log.filled!==undefined
+    const summary=cmd.op==="approveMismatchField"?log.updated+" field approvals · "+log.matched+" ERP matched · "+log.unmatched+" still have differences":cmd.op==="review"?(log.matched?"Review saved. ERP matched.":"Review saved. Differences remain.") :cmd.source==="IMP-06"&&log.filled!==undefined
       ?"ERP reconciliation complete · "+log.filled+" filled · "+log.held+" held for review"
       :cmd.op==="export"?"Prepared "+cmd.file:cmd.op==="verify"?"Reconciliation complete":log.status==="Review"?"Saved with issues to review":"Saved";
     notify([summary,cmd.source==="IMP-06"||cmd.op==="verify"?log.matched+" matched · "+log.unmatched+" unmatched · "+log.rejected+" rejected":cmd.op==="commit"?log.inserted+" added, "+log.updated+" updated, "+log.ignored+" skipped":"",result.mailNotice].filter(Boolean).join(" · "));
   };
-  const pending=(j:Job)=>!j.cns||!j.created;
-  const exceptions=tab===4,update=tab===2;
   const verifyAllowed=canImport(rights,"IMP-06")&&(rights.role!=="Operations"||rights.update);
   const canWrite=canEdit(rights);
   function clearFilters(){
-    search("");setSearchTerms([]);setSearchOpen(false);setRange({from:"",to:""});filter({});focus(undefined);go(0);
+    search("");setSearchTerms([]);setSearchOpen(false);setRange({from:"",to:""});filter({});focus(undefined);setMovement("");go(0);
+    toggleFilters(false);
   }
   function navigate(i:number){
-    setStaging(null);setDispatchView(8);
+    setBulkOpen(false);setStaging(null);setDispatchView(8);setMovement("");
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
     if(i===5){choose(exceptions?13:reportOptions[0]);scope("Filtered");}
   }
-  const ordered=filtered.filter(j=>{
-    if(drill&&!drill.keys.has(keyOf(j)))return false;
-    if(exceptions)return mismatch(j);
-    if(update){
-      if(secondaryView?j.concern!=="Secondary":j.code!==category)return false;
-      if(stage==="Pending CNS")return pending(j);
-      if(stage==="CNS Created")return !pending(j);
-    }
-    return true;
-  }).sort((a,b)=>{
-    const x=index.get(a)![sort],y=index.get(b)![sort];
-    return (desc?-1:1)*(typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y),"en",{numeric:true}));
-  });
-  const marked=new Set(chosen);
-  const bulkEligible=exceptions?ordered.filter(j=>{
-    const blocked=["ERP Customer Code Mismatch","CNS Number Mismatch"];
-    return marked.has(keyOf(j))&&j.erp==="Mismatch Found"&&!j.differences?.some(d=>blocked.includes(d.field))&&
-      j.differences?.some(d=>(d.field==="Consignee Name Mismatch"||d.field==="Consignee Address Mismatch")&&d.system.trim()&&d.erp.trim());
-  }):[];
-  async function approveSelected(){
-    if(!bulkEligible.length)return;
-    const reason=window.prompt("Enter a review reason for bulk approval (at least 5 characters)");
-    if(reason===null)return;
-    if(reason.trim().length<5){fail("Enter a bulk review reason of at least five characters.");return;}
-    if(!confirm("Approve equivalent consignee name/address mismatches for "+bulkEligible.length+" selected trips?\nOnly eligible fields are changed. Other mismatches remain open."))return;
-    wait(true);fail("");
-    try{
-      await save({op:"bulkReview",bulkReview:{keys:bulkEligible.map(keyOf)},reason:reason.trim(),version:data!.state.version});
-      select([]);
-    }catch(e){fail(message(e));}finally{wait(false);}
+  function selectReport(id:number){
+    if(id===report)return;
+    const specific=({3:"1068",4:"1070",5:"1069",6:"Secondary"} as Record<number,string>)[id];
+    if(movement&&specific&&movement!==specific)setMovement("");
+    choose(id);focus(undefined);go(0);
   }
-  const exported=mode==="All"?list:mode==="Selected"?list.filter(j=>marked.has(keyOf(j))):ordered;
-  const exportList=pick(report,exported,s);
   async function generate(format:string,id=report,items=exportList,selection=mode){
     wait(true);fail("");
     try{
@@ -316,7 +322,8 @@ export default function CnsManagement(session:SessionProps){
       await save({op:"manual",rows});
     }catch(e){fail(message(e));}finally{wait(false);}
   }
-  const pageSize=30,max=Math.max(0,Math.ceil(ordered.length/pageSize)-1),p=Math.min(page,max),chunk=ordered.slice(p*pageSize,(p+1)*pageSize);
+  const preview=tab===5?exportList:ordered;
+  const pageSize=30,max=Math.max(0,Math.ceil(preview.length/pageSize)-1),p=Math.min(page,max),chunk=preview.slice(p*pageSize,(p+1)*pageSize);
   const visible=secondaryView?secondaryCols:regularCols,columns=secondaryView?setSecondaryCols:setRegularCols;
   const priority=update?[14,15,cnsDate,cnsNumber,cnsStatus].filter(k=>visible.includes(k)):[14,8,cnsNumber,cnsDate,erpColumn];
   const displayed=[...new Set([...priority,...visible,...(drill?.name==="Non Eligible CNS"?[dependenciesColumn,heads.indexOf("Freight Source")]:[])])];
@@ -358,10 +365,6 @@ export default function CnsManagement(session:SessionProps){
     if([cnsStatus,erpColumn].includes(k))return <span className={"badge "+(k===erpColumn&&j.erpError?"prod-red":ready(j)||j.cns?"positive":"")}>{v}</span>;
     return v===""?"—":v;
   }
-  function checkbox(j:Job){
-    const key=keyOf(j);
-    return <input type="checkbox" aria-label={"Select "+j.trip+" "+j.code} checked={marked.has(key)} onChange={e=>select(e.target.checked?[...chosen,key]:chosen.filter(k=>k!==key))}/>;
-  }
   function rowActions(j:Job){
     const canCorrect=(update||exceptions)&&rights.role==="Admin"&&!!j.cns;
     return <td>
@@ -371,7 +374,9 @@ export default function CnsManagement(session:SessionProps){
     </td>;
   }
   return <CnsShell {...session} page={tab} navigate={navigate} actions={
-      <div className="cn-actions"><button className="icon" aria-label="Reload CNS" title="Refresh"  onClick={()=>{
+      <div className="cn-actions"><time className="business-day" dateTime={istDay(now)}>
+        {displayDate(istDay(now)).replaceAll("-"," ")} · FY {fyName(currentFY)}
+      </time><button className="icon" aria-label="Reload CNS" title="Refresh"  onClick={()=>{
         if(Object.keys(drafts).length&&!confirm("Discard unsaved entries and reload?"))return;
         edit({});fail("");set(undefined);reload(n=>n+1);
       }}><RefreshCw size={15}/></button>
@@ -379,7 +384,7 @@ export default function CnsManagement(session:SessionProps){
         if(!confirm("Recheck saved CNS against stored ERP data? Enabled Outlook automation may submit newly matched records."))return;
         wait(true);fail("");try{await save({op:"verify"});}catch(e){fail(message(e));}finally{wait(false);}
       }}>Re-run reconciliation</button>}
-      {tab<5&&tab!==1&&<button className="outline" onClick={()=>navigate(5)}><Download size={15}/>Export</button>}</div>
+      {tab<5&&tab!==1&&<button className="outline" aria-label="Export" title="Export" onClick={()=>{navigate(5);if(update){setMovement(category);choose(stage==="Pending CNS"?7:stage==="CNS Created"?9:secondaryView?6:category==="1069"?5:category==="1070"?4:3);}else choose(exceptions?13:2);}}><Download size={15}/>Export</button>}</div>
     }><div className="cn cn-stack">
     {!!edited&&<div className="draft-notice" role="status">
       <span>{edited} unsaved CNS {edited===1?"entry":"entries"}</span>
@@ -389,15 +394,15 @@ export default function CnsManagement(session:SessionProps){
     {notice&&!error&&<div className="prod-saved cn-popup" role="status">{notice}<button className="icon" aria-label="Dismiss notification" onClick={()=>notify("")}><X size={16}/></button></div>}
     {error&&<p role="alert" className="error">{error}</p>}
     {tab===7?<section className="cn-stack">
-      <div className="panel cn-stack"><h2>CNS Email Reporting</h2><p>Share only CNS Created and ERP Matched records with the billing team. New CNS appear in the email body; monthly and FY reports contain consolidated matched records. No freight amounts are included.</p>
+      <div className="panel cn-stack billing-reports"><h2>Billing reports</h2><p>Only newly created, ERP-matched CNS appear in the email. Both attachments include consolidated matched records and exclude freight amounts.</p>
       <div className="cn-tools"><strong>{list.filter(matchedForBilling).length} ERP-matched CNS</strong></div>
       <div className="cn-tools">{["Monthly","Financial Year"].map(period=><button key={period} className="outline" disabled={busy} onClick={async()=>{
         wait(true);fail("");try{
           const month=istDay(now).slice(0,7),year=fiscal(month);
           const items=list.filter(j=>matchedForBilling(j)&&(period==="Monthly"?j.created.startsWith(month):fiscal(j.created.slice(0,7))===year));
           const {workbook,download}=await import("../lib/cns-export");
-          const file=await (await workbook(sharedCnsSheets(items),now,true)).xlsx.writeBuffer();
-          download(new Blob([file],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"MSIL_CNS_"+(period==="Monthly"?month:"FY_"+fyName(year))+".xlsx");
+          const file=await (await workbook(sharedCnsSheets(items,reportEvidence(Object.values(state.rows),state.settings.branch)),now,true)).xlsx.writeBuffer();
+          download(new Blob([file],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"MSIL_CNS_"+(period==="Monthly"?month:"FY_"+year+"-"+(year+1))+".xlsx");
         }catch(e){fail(message(e));}finally{wait(false);}
       }}><FileSpreadsheet size={16}/>Download {period} Excel</button>)}</div></div>
       {rights.role==="Admin"?<Outlook revision={state.version} notify={notify}/>:<p>Only administrators can configure Outlook delivery.</p>}
@@ -416,16 +421,18 @@ export default function CnsManagement(session:SessionProps){
         </button>)}
       </div>}
       {secondaryView&&<SecondaryTools compact {...data} save={save} locked={busy||!!Object.keys(drafts).length}/>}
-      <section className="cn-filterbar" aria-label="CNS filters">
+      {tab===5&&mode==="All"?<div className="report-scope" role="status">Showing all active records for this report. <button className="link" onClick={()=>{scope("Filtered");go(0);}}>Restore filters</button></div>:<>
+      <section className="panel quick-filters cn-filterbar" aria-label="CNS filters">
+        <div className="filter-inputs">
         <div className="cn-search cn-multi-search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setSearchOpen(false);}}>
           <div className="cn-search-chips"><Search size={15}/>{searchTerms.map(term=><span className="cn-search-chip" key={term}>{term}<button type="button" aria-label={"Remove "+term} onClick={()=>{setSearchTerms(old=>old.filter(v=>v!==term));go(0);}}>×</button></span>)}
-          <input aria-label="Search CNS" title="Select multiple trip, load, carrier, CNS or dealer values" placeholder={searchTerms.length?"Add another…":"Search records"} type="search" value={q} onFocus={()=>setSearchOpen(true)} onChange={e=>{search(e.target.value);setSearchOpen(true);go(0);}} onKeyDown={e=>{if(e.key==="Enter"&&q.trim()){e.preventDefault();addSearch(q);}if(e.key==="Escape")setSearchOpen(false);}} onPaste={e=>{const value=e.clipboardData.getData("text");if(/[,;\n]/.test(value)){e.preventDefault();addSearch(value);}}}/>
+          <input aria-label="Search CNS" title="Select multiple trip, load, carrier, CNS or dealer values" placeholder={searchTerms.length?"Add another…":"Trip or CNS"} type="search" value={q} onFocus={()=>setSearchOpen(true)} onChange={e=>{search(e.target.value);setSearchOpen(true);go(0);}} onKeyDown={e=>{if(e.key==="Enter"&&q.trim()){e.preventDefault();addSearch(q);}if(e.key==="Escape")setSearchOpen(false);}} onPaste={e=>{const value=e.clipboardData.getData("text");if(/[,;\n]/.test(value)){e.preventDefault();addSearch(value);}}}/>
           {!!searchTerms.length&&<button type="button" className="link" aria-label="Clear search selections" onClick={()=>{setSearchTerms([]);search("");go(0);}}>×</button>}<button type="button" className="link" aria-label="Toggle search options" aria-expanded={searchOpen} onClick={()=>setSearchOpen(v=>!v)}>⌄</button></div>
           {searchOpen&&<div className="cn-search-options" aria-label="Search suggestions">{suggestions.map(v=><button type="button" key={v} onClick={()=>addSearch(v)}>{v}</button>)}{q.trim()&&!suggestions.includes(q.trim())&&<button type="button" onClick={()=>addSearch(q)}>Search for “{q.trim()}”</button>}{!suggestions.length&&!q.trim()&&<span>No more suggestions</span>}</div>}
         </div>
-        {update&&<select aria-label="CNS status" value={stage} onChange={e=>{showStage(e.target.value);go(0);}}><option>Pending CNS</option><option>CNS Created</option><option>All statuses</option></select>}
-        <select aria-label="CNS date basis" value={basis} onChange={e=>{(secondaryView?setSecondaryBasis:podView?setOnwardBasis:date)(+e.target.value);go(0);}}>{[3,4,cnsDate,24].map(k=><option key={k} value={k}>{headings[k]}</option>)}</select>
-        {tab===0&&<select aria-label="Dashboard month" title="Filter by month" value={month} onChange={e=>{
+        {update&&<label>Status<select aria-label="CNS status" value={stage} onChange={e=>{showStage(e.target.value);go(0);}}><option>Pending CNS</option><option>CNS Created</option><option>All statuses</option></select></label>}
+        <label>Date basis<select aria-label="CNS date basis" value={basis} onChange={e=>{(secondaryView||movement==="Secondary"?setSecondaryBasis:podView?setOnwardBasis:date)(+e.target.value);go(0);}}>{[3,4,cnsDate,24].map(k=><option key={k} value={k}>{headings[k]}</option>)}</select></label>
+        {tab===0&&<label>Month<select aria-label="Dashboard month" title="Filter by month" value={month} onChange={e=>{
           const value=e.target.value;
           setRange(value?monthRange(value):{from:"",to:""});
           focus(undefined);go(0);
@@ -435,35 +442,58 @@ export default function CnsManagement(session:SessionProps){
           {years.map(y=><optgroup key={y} label={"FY "+fyName(y)}>
             {fyMonths(y).map(m=><option key={m} value={m}>{monthLabel(m)}</option>)}
           </optgroup>)}
-        </select>}
-        <div className="cn-range">
-        <input aria-label="From" title="From date" type="date" value={from} onChange={e=>{setRange({from:e.target.value,to});go(0);}}/><input aria-label="To" title="To date" type="date" value={to} onChange={e=>{setRange({from,to:e.target.value});go(0);}}/>
-        <button className="outline cn-period" aria-pressed={!range} onClick={()=>{setRange(undefined);focus(undefined);go(0);}}>This month</button>
-        <button type="button" className="outline" aria-expanded={showFilters} aria-controls="cn-filter-fields" onClick={()=>toggleFilters(!showFilters)}><SlidersHorizontal size={15}/>Filters{count?" ("+count+")":""}</button>
-        <button className="link" onClick={clearFilters}>Clear filters</button>
+        </select></label>}
+        <DateFields from={from} to={to} change={next=>{setRange(next);go(0);}}/>
+        <div className="filter-actions">
+          <button type="button" className="outline" aria-expanded={showFilters} aria-controls="cn-filter-fields" onClick={()=>toggleFilters(!showFilters)}><SlidersHorizontal size={15}/>Filters{count?" ("+count+")":""}</button>
+          <button className="link" onClick={clearFilters}>Clear filters</button>
+        </div>
+        </div>
+        <div className="filter-shortcuts">
+          <PeriodShortcuts calendarMonth today={istDay(now)} from={from} to={to} change={next=>{
+            const current=currentMonthIST(now);
+            setRange(next.from===current.from&&next.to===current.to?undefined:next);focus(undefined);go(0);
+          }}/>
+          {!update&&<OriginShortcuts value={active["Dispatched From"]?.join(",")??""}
+            change={origin=>{filter({...active,"Dispatched From":origin?[origin]:[]});go(0);}}/>}
+          <small role="status">{(tab===0?filtered:preview).length.toLocaleString("en-IN")} of {list.length.toLocaleString("en-IN")} {list.length===1?"requirement":"requirements"}</small>
         </div>
       </section>
       {from&&to&&from>to&&<p role="alert" className="error">The start date is later than the end date. <button className="link" onClick={()=>setRange({from:to,to:from})}>Swap dates</button></p>}
-      {showFilters&&<FieldFilters data={controls} list={list} field={field} select={setField} active={active} change={v=>{filter(v);go(0);}}/>}
-      {!!count&&<div className="filter-tags">{Object.entries(active).flatMap(([key,values])=>values.map(value=>
+      {showFilters&&<FieldFilters data={controls} list={list} field={field} select={setField} active={active} change={v=>{filter(v);go(0);}} close={()=>toggleFilters(false)}/>}
+      {!!count&&<div className="filter-tags">{Object.entries(active).flatMap(([key,values])=>values.length>4?
+        [<button key={key} aria-label={"Remove all "+key+" filters"} onClick={()=>{filter({...active,[key]:[]});go(0);}}>{key} · {values.length} selected<X size={13}/></button>]:
+        values.map(value=>
         <button key={JSON.stringify([key,value])} aria-label={"Remove "+key+" "+value}
           onClick={()=>{filter({...active,[key]:values.filter(v=>v!==value)});go(0);}}>
           {key} · {value||"Blank"}<X size={13}/></button>))}</div>}
-      {drill&&<div className="cn-tools"><strong>{drill.name}</strong>{drill.name==="Non Eligible CNS"&&(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&<button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Recalculate freight for all existing requirements from stored source reports? CNS numbers and dates will be retained."))return;wait(true);fail("");try{await save({op:"reprocessFreight"});focus(undefined);choose(20);}catch(e){fail(message(e));}finally{wait(false);}}}>Reprocess stored freight</button>}{drill.name==="Non Eligible CNS"&&<button className="outline" disabled={busy||!ordered.length} onClick={()=>generate("xlsx",20,ordered,"Filtered")}>Download non-eligible Excel</button>}<button className="link" onClick={()=>focus(undefined)}>Remove selection</button></div>}
+      {drill&&mode==="Filtered"&&<div className="cn-tools"><strong>{drill.name}</strong>{drill.name==="Non Eligible CNS"&&(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&<button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Recalculate freight for all existing requirements from stored source reports? CNS numbers and dates will be retained."))return;wait(true);fail("");try{await save({op:"reprocessFreight"});focus(undefined);choose(20);}catch(e){fail(message(e));}finally{wait(false);}}}>Reprocess stored freight</button>}{drill.name==="Non Eligible CNS"&&<button className="outline" disabled={busy||!ordered.length} onClick={()=>generate("xlsx",20,ordered,"Filtered")}>Download non-eligible Excel</button>}<button className="link" onClick={()=>focus(undefined)}>Remove selection</button></div>}
+      </>}
       {tab===0?<>{!list.length?<section className="panel cn-start"><FileUp size={24}/><div><h3>No CNS requirements yet</h3>
         <p>Import monthly trips first, then add the corresponding TVPFret report.</p></div>
         <button className="primary" onClick={()=>navigate(1)}>Open CNS Data Import <ChevronRight size={15}/></button></section>
         :!filtered.length&&<section className="panel cn-start"><Search size={20}/><div><h3>No trips match these filters</h3><p>Check the date range or show all {list.length.toLocaleString("en-IN")} requirements.</p></div>
           <button className="outline" onClick={clearFilters}>Show all dates and trips</button></section>}
-        <Dashboard jobs={filtered} open={(name,items)=>{navigate(5);choose(name==="Non Eligible CNS"?20:15);focus({name,keys:new Set(items.map(keyOf))});}}/>
+        <Dashboard jobs={filtered} open={(name,items)=>{navigate(5);choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});}}/>
       </>:<>
         {tab===5&&<>
+          {movement&&mode==="Filtered"&&<button className="link report-movement" onClick={()=>{setMovement("");go(0);}}>Movement · {movement} <X size={14}/></button>}
+          <div className="report-tabs" role="group" aria-label="Report categories">
+            {[
+              {label:"Movement reports",ids:[3,4,5,6]},
+              {label:"CNS status",ids:[7,9,20,21,2]},
+              {label:"ERP verification",ids:[12,13,18,22]},
+              {label:"Productivity summary",ids:[15]},
+            ].map(({label,ids})=><button key={label} aria-pressed={ids.includes(report)}
+              onClick={()=>{if(!ids.includes(report))selectReport(ids[0]);}}>{label}</button>)}
+          </div>
           <section className="panel cn-stack cn-export">
+            <div className="cn-report-heading" aria-live="polite"><div><h2>{reportNames[report]}</h2><small>{mode==="All"?"All active requirements · filters ignored":drill?"Selected records · "+drill.name:"Current filters"}</small></div><strong>{exportList.length.toLocaleString("en-IN")} records</strong></div>
             <div className="cn-tools">
-              <label>Report<select value={report} onChange={e=>choose(+e.target.value)}>{reportOptions.map(i=><option key={i} value={i}>{reportNames[i]}</option>)}</select></label>
-              <label>Scope<select value={mode} onChange={e=>scope(e.target.value)}><option>Filtered</option><option>All</option><option>Selected</option></select></label>
+              <label>Report<select value={report} onChange={e=>selectReport(+e.target.value)}>{reportOptions.map(i=><option key={i} value={i}>{reportNames[i]}</option>)}</select></label>
+              <label>Scope<select value={mode} onChange={e=>{scope(e.target.value);go(0);}}><option>Filtered</option><option>All</option></select></label>
               {["xlsx","csv","pdf"].map((f,i)=><button key={f} className={i?"outline":"primary"} disabled={busy||!exportList.length} onClick={()=>generate(f)}>{i===0?<FileSpreadsheet size={16}/>:i===2?<Printer size={16}/>:<Download size={16}/>}{["Download Excel","CSV · first sheet","Print / save PDF"][i]}</button>)}
-            <strong>{exportList.length} records</strong></div>
+            </div>
           </section>
           <details><summary>Source exports</summary>
             <select aria-label="Export source" value={source} onChange={e=>pickSource(e.target.value as Source)}>{Object.entries(sourceNames).filter(([k])=>k!=="BULK").map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
@@ -471,34 +501,41 @@ export default function CnsManagement(session:SessionProps){
         </>}
         <div className="panel flush cn-register">
         <div className="cn-record-tools">
-          <strong>{ordered.length.toLocaleString("en-IN")} {ordered.length===1?"record":"records"}</strong>
+          <strong>{preview.length.toLocaleString("en-IN")} {preview.length===1?"record":"records"}</strong>
           {exceptions&&<span className="cn-branch">{s.branch}</span>}
           {update&&<>
             {canWrite&&<button className="primary" aria-label={"Save All Edited Records ("+edited+")"} disabled={busy||!edited} onClick={()=>submit(Object.keys(drafts))}><SaveIcon size={15}/>Save all{edited?" ("+edited+")":""}</button>}
             <button className="outline" disabled={busy||!ordered.some(pending)} onClick={()=>generate("xlsx",7,ordered.filter(pending),"Filtered")}><Download size={15}/>Export pending Excel</button>
           </>}
-          {exceptions&&<button className="primary" disabled={busy||!bulkEligible.length} onClick={approveSelected}>Approve selected mismatches ({bulkEligible.length})</button>}
+          {exceptions&&rights.role==="Admin"&&<button className="primary" disabled={busy||!!edited||!approvable.length} onClick={()=>setBulkOpen(true)}>Bulk approve field</button>}
           {exceptions&&<button className="outline" disabled={busy||!ordered.length} onClick={()=>generate("xlsx",13,ordered,"Filtered")}>Export mismatches</button>}
-          {!!chosen.length&&<button className="link" onClick={()=>select([])}><X size={14}/>Clear selected ({chosen.length})</button>}
-          {!exceptions&&<button className="outline" aria-expanded={showColumns} aria-controls="cn-column-fields" onClick={()=>toggleColumns(!showColumns)}><Columns3 size={15}/>Columns</button>}
+          {!exceptions&&<button className="outline" aria-expanded={showColumns} aria-controls="cn-column-fields" onClick={()=>{findColumn("");toggleColumns(!showColumns);}}><Columns3 size={15}/>Columns</button>}
         </div>
-        {!exceptions&&showColumns&&<div id="cn-column-fields"><div className="cn-fields">{headings.map((h,k)=><label key={k}><span><input type="checkbox" disabled={k===14||!update&&[8,cnsNumber,cnsDate,erpColumn].includes(k)} checked={displayed.includes(k)} onChange={e=>columns(e.target.checked?[...visible,k]:visible.filter(x=>x!==k))}/> {h}</span></label>)}</div>
-          <details><summary>Additional source fields</summary><div className="cn-fields">{[...labels].map(h=><label key={h}><span><input type="checkbox" checked={extra.includes(h)} onChange={e=>rawCols(e.target.checked?[...extra,h]:extra.filter(x=>x!==h))}/> {h}</span></label>)}</div></details>
+        {!exceptions&&showColumns&&<div id="cn-column-fields">
+          <div className="column-picker-header">
+            <input type="search" aria-label="Find a column" placeholder="Find a column" value={columnSearch} onChange={e=>findColumn(e.target.value)}/>
+            <small role="status">{headings.filter(matchesColumn).length} standard · {[...labels].filter(matchesColumn).length} source</small>
+            <button className="outline" onClick={()=>{findColumn("");toggleColumns(false);}}>Done</button>
+          </div>
+          <div className="cn-fields">{headings.map((h,k)=>matchesColumn(h)&&<label key={k}><span><input type="checkbox" disabled={k===14||!update&&[8,cnsNumber,cnsDate,erpColumn].includes(k)} checked={displayed.includes(k)} onChange={e=>columns(e.target.checked?[...visible,k]:visible.filter(x=>x!==k))}/> {h}</span></label>)}</div>
+          <details key={columnSearch.trim()?"search":"browse"} open={columnSearch.trim()?true:undefined}><summary>Additional source fields</summary><div className="cn-fields">{[...labels].filter(matchesColumn).map(h=><label key={h}><span><input type="checkbox" checked={extra.includes(h)} onChange={e=>rawCols(e.target.checked?[...extra,h]:extra.filter(x=>x!==h))}/> {h}</span></label>)}</div></details>
         </div>}
-        <div className="scroll cn-table"><table aria-label={exceptions?"CNS mismatches":"CNS requirements"}><thead><tr>
-          <th><input aria-label="Select page" type="checkbox" checked={!!chunk.length&&chunk.every(j=>marked.has(keyOf(j)))} onChange={e=>{const next=new Set(marked);for(const j of chunk)if(e.target.checked)next.add(keyOf(j));else next.delete(keyOf(j));select([...next]);}}/></th>
+        <div className="scroll cn-table" role="region" tabIndex={0} aria-label={exceptions?"Scrollable CNS mismatches":"Scrollable CNS requirements"}><table aria-label={exceptions?"CNS mismatches":"CNS requirements"}><thead><tr>
           {exceptions?[...mismatchHeaders,"Review Decision"].map(h=><th key={h}>{h}</th>):<>
             {displayed.map(k=><th key={k}><button onClick={()=>{reverse(k===sort&&!desc);order(k);go(0);}}>{update&&category==="1069"&&[13,15].includes(k)?headings[k]+" · Second leg":headings[k]} {sort===k?(desc?"↓":"↑"):""}</button></th>)}
             {extra.map(h=><th key={h}>{h}</th>)}</>}<th>Action</th></tr></thead>
-          <tbody>{chunk.map((j,i)=>exceptions?reviewRows(j,active).map(({cells:row},n)=><tr key={keyOf(j)+n}><td>{checkbox(j)}</td>{row.map((v,k)=><td key={k}>{v||"—"}</td>)}{rowActions(j)}</tr>):
-            <tr key={keyOf(j)}><td>{checkbox(j)}</td>{displayed.map(k=><td key={k}>{cell(j,k,i)}</td>)}
+          <tbody>{chunk.map((j,i)=>exceptions?reviewRows(j,active).map(({cells:row},n)=><tr key={keyOf(j)+n}>{row.map((v,k)=><td key={k}>{v||"—"}</td>)}{rowActions(j)}</tr>):
+            <tr key={keyOf(j)}>{displayed.map(k=><td key={k}>{cell(j,k,i)}</td>)}
             {extra.map(h=><td key={h}>{[...rawData.get(j.trip)?.get(h)??[]].join(" · ")||"—"}</td>)}
             {rowActions(j)}</tr>)}</tbody>
         </table></div>
-        {!chunk.length&&<Empty>{exceptions?"No mismatches found.":"No matching requirements."}</Empty>}
+        {!chunk.length&&<Empty>{exceptions?"No mismatches found.":"No matching requirements."}
+          {tab===5&&mode==="Filtered"&&<button className="link" onClick={()=>{scope("All");go(0);}}>Show all records for this report</button>}
+        </Empty>}
         <div className="toolbar between"><button className="outline" disabled={!p} onClick={()=>go(p-1)}>Previous</button><small>Page {p+1} of {max+1}</small><button className="outline" disabled={p===max} onClick={()=>go(p+1)}>Next</button></div></div>
       </>}
     </>}
+    {exceptions&&bulkOpen&&rights.role==="Admin"&&<BulkMismatchReview key={state.version} candidates={approvable} version={state.version} save={save} close={()=>setBulkOpen(false)}/>}
     {opened&&<Trip j={opened.job} quickUpdate={opened.quickUpdate} suggested={suggest(opened.job)} draft={drafts[keyOf(opened.job)]} close={()=>setOpened(undefined)} save={save} workspace={data} now={now}/>}
   </div></CnsShell>;
 }

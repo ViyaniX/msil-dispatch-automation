@@ -1,4 +1,8 @@
-# TLI MSIL Digital · 26 December 2026
+# TLI MSIL Digital
+
+## 30 December 2026 — Hosted integration of dbe76ae
+
+Preserve the hosted password roles, paged workspace, existing online mail configuration and separate service migration history while integrating the tested local CNS-only workspace and field-wise bulk approval. The production service accepts the new Admin-only operation and rejects the retired bulkReview. The existing hosted mail interface is retained separately; local-only Bcc controls are not exposed until the hosted mail service supports them. No live data migration or mail configuration change is included.
 
 ## 27 December 2026 — large hosted command workspace and phone refinement
 
@@ -21,6 +25,61 @@ Production acceptance remains pending: live Operations-role access and isolation
 ## Cloud staging password authentication (26 December 2026)
 
 Prepared a separate hosting branch with Supabase password login, current organization membership enforcement, Admin and Operations only, administrator-created accounts, and password changes. Work username is the prefix of the @transystem.co.in work email; users with other approved email domains enter the full address. User creation requires the same-origin Cloudflare account endpoint, authenticated Admin membership and a server-only key. Auth identities without a membership cannot access operational data. Keep the Supabase signup switch off and apply the new password migration only in a dedicated cloud project. No local SQLite data or mail settings were migrated. Cloudflare build and live access/Excel acceptance checks are required before operational use. Hosted Outlook mail remains unavailable.
+
+
+
+## 30 December 2026 — Earlier CNS interface with bulk mismatch approval
+
+- Restored the eight stylesheets from the CNS-only workspace at a6d75da. The only additional CSS is the bulk approval dialog from 048a818. Kept its Admin checks, audit rules and field selection logic. Updated the operator guide.
+- Lint, standalone type checking and the local static build passed. Six unit tests timed out during a concurrent build. A serial rerun with `npm test -- --maxWorkers=1 --testTimeout=30000` passed all 112 tests across 9 files.
+- Nine targeted Chrome scenarios passed on the first run. After correcting the new test's dropdown selector, the tenth passed separately. The browser test used synthetic data to approve a consignee name for two trips at phone width and verified that both address differences remained open. The other checks covered the seven pages, sign-in, filters, navigation, reports and motion preferences.
+- Hosting is deferred. No live approvals, mail, customer data migration or deployment were performed.
+
+## 30 December 2026 — Field-wise mismatch bulk approval
+
+- Admins can select an eligible mismatch field, inspect exact system/ERP value pairs and affected trip/customer/CNS records across all filtered pages, select pairs, and enter a single reason to approve up to 5,000 differences in one transaction. Name/address equivalence only; carrier, invoice, CNS number/date and customer identity discrepancies still require existing individual correction or ERP resolution. Previously rejected selected differences are explicitly identified.
+- The server checks the workspace revision, exact CNS and values, identity guards, role and duplicates, re-verifies all selected requirements, and records individual audit verdicts without changing source evidence. Changing evidence invalidates prior approval. Legacy unrestricted bulkReview remains rejected. Hosted request allowlist includes the new Admin-only operation; deployment of the updated Edge Function and frontend is required for online use.
+- Synthetic verification: the new regression scenario ran against the real command/model/verification modules with Node 24 and assertion equivalents, passing selective approval, remaining differences, unrelated record preservation, role/revision/duplicate/stale-value/reason rejection, audit and evidence invalidation. Full lint/typecheck/Vitest/build and browser acceptance remain pending because project dependencies are unavailable in the scratch workspace. No live mail or database operations performed.
+
+## 30 December 2026 — Transystem corporate workspace palette
+
+- Applied a unified neutral white/grey and navy interface with restrained cyan action and selection accents. The existing Transystem logo and carrier photograph are retained; lime remains a small brand detail rather than a dashboard fill. The CNS dashboard, dispatch register, report selectors, email configuration, profile and authentication share the same light/dark tokens. Existing mobile breakpoints, density settings and keyboard interactions remain intact.
+- Based on the CNS-only workspace commit a6d75da: no retired Operations trackers restored, no changes to application logic, database, exports, mail or deployment.
+- Static validation: all eight modified stylesheets passed balanced delimiter checks; 13 representative light/dark text/surface combinations exceeded 4.5:1 contrast. Full app lint, typecheck, build and browser testing could not run in this partial workspace (dependencies and Chromium binary unavailable). Local visual acceptance is pending.
+
+## 30 December 2026 — CNS Management only
+
+- The portal opens on CNS Productivity Dashboard. The sidebar, desktop and phone shortcuts and page finder now lead only to the seven CNS Management pages. Dispatch Data, reports, email settings, sign-in and role controls remain available.
+- Removed the separate Dashboard, Dedicated Fleet, Daily Target vs Achievement, Pending POD, On-Time Delivery and Freight & Billing pages and their tracker write command. Existing local tracker changes stay in the audit database and are excluded from CNS workspace and item history reads. No database migration, data deletion or deployment was performed.
+- Lint, standalone type checking and the static build passed. The exported JavaScript contained no retired Operations page labels or save command. Vitest passed 111 tests across 9 files, including a synthetic SQLite check for preserved tracker history and rejected writes from older clients.
+- Chrome passed 13 of 14 scenarios on the first run. The page finder assertion counted options from unrelated date filters. After limiting that assertion to the Pages list and removing duplicate header labels, a fresh build passed all 7 navigation and layout scenarios, including the corrected test. All 14 scenarios passed across the two runs. Hosted acceptance remains separate.
+
+## 29 December 2026 — Integrated corporate UI and CNS reporting
+
+- Final verification passed. Lint, standalone typecheck and static Next build succeeded. Vitest passed 113 tests across 10 files. Chrome passed 16 of 16 browser scenarios in 2.6 minutes, including 14 report selections, filtered and all scopes, Excel filenames and filter ranges, billing downloads, desktop, tablet and phone layouts, keyboard and reduced motion. The synthetic report drill-down script passed missing and conflicting evidence, yard and leg matching, row alignment and freight exclusion checks. Simulated mail tests verified both monthly and FY attachments. No live email or cloud acceptance was performed.
+
+- Integrated the concurrent reporting update from 5b47cb2 with the desktop shortcut rail, responsive report categories, navy/cyan/lime controls, compact sticky tables, status messages and motion preferences. Retained the Transystem logo.
+- Report IDs 7, 9, 12, 13, 20 and 5 cover pending, created, matched, mismatch, non-eligible and 1069 respectively. Movement and applicable date basis, customer and search filters carry into exports. All bypasses filters and restores them when switched back. Changing a report clears stale KPI keys. Mismatches use one summary row per requirement with field details in a separate worksheet when needed. Pending numbers missing a creation date stay on CNS Date Review to avoid duplicate creation. Excel totals are outside the filtered detail range.
+- The read-only local header inspection found IMP-06 INVOICE_NO (mapped trip), TRIP_SHEET_NO and TRIP_DATE, but no explicit TCS field. IMP-03 and IMP-04 contained SEC_LOAD_NO and SEC_REG_NO but lacked SEC_TPT_CODE and SEC_TPTR_NAME. Verified values require matching source evidence. Do not substitute trip sheets, primary transporters or customer codes. Obtain source exports with explicit fields to populate historical gaps.
+- The final layout omits TCS. All billing detail sheets place Consignee Name and Consignee Address directly after Consignor Name. Only report 5 and the 1069 billing worksheet carry SEC_TPT_CODE and SEC_TPTR_NAME. Onward transport uses trip, stockyard and available second-leg identifiers. Missing or conflicting evidence is flagged separately. Manual and emailed billing workbooks share freight-free detail headers and the attachment cache discriminator is billing-v4. No sent-ledger reset, live mail, customer data upload or deployment.
+
+## 29 December 2026 — Desktop navigation and report categories
+
+- Added a navy header, module shortcuts, collapsible section navigation, report categories and pointer feedback. Preserved mobile navigation and reduced-motion support. The Dashboard retains its selected-origin POD split and approved MTD and FY calculations.
+- Local lint, typecheck and static build passed. All 113 unit tests passed on repeat after an access timeout. Chrome passed 14 of 15 scenarios initially, including keyboard activation, hover and reduced motion. Initial sign-in navigation timed out and both access scenarios passed separately.
+- Local change based on 38f6677. The integration above incorporates the additional register, eligibility and ERP options from 5b47cb2.
+
+## Responsive workspace and search development (27 December 2026)
+
+Isolated development branch `development/responsive-ux` based on local `development/business-logic` (610954ad). The existing Transystem palette, logo, light/dark theme, screen labels, permissions, filters, export behavior, CNS/ERP business rules and mail/database services are unchanged. No production deployment was requested or performed.
+
+- Expanded usable workspace width, slimmer desktop header, responsive filter groups, scroll-contained tables, compact phone dashboard, and quick navigation on phones.
+- Drawer keyboard focus trapping/restoration, Escape handling, inert background and desktop-resize dismissal; mobile actions retain text labels and 44px targets.
+- Cached lowercased search row text and capped suggestion scanning; preserve existing case-insensitive OR semantics and selection precedence.
+- Added local Playwright test for 320–1920px, mobile navigation, drawer focus and resize, using ephemeral synthetic local data.
+
+Verification: `node --test scripts/cns-search.test.mjs` passed 2 tests on Node 24, checking old/new search results on 9,100 synthetic rows plus suggestion ordering/cap/selection. The existing theme tokens were checked unchanged. Full Next.js build/lint/typecheck/Vitest and viewport tests remain pending: the execution workspace has only partial repository files, no installed project dependencies, and the Chromium executable is absent. A standalone CSS viewport check could not launch Chromium. Run the full suite and `npm run test:e2e -- responsive-cns.spec.ts` locally before accepting or merging. No measured rendering-speed claim is made.
+
 
 ## Project cleanup and verification (26 December 2026)
 
@@ -455,16 +514,84 @@ Configured and enabled TLI MSIL - CNS Cloud Delivery with five-minute recurrence
 
 The original 14:05 IST delivery had one successful sender run, one Outlook Send action and one exact Sent archive; Outlook self-mail can show sent and received copies together. The manual path now creates a new Pending file immediately, uses cached attachments when the exact snapshot matches, and retains the automatic 17:30–18:00 IST schedule. The shared sender was configured and saved with serial concurrency, separate Processing/Delivery_ claim and no automatic Send retries. No existing batch was resent. Three Node 24 synthetic helper tests passed and stripped server syntax checks passed. Full app lint/typecheck/build and end-to-end direct delivery after the local branch update remain unverified; OneDrive synchronization and trigger latency cannot be guaranteed instant. Pull the updated branch and restart locally, then test the next new eligible record to the operator's address only before using the billing distribution list.
 
+## Local responsive preview – performance pass
 
-## Hosted CNS migration and email bridge staging (27 December 2026)
+The signed-in local preview passed the previous viewport smoke check at 390, 768 and 1440 px with no page-level horizontal overflow. This follow-up caches CNS filtering/sorting and export selections, avoids raw-source scans when standard fields suffice, pages filter options (100 per page with selection preserved), and caches dispatch search strings, filter values, date scopes, sorting, review lists and reporting calculations. Numeric collation and existing OR-based search semantics remain unchanged. No changes to authentication, mail, persistence, business rules or the production branch. 
 
-Prepared an isolated implementation for one-time local CNS data restore and online-to-OneDrive mail delivery. It is not a live cutover. A standard OneDrive Upload file from URL transferred a public portal logo into the authorized Microsoft business drive; no billing records or mail were involved. New code stages an atomic, empty-target-only operational CNS restore (history preserved, no login/session or old Outlook configuration). The Edge Function prepares freight-free Excel attachments with the existing template and reserves item keys before releasing a batch. Admin-only settings, 17:30–18:00 IST gate and manual polling use the same outbox. The separate hosted pull flow, production database migration, Edge activation, synthetic end-to-end email and representative capacity checks must still be completed. The local database itself is on the operator workstation and was not accessible from this session. The live portal was verified reachable and its all-month CNS dashboard showed zero requirements. Node TypeScript stripping/syntax, one synthetic template test, and a synthetic read-only SQLite inventory test passed. Full app lint/typecheck/build and database/flow tests remain pending. See [CNS-ONLINE-MAIL-MIGRATION.md](CNS-ONLINE-MAIL-MIGRATION.md).
+`node --test scripts/cns-search.test.mjs`: four passing tests using 9,100 synthetic records (search equivalence, suggestion order, numeric sorting equivalence, and complete paged options). Actual Windows operational records were not accessible within this workspace, and the full Next dependencies are not installed here; full lint, typecheck, build and populated browser acceptance remain pending on the isolated preview. Fleet master, official targets and POD/delivery feeds require verified operational inputs before implementing their status metrics.
 
-### Hosted database validation (27 December 2026)
+## Local Operations Management expansion
 
-Both schema migrations were first executed in a rollback transaction, then rehearsed in a second rollback transaction with an isolated transient synthetic organization: one staged/imported CNS, baseline exclusion, a second eligible matched CNS, reservation, repeated pull, exact receipt and exclusion after acknowledgement all passed. The tested additive migrations were committed to the existing hosted Supabase database. Read-only verification returned 0 existing CNS requirements, 0 revisions, 0 mail configurations, 0 migration runs, five new RLS-protected tables and one active administrator. No operational records were changed and online mail remains inactive. A local login-based migration launcher and authenticated Admin-only wrapper were prepared to avoid sharing database service secrets. The local app connection was refused; the actual Windows database is still inaccessible, and the user must run the migration on the source PC. Production frontend and existing Outlook flows remain unchanged until validation.
+Added a separate Operations Management menu for Operations Overview, Dedicated Fleet, Daily Target vs Achievement, Pending POD, On-Time Delivery and Freight & Billing. These pages use the same read-only merged dispatch projection and active CNS jobs; they include search, origin/date/status filters, paginated registers, editable verified tracking data and Excel exports. The overview offers cross-register trip/carrier/VIN/dealer/CNS search and drill-down. Existing CNS reporting, account permissions and styles are retained.
 
+- Fleet registration/status/capacity are explicitly maintained by the operator. Observed carrier registrations are unverified until added to the dedicated master, and retired carriers are excluded from current dedicated totals. No GPS status is inferred.
+- Daily targets are manual internal dispatch targets with an approved reference, separately by origin and date. Actuals count confirmed CBU rows only; FY actuals are separate from attainment on configured origin-days. Official SOB snapshots remain separate.
+- Delivery and POD are recorded per physical origin/trip. A single consistent source TT date may be suggested, not assumed actual. Matched TVPB POD dates may populate the tracker view; no second-leg/primary date is assumed. Unresolved movement conflicts are excluded from OTD and overdue POD classification. POD age starts at recorded actual delivery, strictly over 30 days. Missing delivery or expected dates are unknown, not on-time.
+- Freight uses stored CNS requirements and existing ERP billing flags; no rate calculation or invoice issuance is added. Only Admin can record/replace cumulative verified receipts for a current ERP-matched CNS. Receipt totals are distinct from available freight/billing flags, and a corrected CNS number cannot inherit an old receipt.
+- Tracker entries persist in the existing versioned dispatch audit ledger. Server-side permission checks restrict fleet/target/delivery changes to Admin or Operations with update permission, and payment changes to Admin. Inputs are validated; stale revision commands fail. Existing source evidence, CNS jobs and master settings are unchanged. Local operations saves explicitly skip the CNS cloud-mail post-commit hook; old operations retain their original behavior. Pages are local-only, not enabled for the hosted backend.
 
-### Hosted full-data read recovery (27 December 2026)
+Tests: 11 standalone Node checks passed (four existing search/sort tests, six pure operations validation/reporting tests, one real runCns command integration test). Stripped TypeScript server modules passed syntax parsing. An isolated browser persistence and mobile smoke test has been added, but not run: Next/React/Playwright dependencies are unavailable in this workspace. Full lint/typecheck/build and real operational-data acceptance remain pending on the Windows preview; do not call this a production deployment. No source fixtures, billing recipients, live database, or existing Power Automate flow were changed.
 
-One-time migration finalized successfully after the initial API timeout; verified 257 batches, 48,000 audit changes, 15,069 source evidence records and 9,100 CNS requirements, with no staging rows remaining. The original hosted workspace read generated a 29 MB aggregate response and failed. Added authenticated 1,000-record pages with revision and total-count validation, password-authorized Admin/Operations membership, no anonymous grant, and bounded concurrency. The actual hosted SQL migration passed metadata and first/last page checks, cross-organization rejection and stale-revision rejection. No operational records were modified. The frontend build and live read require acceptance; full-data import/update/export command capacity and online mail delivery remain separately unverified. No paid plan was enabled.
+## Consolidated Overall Overview (local preview)
+
+Promoted the previous Operations Overview to a top-level Overall Overview, now the default landing page for local sign-in only, including the mobile Overview shortcut. The online site's default page and CNS dashboard remain unchanged. The overview presents selected-period confirmed dispatch CBUs, CNS required/created/matched/exception counts, OTD, a BID/TVPB monthly dispatch trend, current-day and FY dispatch figures, internal plan coverage, CNS movement breakdown, fleet availability, POD ageing, freight/bill flags and recorded receipts. Today/month/FY shortcuts and origin filters work on actual data; CNS detail links carry the selected dispatch-date cohort and origin into the existing dashboard/mismatch report. Unknown/undated records are called out, official SOB is not inferred, and archive failures show a partial-data warning with retry instead of fabricated values. The overview avoids building inactive CNS register indexes. No changes to persistence, mail, authentication or the hosted deployment.
+
+Two new standalone regression checks validated CNS grouping/denominators, date/origin filtering, and monthly trend counts including zero months. All 13 standalone tests passed. Updated existing browser smoke specifications for the local landing page; Next/React/Playwright dependencies remain unavailable in this workspace, so actual build, browser rendering, and Windows preview application must still be verified.
+
+### 28 Dec 2026 — CNS insight dashboard (local development branch)
+- Replaced the previous CNS scorecard with a responsive Transystem-themed insight workspace: completion progress, total/created/pending counts, action centre, six clickable indicators, movement bars with All/Primary/Secondary switch, ranked eligible pending queues, recorded creation-date activity with Daily/Weekly/Monthly periods, ERP reconciliation and the original detailed drill-down table.
+- Existing eligibility, CNS creation, pending and mismatch predicates are preserved. All metrics derive solely from the selected live requirements; no sample data, new target assumptions, external chart dependency, database, auth or email automation changes. The activity chart uses the latest valid recorded creation date in the selected cohort and shows 14 calendar days / 12 Monday-based weeks / 12 calendar months (zero-filled), not a fabricated time series. Other ERP statuses are not treated as matched or mismatched.
+- Added synthetic tests for count partitions, unknown primary code grouping, ready backlog, creation date/window boundaries and cross-year week/month behavior. Ran `node --test scripts/*.test.mjs`: 16 passed, 0 failed. No full lint/typecheck/build or app-level Playwright test in this scratch environment (project dependencies absent; Chromium executable unavailable). Visual preview is a separate mock-up using screenshot totals, not a live app verification. Branch only; production and Windows installation remain unchanged.
+
+### 28 Dec 2026 — Portal-wide interface refinement
+- Shared screen styles cover login, light/dark navigation, mobile dock, account dialogs, search, CNS, monthly, import, email settings, reports and operations. Hosted navigation limits and business data processing remain unchanged.
+- Added keyboard page search with multi-word matching, skip link, device-local compact tables above 740px, and Volume/Share controls for confirmed monthly dispatch. Share normalizes each month with data and displays BID percentage. No data shows a dash.
+- 16/16 available Node tests passed. Playwright Babel transformed layout, shell, operations, dashboard and responsive spec successfully. Extended the responsive spec for search, chart controls and density. Full browser execution pending. npm lint/typecheck/test/build could not start because eslint, Next and Vitest are absent here. Run these plus npm run test:e2e with project dependencies before rollout.
+- Development branch only. No production deployment, migration or email send.
+
+### 28 Dec 2026 — Sign-in and workspace refinement
+- Retained the existing carrier image, company logo and authentication paths. Added a responsive access card, touch-friendly inputs, keyboard Caps Lock feedback and progress indicators. Refined the account panel and sidebar controls.
+- Added searchable standard/source columns without changing their original indices, an accessible creation-activity table with drill-down, and separate billing download, Outlook routing and manual delivery panels. Existing email configuration requests, delivery confirmations and filters are unchanged.
+- Available Node tests passed (16/16). Playwright Babel transformed the edited components and responsive spec. CSS braces checked. Added browser scenarios for login breakpoints, password visibility and the column picker. Full npm lint/typecheck/test/build unavailable (eslint, Next and Vitest missing). Browser scenarios pending because there is no Chromium binary in the workspace.
+- Only development/responsive-ux was updated. Windows installation and hosted release remain separate.
+
+### 29 Dec 2026 — Local workspace and filter redesign
+
+- Updated sign-in, theme-aware navigation, dashboard summary, CNS movement tabs, register actions and mobile spacing. Movement bars show the created and pending shares within each movement. The counts still show volume. An empty trend links to Dispatch Data.
+- Added one-click origin and period controls, visible date labels, a mobile date disclosure, field value selection by visible page, removable dispatch criteria and live result counts. Search and status on operations pages apply to the register. Date and origin scope carry from Overall Overview to the CNS dashboard.
+- Calendar shortcuts use the IST day. The seven-day window includes today. Operations ends at today, CNS retains full calendar months and FY-to-date starts on 1 April. Pending POD covers all dispatch dates, so only relevant controls appear. Clearing dispatch filters restores all financial years in registers. Monthly reports retain the reporting year and as-of date.
+- Local verification with synthetic records passed. `npm run lint`, `npm run typecheck` and `npm run build` succeeded with static output in `out/`. `npm test` passed 110 tests across 9 files and `node --test scripts/*.test.mjs` passed 19 tests. `npm run test:e2e` passed 12 tests in Chrome including 13 modules at 320, 390, 768, 1024 and 1440 pixels, role/session checks, imports, reports, dark mode, mobile navigation, date presets and filtered drill-down across the FY boundary.
+- After shortening the laptop search hint, rebuilt and reran the five portal and quick filter browser checks. All passed, including a measured 1280px search hint fit check.
+- These results cover the local working tree including pre-existing UI edits. The dashboard, sign-in, operations and portal test edits overlapping prior work remain in the working tree. No deployment, live imports, customer data transfer or external messaging. Hosted verification and operator acceptance on representative workloads remain open.
+
+### 29 Dec 2026 — Bcc and CNS Productivity Dashboard
+
+- Admin Outlook settings support Bcc with the existing 30-address total cap. Saving rejects Bcc overlap with To or Cc. Existing configurations open with empty Bcc. Direct Graph requests and manual and scheduled OneDrive payloads carry separate blind recipients.
+- The dashboard pairs creation progress with created, pending and ERP discrepancy counts. The work queue ranks movements for ready, on-hold and ERP records. On hold means pending and currently ineligible. These are display categories only. Existing summary, activity, filters and drill-downs remain available.
+- Local verification passed with the current working tree. Lint, typecheck and static build succeeded, Vitest passed 110 tests and Playwright passed 13 tests. Simulated Graph and temporary queue tests verified separate Bcc routing. Browser checks covered Bcc persistence and queue switching.
+- No live mail, flow changes or deployment. Before relying on OneDrive Bcc, complete and verify the [Power Automate sender mapping](CNS-CLOUD-MAIL.md#bcc-mapping-for-manual-and-scheduled-reports).
+
+### 29 Dec 2026 — Removed bulk selection
+
+- Removed record checkboxes, page selection, selected-only exports, bulk mismatch approval and the field filter’s Select visible shortcut. Dispatch edits now accept one record per request. Individual reviews, filtered exports, imports and saving individually edited CNS drafts remain available.
+- Local lint, typecheck and static build passed. Vitest passed 110 tests and Playwright passed 13 tests, including checks for rejected multi-record edits, rejected bulk approvals, absent row selectors and working single-record updates. No data migration or deployment. Hosted verification remains pending.
+
+### 29 Dec 2026 — Operations Dashboard
+
+- Renamed Overall Overview to Dashboard in the local operations workspace, sidebar, mobile navigation and page search. Added an April–March selector with five recent years and a custom date indicator. Current FY ends at today in IST.
+- The summary covers origin scope, period trips and active dedicated fleet. The nine KPIs use approved monthly SOB as of the end date, internal plans, dispatch, all-period aged PODs, comparable delivery trips and CNS records. Verified damage and returns feeds remain unavailable. No action panel, freight payment, proximity, GPS, training or invoice-to-exit metrics. The billing register remains separate.
+- Local working tree passed lint, typecheck, static build and 110 Vitest tests. A two-worker browser run timed out on the session-expiry alert. All 13 Playwright tests passed with the default single worker, including that check, FY boundary, exclusion checks and responsive navigation. Reviewed synthetic 1440px and 390px screenshots.
+- Dashboard integration shares previously modified workspace files. Review those changes together before release. No deployment or external messages.
+
+### 29 Dec 2026 — Second Dashboard KPI
+
+- Target vs Achievement now shows official selected FY attainment through the last completed month, including March for closed years. It uses the approved cumulative period when available, otherwise the ratio of summed approved monthly achievements to targets. Missing months and zero targets show a dash with an explanation. The end date determines the FY for custom ranges.
+- Synthetic records produced 462.33% in the weighted calculation test. Local lint, typecheck, static build, 113 Vitest tests and 13 Playwright tests passed. Verified the mobile missing-month message. Actual percentages depend on approved SOB data. No deployment.
+- Matched the attachment’s FY caption exactly and moved missing-data explanations to an information button. Seven targeted browser checks passed, including a 462.33% synthetic screenshot and a switch to an origin without snapshots. Lint, typecheck and static build passed. One report test timed out during the concurrent build. All 113 tests passed on rerun with two workers.
+
+### 29 Dec 2026 — Report selection and CNS billing Excel
+
+- Dashboard metrics select their matching report and retain the selected requirement keys. Report preview and export share the same scope; selecting All removes the drill-down. Pending preparation separates existing CNS numbers missing dates into a date-review sheet, avoiding duplicate creation.
+- Billing Excel includes consignee name/address and TCS No from matching ERP evidence; 1069 exports include SEC_TPT_CODE and SEC_TPTR_NAME from matching onward-leg evidence. Missing/conflicting values stay blank. No changes to CNS classification, amount calculation, mail recipients, send ledger, scheduler or live data. Existing drafts are regenerated with the new attachment schema when next prepared.
+- Report controls use a restrained corporate layout and responsive sizing. Other screen themes are unchanged.
+- Synthetic checks: `node --experimental-strip-types scripts/test-report-drilldown.mjs` passed. Full lint/typecheck/Vitest/build and real XLSX/browser acceptance remain pending because this isolated workspace has no installed project dependencies. No live email sent.

@@ -44,8 +44,14 @@ and(
 Parse JSON schema:
 
 ```json
-{"type":"object","required":["batchId","enabled","manual","dueDate","itemKeys","to","cc","subject","body","attachments"],"properties":{"batchId":{"type":"string"},"enabled":{"type":"boolean"},"manual":{"type":"boolean"},"dueDate":{"type":"string"},"itemKeys":{"type":"array","items":{"type":"string"}},"to":{"type":"string"},"cc":{"type":"string"},"subject":{"type":"string"},"body":{"type":"string"},"attachments":{"type":"array","items":{"type":"object","required":["Name","ContentBytes"],"properties":{"Name":{"type":"string"},"ContentBytes":{"type":"string"}}}}}}
+{"type":"object","required":["batchId","enabled","manual","dueDate","itemKeys","to","cc","subject","body","attachments"],"properties":{"batchId":{"type":"string"},"enabled":{"type":"boolean"},"manual":{"type":"boolean"},"dueDate":{"type":"string"},"itemKeys":{"type":"array","items":{"type":"string"}},"to":{"type":"string"},"cc":{"type":"string"},"bcc":{"type":"string"},"subject":{"type":"string"},"body":{"type":"string"},"attachments":{"type":"array","items":{"type":"object","required":["Name","ContentBytes"],"properties":{"Name":{"type":"string"},"ContentBytes":{"type":"string"}}}}}}
 ```
+
+### Bcc mapping for manual and scheduled reports
+
+Update the sender flow's Parse JSON schema to include the optional string property `bcc`. If the scheduler rebuilds the Pending payload, carry `bcc` through unchanged. In the existing Outlook send action, map **Bcc** to `coalesce(body('Parse_JSON')?['bcc'], '')` using the actual sender parse step name. Older drafts omit this property. Never concatenate it into To, Cc, the subject or the body. Restrict queue files and flow history to authorized staff because they contain all addresses.
+
+Verify the mapping with authorized synthetic mailboxes before using Bcc. Confirm that the blind recipient gets a copy and that the address is absent from the visible recipients' messages. Local app changes do not update deployed flows.
 
 ### 3. Activate local app
 

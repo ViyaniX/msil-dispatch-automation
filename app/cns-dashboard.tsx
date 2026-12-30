@@ -1,59 +1,293 @@
-import type {Job} from "../lib/cns-model";
-import {groupBy,isCnsEligible} from "../lib/cns-engine";
-import {mismatch} from "../lib/cns-reports";
-import {ArrowUpRight,FileCheck2,Clock3,ClipboardCheck,ShieldCheck,TriangleAlert,ChartColumn,ClipboardX} from "lucide-react";
+"use client";
 
-const icons=[ClipboardCheck,ClipboardX,FileCheck2,Clock3,ShieldCheck,TriangleAlert];
+import {useMemo,useState} from "react";
+import {
+  ArrowRight, ArrowUpRight, ChartColumn, CheckCircle2, ClipboardCheck, ClipboardX,
+  Clock3, FileCheck2, Layers3, ListOrdered, ShieldCheck, Table2, TriangleAlert,
+} from "lucide-react";
+import "./productivity.css";
+import {displayDate,type Job} from "../lib/cns-model";
+import {groupBy} from "../lib/cns-engine";
+import {
+  creationActivity,dashboardCounts,dashboardMovements,percent,type ActivityPeriod,
+} from "../lib/cns-dashboard-metrics";
 
-export default function Dashboard({jobs,open}:{jobs:Job[];open:(title:string,items:Job[])=>void}){
-  const metrics:(readonly [string,(j:Job)=>boolean])[]=[
-    ["Total CNS Requirements",()=>true],["Eligible CNS",isCnsEligible],["CNS Created",j=>!!j.cns&&!!j.created],
-    ["Pending CNS",j=>!j.cns||!j.created],["ERP Matched",j=>j.erp==="Matched"],
-    ["ERP Mismatch",mismatch],
-  ];
-  const primary=jobs.filter(j=>j.origin==="BID"),secondary=jobs.filter(j=>j.origin==="TVPB");
-  const created=jobs.filter(metrics[2][1]).length;
-  const progress=jobs.length?100*created/jobs.length:0;
-  function row(label:string,items:Job[]){
-    const rate=items.length?Math.round(100*items.filter(metrics[2][1]).length/items.length):null;
-    return <tr key={label} className={label.startsWith("Total ")?"cn-subtotal":undefined}><td>{label}</td>{[0,1,2,3,4,5].map(i=>{
-      const [title,select]=metrics[i],matches=items.filter(select);
-      return <td key={title}><button disabled={!matches.length} className="link" onClick={()=>open(label+" · "+title,matches)}>{matches.length}</button></td>;
-    })}<td><div className="movement-rate">{rate===null?"—":<><progress aria-label={label+" CNS creation rate"} value={rate} max={100}/>{rate}%</>}</div></td></tr>;
-  }
-  const unknown=primary.filter(j=>!j.code);
-  return <>
-    <section className="cn-scoreboard" aria-label="CNS performance">
-      <div className="cn-completion">
-        <button disabled={!jobs.length} onClick={()=>open(metrics[0][0],jobs)}>
-          {metrics[0][0]}<strong>{jobs.length.toLocaleString("en-IN")}</strong><ArrowUpRight size={18}/>
+type OpenRecords=(title:string,items:Job[])=>void;
+type Counts=ReturnType<typeof dashboardCounts>;
+type Movements=ReturnType<typeof dashboardMovements>;
+const number=(n:number)=>n.toLocaleString("en-IN");
+const rate=(n:number,total:number)=>total ? percent(n,total)+"%" : "—";
+const periods:ActivityPeriod[]=["Daily","Weekly","Monthly"];
+const movements=["All","Primary","Secondary"] as const;
+const indicators=[
+  {label:"CNS Created",key:"created",icon:FileCheck2,related:"Eligible CNS",other:"eligible",secondary:ClipboardCheck},
+  {label:"Pending CNS",key:"pending",icon:Clock3,related:"Non Eligible CNS",other:"nonEligible",secondary:ClipboardX},
+  {label:"ERP Mismatch",key:"exceptions",icon:TriangleAlert,related:"ERP Matched",other:"matched",secondary:ShieldCheck},
+] as const;
+const columns=[
+  ["Required","Total CNS Requirements","jobs"], ["Eligible","Eligible CNS","eligible"],
+  ["Created","CNS Created","created"], ["Pending","Pending CNS","pending"],
+  ["ERP Matched","ERP Matched","matched"], ["Mismatch","ERP Mismatch","exceptions"],
+] as const;
+
+function Performance({counts,open}:{counts:Counts;open:OpenRecords}){
+  const {jobs,created}=counts;
+  const completion=percent(created.length,jobs.length);
+  return <section className="productivity-stats" aria-label="CNS performance">
+    <div className="ci-hero">
+      <button className="ci-total" aria-label={"Total CNS Requirements "+number(jobs.length)}
+        disabled={!jobs.length} onClick={()=>open("Total CNS Requirements",jobs)}>
+        <span>Total CNS Requirements</span>
+        <strong>{number(jobs.length)}</strong>
+        {!!jobs.length&&<span>View records <ArrowRight size={15}/></span>}
+      </button>
+      <div className="cn-progress" role={jobs.length?"progressbar":undefined}
+        aria-label={jobs.length?"CNS creation completion":undefined} aria-valuenow={jobs.length?completion:undefined}>
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="45" stroke="#ffffff30"/>
+          {!!completion&&<circle cx="50" cy="50" r="45" pathLength={100} stroke="currentColor"
+            strokeDasharray={completion+" 100"} transform="rotate(-90 50 50)"/>}
+        </svg>
+        <b>{rate(created.length,jobs.length)}</b><span>Completion</span>
+      </div>
+    </div>
+    {indicators.map(({key,label,icon:Icon,related,other,secondary:Secondary})=>{
+      const items=counts[key],detail=counts[other];
+      return <div className="productivity-stat" data-key={key} key={key}>
+        <button disabled={!items.length} aria-label={label+" "+number(items.length)} onClick={()=>open(label,items)}>
+          <span><Icon size={17}/>{label}</span>
+          <strong>{number(items.length)}</strong>
+          {!!items.length&&<ArrowUpRight size={16}/>}
         </button>
-        <div className="cn-progress">
-          <svg viewBox="0 0 120 120" aria-hidden="true">
-            <circle cx="60" cy="60" r="52" fill="none" stroke="#ffffff26" strokeWidth="9"/>
-            {!!progress&&<circle cx="60" cy="60" r="52" fill="none" pathLength="100" stroke="currentColor"
-              strokeWidth="9" strokeLinecap="round" strokeDasharray={progress+" 100"} transform="rotate(-90 60 60)"/>}
-          </svg>
-          <b>{jobs.length?progress.toLocaleString("en-IN",{maximumFractionDigits:1})+"%":"—"}</b><span>Created</span>
+        <button disabled={!detail.length} aria-label={related+" "+number(detail.length)} onClick={()=>open(related,detail)}>
+          <Secondary size={15}/>{related}<b>{number(detail.length)}</b>
+        </button>
+      </div>;
+    })}
+  </section>;
+}
+
+function MovementPerformance({groups,open}:{groups:Movements;open:OpenRecords}){
+  const [movement,setMovement]=useState<typeof movements[number]>("All");
+  const visible=groups.filter(g=>movement==="All"||(movement==="Secondary"?g.name==="Secondary":g.name!=="Secondary"));
+  return <section className="ci-pane ci-movements">
+    <div className="ci-heading">
+      <h2><Layers3 size={18}/> Movement performance</h2>
+      <div className="ci-segment" role="group" aria-label="Movement filter">
+        {movements.map(m=><button key={m} aria-pressed={movement===m} onClick={()=>setMovement(m)}>{m}</button>)}
+      </div>
+    </div>
+    <div className="ci-chart-legend">
+      <span><i className="ci-dot ci-created"/>Created</span>
+      <span><i className="ci-dot ci-pending"/>Pending</span>
+      <span>Completion</span>
+    </div>
+    <div className="ci-movement-rows">{visible.map(g=>
+      <div className="ci-movement" key={g.name}>
+        <button className="ci-movement-name" disabled={!g.jobs.length}
+          aria-label={g.name+" · Total CNS Requirements "+number(g.jobs.length)}
+          onClick={()=>open(g.name+" · Total CNS Requirements",g.jobs)}>
+          <b>{g.name}</b><small>{g.detail}</small>
+        </button>
+        <div className="ci-movement-visual">
+          <div className="ci-movement-count">
+            <span>{number(g.created.length)} created</span><span>{number(g.jobs.length)} total</span>
+          </div>
+          <div className="ci-movement-track">
+            <div className="ci-movement-scale">
+              {([["CNS Created",g.created],["Pending CNS",g.pending]] as const).map(([label,items])=>
+                !!items.length&&<button key={label} className={label==="CNS Created"?"ci-created":"ci-pending"}
+                  style={{flex:items.length}} aria-label={g.name+" "+label+" "+items.length}
+                  title={g.name+" · "+label+" "+number(items.length)} onClick={()=>open(g.name+" · "+label,items)}/>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="ci-movement-percent">
+          <b>{rate(g.created.length,g.jobs.length)}</b><small>{number(g.pending.length)} pending</small>
         </div>
       </div>
-      <div className="cn-metrics">{[metrics[1], ["Non Eligible CNS", (j:Job)=>!isCnsEligible(j)] as const, ...metrics.slice(2)].map(([title,test],i)=>{
-      const items=jobs.filter(test);
-      const Icon=icons[i];
-      return <button key={title} disabled={!items.length} className="cn-score" onClick={()=>open(title,items)}>
-        <Icon size={20}/><span>{title}</span><strong>{items.length.toLocaleString("en-IN")}</strong>
-      </button>;
-    })}</div></section>
-    <section className="panel flush cn-summary">
-      <div className="between cn-tools"><h3><ChartColumn size={19}/>Productivity by movement</h3><small>Select a count to view records</small></div>
-      <div className="scroll cn-table"><table aria-label="CNS productivity summary">
-      <thead><tr>{["Category","Required","Eligible","Created","Pending","ERP Matched","Mismatch","Creation rate"].map(h=><th key={h}>{h}</th>)}</tr></thead>
-      <tbody>{["1068","1070","1069"].map(code=>row("Primary · "+code,primary.filter(j=>j.code===code)))}
-        {!!unknown.length&&row("Primary · Review",unknown)}
-        {row("Total Primary",primary)}
-        {[...groupBy(secondary,j=>(j.primary||"Primary TPT pending")+" · "+(j.code||"Mapping pending"))].map(([name,items])=>row("Secondary · "+name,items))}
-        {row("Total Secondary",secondary)}
-      </tbody><tfoot>{row("All movements",jobs)}</tfoot></table></div>
-    </section>
-  </>;
+    )}</div>
+  </section>;
+}
+
+function Priorities({counts,groups,open}:{counts:Counts;groups:Movements;open:OpenRecords}){
+  const [selected,setSelected]=useState<"ready"|"exceptions"|"blocked">();
+  const eligible=new Set(counts.eligible);
+  const queues=[
+    {key:"ready",title:"Ready",label:"Eligible pending CNS",detail:"Ready for CNS creation",items:counts.ready},
+    {key:"blocked",title:"On hold",label:"Pending eligibility",detail:"Pending eligibility",items:counts.pending.filter(j=>!eligible.has(j))},
+    {key:"exceptions",title:"ERP",label:"ERP Mismatch",detail:"Review ERP discrepancies",items:counts.exceptions},
+  ] as const;
+  const queue=queues.find(q=>q.key===selected)??queues.find(q=>q.items.length)??queues[0];
+  const included=new Set(queue.items);
+  const ranked=groups.map(g=>({...g,items:g.jobs.filter(j=>included.has(j))}))
+    .filter(g=>g.items.length).sort((a,b)=>b.items.length-a.items.length);
+  return <section className="ci-pane ci-queue" aria-label="Action centre">
+    <h2><ListOrdered size={18}/> Work queue</h2>
+    <div className="ci-segment queue-tabs" role="group" aria-label="Work queue">
+      {queues.map(q=><button key={q.key} aria-pressed={q===queue} onClick={()=>setSelected(q.key)}>
+        {q.title} <b>{number(q.items.length)}</b>
+      </button>)}
+    </div>
+    {ranked.length?<><button className="ci-ready" data-queue={queue.key} onClick={()=>open(queue.label,queue.items)}>
+      <span>{queue.detail}</span><ArrowRight size={16}/>
+    </button>
+    <div className="ci-queue-rows">
+      {ranked.map((g,index)=><button key={g.name} onClick={()=>open(g.name+" · "+queue.label,g.items)}>
+        <span aria-hidden="true">{index+1}</span><span><b>{g.name}</b><small>{g.detail}</small></span>
+        <strong>{number(g.items.length)}</strong><ArrowUpRight size={15}/>
+      </button>)}
+    </div></>:<div className="ci-empty">
+      {counts.jobs.length?<CheckCircle2 size={26}/>:<Clock3 size={26}/>}
+      <b>{counts.jobs.length?"No work in this queue":"No requirements selected"}</b>
+      <small>{counts.jobs.length?queue.detail+" · 0 records":"Check your dates and filters."}</small>
+    </div>}
+    <div className="ci-queue-bottom"><span>Ready for creation · share of pending</span>
+      <strong>{rate(counts.ready.length,counts.pending.length)}</strong></div>
+  </section>;
+}
+
+function Activity({jobs,open}:{jobs:Job[];open:OpenRecords}){
+  const [table,setTable]=useState(false);
+  const [period,setPeriod]=useState<ActivityPeriod>("Daily");
+  const buckets=useMemo(()=>creationActivity(jobs,period),[jobs,period]);
+  const totals=buckets.map(b=>b.primary.length+b.secondary.length);
+  const peak=Math.max(1,...totals);
+  const steps=Math.min(4,peak);
+  const increment=Math.ceil(peak/steps);
+  const unit=period==="Daily"?"days":period==="Weekly"?"weeks":"months";
+  const openBucket=(b:typeof buckets[number])=>open("CNS Created · "+displayDate(b.date)+" – "+displayDate(b.until),[...b.primary,...b.secondary]);
+  return <section className="ci-pane ci-activity">
+    <div className="ci-heading">
+      <h2><ChartColumn size={18}/> CNS creation activity</h2>
+      <div className="ci-segment" role="group" aria-label="Creation activity period">
+        {periods.map(p=><button key={p} aria-pressed={period===p} onClick={()=>setPeriod(p)}>{p}</button>)}
+      </div>
+    </div>
+    {buckets.length?<><div className="ci-activity-note">
+      <strong>{number(totals.reduce((a,b)=>a+b,0))}</strong>
+      <span>created in the latest {buckets.length} {unit} on record</span>
+      <button type="button" className="link activity-toggle" aria-pressed={table} onClick={()=>setTable(!table)}>
+        {table?<><ChartColumn size={15}/>Show chart</>:<><Table2 size={15}/>View counts as a table</>}
+      </button>
+    </div>
+    {table?<div className="scroll activity-data" tabIndex={0} role="region" aria-label="Activity counts">
+      <table aria-label="CNS creation activity by period">
+        <thead><tr><th>Period start</th><th>Primary</th><th>Secondary</th><th>Total</th></tr></thead>
+        <tbody>{buckets.map((b,i)=><tr key={b.date}>
+          <td>{displayDate(b.date)}</td><td>{number(b.primary.length)}</td><td>{number(b.secondary.length)}</td>
+          <td><button className="link" disabled={!totals[i]} aria-label={displayDate(b.date)+" · "+number(totals[i])+" created"}
+            onClick={()=>openBucket(b)}>{number(totals[i])}</button></td>
+        </tr>)}</tbody>
+      </table>
+    </div>:<>
+      <div className="ci-chart-legend">
+        <span><i className="ci-dot ci-primary"/>Primary</span>
+        <span><i className="ci-dot ci-secondary"/>Secondary</span>
+      </div>
+      <div className="ci-activity-chart" role="group" aria-label="CNS creation activity chart">
+        <div className="ci-axis" aria-hidden="true">
+          {Array.from({length:steps+1},(_,i)=><span key={i}>{number((steps-i)*increment)}</span>)}
+        </div>
+        <div className="ci-columns" style={{backgroundSize:"100% "+100/steps+"%"}}>
+          {buckets.map((b,i)=>{
+            const date=displayDate(b.date);
+            const label=period==="Monthly"?date.slice(3):date.slice(0,6);
+            const range=b.date===b.until?date:date+" – "+displayDate(b.until);
+            return <div className="ci-activity-col" key={b.date}>
+              <button className="ci-activity-hit" disabled={!totals[i]}
+                aria-label={range+", "+totals[i]+" created, "+b.primary.length+" primary, "+b.secondary.length+" secondary"}
+                onClick={()=>openBucket(b)}>
+                <span className="ci-activity-stack" style={{height:totals[i]/(steps*increment)*100+"%"}}>
+                  <i className="ci-secondary" style={{flex:b.secondary.length}}/>
+                  <i className="ci-primary" style={{flex:b.primary.length}}/>
+                </span>
+              </button>
+              <span className="ci-tooltip" aria-hidden="true"><b>{range}</b>
+                <span>Primary {number(b.primary.length)} · Secondary {number(b.secondary.length)}</span>
+              </span>
+              {(i===0||i===Math.floor(buckets.length/2)||i===buckets.length-1)&&<small>{label}</small>}
+            </div>;
+          })}
+        </div>
+      </div>
+    </>}</>:<div className="ci-empty"><ChartColumn size={26}/><b>No recorded creation dates</b>
+      <small>Activity will appear as CNS dates are recorded.</small>
+    </div>}
+  </section>;
+}
+
+function Reconciliation({counts,open}:{counts:Counts;open:OpenRecords}){
+  const total=counts.jobs.length;
+  const statuses=[
+    {label:"ERP Matched",items:counts.matched,tone:"matched"},
+    {label:"ERP Mismatch",items:counts.exceptions,tone:"exceptions"},
+    {label:"Other ERP statuses",items:counts.unverified,tone:"other"},
+  ];
+  return <section className="ci-pane ci-reconciliation">
+    <h2><ShieldCheck size={18}/> ERP reconciliation</h2>
+    <div className="ci-recon-rate"><strong>{rate(counts.matched.length,total)}</strong> matched</div>
+    <div className="ci-recon-track" aria-hidden="true">
+      {statuses.map(s=><i key={s.label} data-key={s.tone} style={{flex:s.items.length}}
+        title={s.label+" · "+number(s.items.length)}/>)}
+    </div>
+    <div className="ci-recon-rows">{statuses.map(s=>
+      <button key={s.label} data-key={s.tone} disabled={!s.items.length} onClick={()=>open(s.label,s.items)}>
+        <i className="ci-dot"/><span>{s.label}</span><small>{rate(s.items.length,total)}</small><b>{number(s.items.length)}</b>
+      </button>
+    )}</div>
+  </section>;
+}
+
+function Summary({counts,groups,open}:{counts:Counts;groups:Movements;open:OpenRecords}){
+  const primary=counts.jobs.filter(j=>j.origin==="BID");
+  const secondary=counts.jobs.filter(j=>j.origin==="TVPB");
+  const carriers=groupBy(secondary,j=>(j.primary||"Primary TPT pending")+" · "+(j.code||"Mapping pending"));
+  function row(label:string,group:Counts){
+    const total=group.jobs.length;
+    const value=total?percent(group.created.length,total):null;
+    return <tr key={label} className={label.startsWith("Total ")?"cn-subtotal":undefined}>
+      <td>{label}</td>
+      {columns.map(([,title,key])=><td key={key}>
+        <button disabled={!group[key].length} className="link" aria-label={label+" · "+title+" "+number(group[key].length)}
+          onClick={()=>open(label+" · "+title,group[key])}>{number(group[key].length)}</button>
+      </td>)}
+      <td><div className="movement-rate">{value===null?"—":<>
+        <progress aria-label={label+" CNS creation rate"} value={value} max={100}/>{value}%
+      </>}</div></td>
+    </tr>;
+  }
+  return <section className="panel flush cn-summary ci-detail">
+    <div className="between cn-tools"><h2><ChartColumn size={18}/>Productivity by movement</h2><small>Select a count to view records</small></div>
+    <div className="scroll cn-table" role="region" aria-label="Movement counts" tabIndex={0}>
+      <table aria-label="CNS productivity summary">
+        <thead><tr><th>Category</th>{columns.map(([heading])=><th key={heading}>{heading}</th>)}<th>Creation rate</th></tr></thead>
+        <tbody>
+          {groups.filter(g=>g.name!=="Secondary").map(g=>row(g.name==="Primary review"?"Primary · Review":"Primary · "+g.name,g))}
+          {row("Total Primary",dashboardCounts(primary))}
+          {[...carriers].map(([name,items])=>row("Secondary · "+name,dashboardCounts(items)))}
+          {row("Total Secondary",dashboardCounts(secondary))}
+        </tbody>
+        <tfoot>{row("All movements",counts)}</tfoot>
+      </table>
+    </div>
+  </section>;
+}
+
+export default function Dashboard({jobs,open}:{jobs:Job[];open:OpenRecords}){
+  const counts=useMemo(()=>dashboardCounts(jobs),[jobs]);
+  const groups=useMemo(()=>dashboardMovements(jobs),[jobs]);
+  return <div className="cns-insight">
+    <Performance counts={counts} open={open}/>
+    <div className="ci-analysis">
+      <Activity jobs={jobs} open={open}/>
+      <Priorities counts={counts} groups={groups} open={open}/>
+    </div>
+    <div className="ci-analysis">
+      <MovementPerformance groups={groups} open={open}/>
+      <Reconciliation counts={counts} open={open}/>
+    </div>
+    <Summary counts={counts} groups={groups} open={open}/>
+  </div>;
 }

@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
+import {compareText} from "../lib/cns-search";
 import {Download,Printer} from "lucide-react";
 import {displayDate,type State} from "../lib/cns-model";
 import {groupBy} from "../lib/cns-engine";
@@ -88,37 +89,47 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
   const [origin,setOrigin]=useState(""),[criteria,filter]=useState<Record<string,string>>({}),[basis,dateBy]=useState("dispatch");
   const [query,search]=useState(""),[start,from]=useState(""),[end,to]=useState(""),[page,go]=useState(0);
   const [sort,order]=useState<Column>("month"),[desc,reverse]=useState(false),[shown,show]=useState<Column[]>([...firstColumns,...columnKeys.filter(k=>k!=="cns"&&!firstColumns.includes(k))].slice(0,20));
-  const [marked,select]=useState<string[]>([]),[editing,edit]=useState<RecordRow[]>(),[review,inspect]=useState<Review>();
+  const [editing,edit]=useState<RecordRow>(),[review,inspect]=useState<Review>();
   const [status,stage]=useState("Open"),[exporting,wait]=useState(false),[error,fail]=useState("");
   const reporting=tab===6,reviewing=tab===9;
   const editable=rights.role==="Admin"||rights.role==="Operations"&&rights.update;
-  const months=fyMonths(year||current),years=distinct([String(current),String(current-1),...all.map(r=>String(fiscal(r.month)||""))]).reverse();
-  const clear=()=>{select([]);go(0);};
-  const reset=()=>{missingOnly(false);chooseApproval("");setCutoff("");filter({});search("");from("");to("");setOrigin("");setMonth("");clear();};
+  const months=useMemo(()=>fyMonths(year||current),[year,current]);
+  const years=useMemo(()=>distinct([String(current),String(current-1),...all.map(r=>String(fiscal(r.month)||""))]).reverse(),[all,current]);
+  const clear=()=>go(0);
+  const reset=()=>{
+    missingOnly(false);chooseApproval("");setCutoff("");filter({});search("");from("");to("");
+    setOrigin("");setMonth("");dateBy("dispatch");clear();
+    if(!reporting)setYear(0);
+  };
   const validDate=asOf||today;
-  const scoped=all.filter(r=>(!incomplete||!r.cns||!r.created||r.linked.some(j=>!j.cns||!j.created))&&(!approval||approvalStatus(r,decisions)===approval)&&(!origin||r.cluster===origin)&&Object.entries(criteria).every(([k,v])=>!v||r[k as Column]===v)&&
-    (!query||[r.vin,r.load,r.trip,r.vehicle,r.dealer,r.city,r.cns,r.batch].join(" ").toLowerCase().includes(query.trim().toLowerCase())));
+  const searchIndex=useMemo(()=>new Map(all.map(r=>[r,[r.vin,r.load,r.trip,r.vehicle,r.dealer,r.city,r.cns,r.batch].join(" ").toLowerCase()])),[all]);
+  const fieldValues=useMemo(()=>new Map(filterFields.map(k=>[k,distinct(all.map(r=>String(r[k])))])),[all]);
+  const scoped=useMemo(()=>{
+    const needle=query.trim().toLowerCase(),checks=Object.entries(criteria).filter(([,v])=>!!v);
+    return all.filter(r=>(!incomplete||!r.cns||!r.created||r.linked.some(j=>!j.cns||!j.created))&&(!approval||approvalStatus(r,decisions)===approval)&&(!origin||r.cluster===origin)&&checks.every(([k,v])=>r[k as Column]===v)&&
+      (!query||searchIndex.get(r)!.includes(needle)));
+  },[all,incomplete,approval,decisions,origin,criteria,query,searchIndex]);
   const [cutoff,setCutoff]=useState("");
-  const dated=scoped.filter(r=>{
+  const dated=useMemo(()=>scoped.filter(r=>{
     const d=basis==="dispatch"?r.dispatch:r.invoice;
     return (reporting||!cutoff||(r.dispatch||r.invoice||r.month+"-01")<=cutoff)&&(!start||d>=start)&&(!end||!!d&&d<=end);
-  });
-  const fy=dated.filter(r=>(!year&&!reporting)||fiscal(r.month)===(year||current));
-  const toDate=fy.filter(r=>!r.month||(r.dispatch||r.invoice||r.month+"-01")<=validDate);
+  }),[scoped,basis,reporting,cutoff,start,end]);
+  const fy=useMemo(()=>dated.filter(r=>(!year&&!reporting)||fiscal(r.month)===(year||current)),[dated,year,reporting,current]);
+  const toDate=useMemo(()=>fy.filter(r=>!r.month||(r.dispatch||r.invoice||r.month+"-01")<=validDate),[fy,validDate]);
   const base=reporting?toDate:fy;
-  const rows=(month==="Unknown"?dated.filter(r=>!r.month):base.filter(r=>!month||r.month===month))
-    .sort((a,b)=>(desc?-1:1)*String(a[sort]).localeCompare(String(b[sort]),"en",{numeric:true}));
-  const selected=new Set(marked),selection=rows.filter(r=>selected.has(r.key));
-  const reviewKeys=new Set(rows.map(r=>r.key));
-  const reviews=issuesOf(state).filter(i=>(reviewKeys.has(i.key)||state.rows[i.key]?.meta?.removed&&status==="resolved"&&!query&&!year&&!month&&!origin&&!start&&!end&&!Object.values(criteria).some(Boolean))&&
-    (status==="Open"?i.status!=="resolved":i.status===status));
+  const rows=useMemo(()=>(month==="Unknown"?dated.filter(r=>!r.month):base.filter(r=>!month||r.month===month))
+    .sort((a,b)=>(desc?-1:1)*compareText(a[sort],b[sort])),[month,dated,base,desc,sort]);
+  const reviewKeys=useMemo(()=>new Set(rows.map(r=>r.key)),[rows]);
+  const issues=useMemo(()=>issuesOf(state),[state]);
+  const reviews=useMemo(()=>issues.filter(i=>(reviewKeys.has(i.key)||state.rows[i.key]?.meta?.removed&&status==="resolved"&&!query&&!year&&!month&&!origin&&!start&&!end&&!Object.values(criteria).some(Boolean))&&
+    (status==="Open"?i.status!=="resolved":i.status===status)),[issues,reviewKeys,state.rows,status,query,year,month,origin,start,end,criteria]);
   const filtered=reviewing?reviews:rows;
   const p=Math.min(page,Math.max(0,Math.ceil(filtered.length/sizes)-1)),chunk=rows.slice(p*sizes,(p+1)*sizes);
-  const mGroups:[string,RecordRow[]][]=months.map(m=>[m,toDate.filter(r=>r.month===m)]);
-  const movement=[...groupBy(rows,groupLabel)];
-  const periods=Object.entries(ranges(validDate)).map(([label,day])=>[label,dated.filter(r=>{const d=r.dispatch||r.invoice;return d>=day&&d<=validDate;})] as [string,RecordRow[]]);
-  const t=totals(rows);
-  const snapshots=Object.values(state.work||{}).filter((v):v is Snapshot=>v.kind==="sob"&&(!origin||v.cluster===origin)&&(!criteria.group||criteria.group===v.group));
+  const mGroups=useMemo((): [string,RecordRow[]][]=>reporting?months.map(m=>[m,toDate.filter(r=>r.month===m)]):[],[reporting,months,toDate]);
+  const movement=useMemo(()=>reporting?[...groupBy(rows,groupLabel)]:[],[reporting,rows]);
+  const periods=useMemo(()=>reporting?Object.entries(ranges(validDate)).map(([label,day])=>[label,dated.filter(r=>{const d=r.dispatch||r.invoice;return d>=day&&d<=validDate;})] as [string,RecordRow[]]):[],[reporting,validDate,dated]);
+  const t=useMemo(()=>totals(rows),[rows]);
+  const snapshots=useMemo(()=>reporting?Object.values(state.work||{}).filter((v):v is Snapshot=>v.kind==="sob"&&(!origin||v.cluster===origin)&&(!criteria.group||criteria.group===v.group)):[],[reporting,state.work,origin,criteria.group]);
   function monthChange(value:string){
     setMonth(value);clear();if(value&&value!=="Unknown")setYear(fiscal(value));
     if(value&&value!=="Unknown"){const last=span(value+"-01")[1];setDay(last<today?last:today);}
@@ -137,7 +148,7 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
         sheets.unshift(summarySheet(mGroups),summarySheet(periods,"Period totals"),summarySheet(movement,"Group and movement"));
         sheets.push(registerSheet(periods[0][1],"Daily MIS"),registerSheet(toDate,"April to date"),registerSheet(fy,"FY report"),
           registerSheet(items.filter(r=>!r.issued||r.conflict),"CNS exceptions"),registerSheet(items,"Billing readiness"),
-          reviewSheet(issuesOf(state).filter(i=>reviewKeys.has(i.key)),state));
+          reviewSheet(issues.filter(i=>reviewKeys.has(i.key)),state));
       }
       const book=await workbook(sheets,new Date().getTime());
       const file="TLI "+(reviewing?"Mismatch review":report?"Dispatch and CNS":"Register")+" "+(month||fyName(year))+".xlsx";
@@ -151,8 +162,9 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
   const workbookRows=rows.filter(r=>r.status==="Workbook date").length;
   const awaiting=rows.filter(r=>!r.dispatch).length;
   return <div className="monthly cn-stack">
-    <section className="panel mo-panel mo-filter">
-      <div className="cn-tools">
+    <section className="panel mo-panel mo-filter" aria-label="Dispatch filters">
+      <div className="dispatch-search">
+        <label className="mo-search">Search<input type="search" placeholder="VIN, load, trip, carrier or CNS" value={query} onChange={e=>{search(e.target.value);clear();}}/></label>
         <label>Financial year<select value={year|| (reporting?current:0)} onChange={e=>{
           const y=Number(e.target.value);setYear(y);setMonth("");setDay(y&&y!==current?(y+1)+"-03-31":today);clear();
         }}>{!reporting&&<option value="0">All financial years</option>}{years.map(y=><option key={y} value={y}>{fyName(+y)}</option>)}</select></label>
@@ -164,9 +176,11 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
         <label>CNS approval<select value={approval} onChange={e=>{chooseApproval(e.target.value);clear();}}>
           <option value="">All decisions</option>{["Unreviewed","Pending","Approved","Rejected","Unlinked"].map(s=><option key={s}>{s}</option>)}
         </select></label>
-        <label className="mo-search">Search<input type="search" placeholder="VIN, load, trip, carrier or CNS" value={query} onChange={e=>{search(e.target.value);clear();}}/></label>
+      </div>
+      <div className="cn-tools dispatch-toggles">
         <label><span><input type="checkbox" checked={incomplete} onChange={e=>{missingOnly(e.target.checked);clear();}}/> Missing CNS number or date</span></label>
         <button className="link" onClick={reset}>Clear filters</button>
+        <small role="status">{count(filtered.length)} {reviewing?"reviews":"records"}</small>
       </div>
       <details><summary>Dates and field filters · {Object.values(criteria).filter(Boolean).length+Number(!!start)+Number(!!end)} active</summary>
         <div className="cn-fields">
@@ -174,10 +188,18 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
           <label>From<input type="date" value={start} onChange={e=>{from(e.target.value);clear();}}/></label>
           <label>To<input type="date" value={end} onChange={e=>{to(e.target.value);clear();}}/></label>
           {filterFields.map(k=><label key={k}>{columns[k]}<select value={criteria[k]||""} onChange={e=>{filter({...criteria,[k]:e.target.value});clear();}}>
-            <option value="">All</option>{distinct(all.map(r=>String(r[k]))).map(v=><option key={v}>{v}</option>)}</select></label>)}
+            <option value="">All</option>{fieldValues.get(k)!.map(v=><option key={v}>{v}</option>)}</select></label>)}
         </div>
       </details>
-      {!reporting&&cutoff&&<button className="link" onClick={()=>setCutoff("")}>Through {cutoff} ×</button>}
+      {start&&end&&start>end&&<div className="error" role="alert">The start date is later than the end date.
+        <button className="link" onClick={()=>{from(end);to(start);clear();}}>Swap dates</button></div>}
+      <div className="filter-tags">
+        {!reporting&&cutoff&&<button onClick={()=>{setCutoff("");clear();}}>Through {cutoff} ×</button>}
+        {(start||end)&&<button aria-label="Remove date range" onClick={()=>{from("");to("");clear();}}>
+          {basis==="dispatch"?"Dispatch":"Invoice"} · {start&&"From "+displayDate(start)} {end&&"to "+displayDate(end)} ×</button>}
+        {filterFields.map(k=>criteria[k]&&<button key={k} aria-label={"Remove "+columns[k]+" filter"}
+          onClick={()=>{filter({...criteria,[k]:""});clear();}}>{columns[k]} · {criteria[k]} ×</button>)}
+      </div>
       <small>Through {displayDate(today)} · Workbook dates are shown as recorded. Pending TVP trips use the load month when available and wait for an exit date.</small>
     </section>
     {error&&<p className="error" role="alert">{error}</p>}
@@ -210,8 +232,6 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
     <section className="panel mo-panel">
       <div className="cn-tools between"><h3>{count(rows.length)} records</h3>
         <div className="cn-tools">
-          {editable&&<button className="primary" disabled={!selection.length||selection.some(archived)} onClick={()=>edit(selection)}>Update selected ({selection.length})</button>}
-          <button className="outline" disabled={!selection.length||exporting} onClick={()=>download(selection)}>Export selected</button>
           <button className="outline" disabled={!rows.length||exporting} onClick={()=>download(rows)}>Export filtered</button>
         </div></div>
       <div className="cn-tools between">
@@ -222,13 +242,12 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
           <button className="link" onClick={()=>navigate(9)}>Review changes ({reviews.length})</button>
         </div></details>
       </div>
-      {selection.some(archived)&&<small>Historical rows are read-only. Select live rows only to update dispatch details.</small>}
       <details><summary>Columns · {shown.length}</summary><div className="cn-fields">{columnKeys.filter(k=>k!=="cns").map(k=><label key={k}><span><input type="checkbox" checked={shown.includes(k)} onChange={e=>show(e.target.checked?[...shown,k]:shown.filter(v=>v!==k))}/> {columns[k]}</span></label>)}</div></details>
       <div className="scroll cn-table"><table aria-label="Monthly dispatch records"><thead><tr>
-        <th><input type="checkbox" aria-label="Select visible records" checked={!!chunk.length&&chunk.every(r=>selected.has(r.key))} onChange={e=>{for(const r of chunk)if(e.target.checked)selected.add(r.key);else selected.delete(r.key);select([...selected]);}}/></th><th>Record</th><th>CNS approval</th><th>CNS number</th>
+        <th>Record</th><th>CNS approval</th><th>CNS number</th>
         {shown.map(k=><th key={k}><button className="link" onClick={()=>{order(k);reverse(sort===k?!desc:false);go(0);}}>{columns[k]}{sort===k?desc?" ↓":" ↑":""}</button></th>)}</tr></thead>
-        <tbody>{chunk.map(r=><tr key={r.key}><td><input type="checkbox" aria-label={"Select "+r.trip+" "+r.vin} checked={selected.has(r.key)} onChange={e=>select(e.target.checked?[...marked,r.key]:marked.filter(x=>x!==r.key))}/></td>
-          <td>{archived(r)?r.line?"History":"TVPFret":<button className="link" onClick={()=>edit([r])}>{editable?"Edit":"Details"}</button>}</td>
+        <tbody>{chunk.map(r=><tr key={r.key}>
+          <td>{archived(r)?r.line?"History":"TVPFret":<button className="link" onClick={()=>edit(r)}>{editable?"Edit":"Details"}</button>}</td>
           <td><button className="link" onClick={()=>reviewCns(r)}>Review CNS</button> · {approvalStatus(r,decisions)}</td>
           <td>{r.cns||"—"}</td>
           {shown.map(k=><td key={k} className={k==="review"&&r.conflict?"mo-issue":k==="status"&&r.confirmed?"mo-good":""}>{k==="dispatch"||k==="invoice"?displayDate(String(r[k]))||"—":String(r[k])||"—"}</td>)}</tr>)}</tbody></table></div>
@@ -236,7 +255,7 @@ export function MonthlyWorkspace({state,rights,save,tab,navigate,today}:Props){
       <Pager length={rows.length} page={p} go={go}/>
     </section>}
     {cnsRow&&<DispatchCnsReview key={cnsRow.key} row={cnsRow} index={decisions} save={save} rights={rights} close={()=>reviewCns(undefined)}/>}
-    {editing&&<RecordDialog canCns={["Admin","Operations","Billing"].includes(rights.role)} rows={editing} state={state} close={()=>{edit(undefined);clear();}} editable={editable} save={save}/>}
+    {editing&&<RecordDialog canCns={["Admin","Operations","Billing"].includes(rights.role)} row={editing} state={state} close={()=>{edit(undefined);clear();}} editable={editable} save={save}/>}
     {review&&<ReviewDialog item={review} state={state} close={()=>inspect(undefined)} editable={editable} save={save}/>}
   </div>;
 }

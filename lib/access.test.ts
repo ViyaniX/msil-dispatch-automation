@@ -16,7 +16,11 @@ const provider = {send:async()=>randomUUID(),verify:async (_:string,value:string
 const sms = (cmd:"request"|"verify", input:unknown, offset=0) =>
   smsAccess(cmd,input,"next",{root,now:now+offset,provider,admin:{email,phone}});
 const call = (cmd:Command,token="",input:unknown={},offset=0) => access(cmd,token,input,"next",root,now+offset);
-beforeEach(() => { vi.stubEnv("TLI_LOCAL_LOGIN","sms"); root = mkdtempSync(join(tmpdir(),"msil-test-")); });
+beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_AUTH_MODE","local");
+  vi.stubEnv("TLI_LOCAL_LOGIN","sms");
+  root = mkdtempSync(join(tmpdir(),"msil-test-"));
+});
 afterEach(() => { vi.unstubAllEnvs(); rmSync(root,{recursive:true,force:true}); });
 
 async function signIn(phone:string,offset=0) {
@@ -27,6 +31,16 @@ async function signIn(phone:string,offset=0) {
   return session.token!;
 }
 const bootstrap=()=>signIn(phone);
+it("disables both local launchers in hosted mode before accessing storage or SMS",async()=>{
+  vi.stubEnv("NEXT_PUBLIC_AUTH_MODE","supabase");
+  const send=vi.fn(provider.send);
+  for(const pilot of ["next","python"]){
+    expect(access("session","",{},pilot,root).status).toBe(403);
+    const result=await smsAccess("request",{phone},pilot,{root,provider:{...provider,send},admin:{email,phone}});
+    expect(result.status).toBe(403);
+  }
+  expect(send).not.toHaveBeenCalled();
+});
 it("rejects the removed archive operation even for an administrator",async()=>{
   const token=await bootstrap();
   const result=call("workspace",token,{action:"cns",op:"archive",version:0});
@@ -86,6 +100,26 @@ describe("Local SMS access", () => {
     const second = await signIn(phone,60000);
     expect(readCns(second,60000+sessionSeconds*1000).status).toBe(401);
   });
+  it("rotates only the browser's previous SMS session after successful verification",async()=>{
+    const anotherBrowser=await bootstrap();
+    const previousToken=await signIn(phone,60000);
+    const options={root,now:now+120000,provider,previousToken};
+    await sms("request",{phone},120000);
+    expect((await smsAccess("verify",{phone,code:"000000"},"next",options)).status).toBe(401);
+    expect(readCns(previousToken,120000).status).toBe(200);
+    const next=await smsAccess("verify",{phone,code},"next",options);
+    expect(next.status).toBe(200);
+    expect(next.token).not.toBe(previousToken);
+    expect(readCns(previousToken,120000).status).toBe(401);
+    expect(readCns(anotherBrowser,120000).status).toBe(200);
+    expect(readCns(next.token!,120000).status).toBe(200);
+  });
+  it("keeps historical lookup unavailable to Accounting",async()=>{
+    const admin=await bootstrap();
+    const reader=await invite(admin,"Accounting");
+    expect(readCns(reader).status).toBe(200);
+    expect(call("workspace",reader,{action:"cns",op:"links",origin:"BID",trip:"001"}).status).toBe(403);
+  });
   it("revokes sessions on role changes and protects the admin identity", async () => {
     const admin=await bootstrap();
     const token=await invite(admin,"Operations");
@@ -105,6 +139,22 @@ describe("Local SMS access", () => {
     expect(call("workspace",admin,{action:"disable",email:"billing@example.test"}).status).toBe(200);
     expect(readCns(billing).status).toBe(401);
   });
+  it("keeps retired tracker records in storage and rejects writes from old clients",async()=>{
+    const admin=await bootstrap();
+    const key='ops:["fleet","TEST01"]';
+    const operations={kind:"opsFleet",vehicle:"TEST01",home:"BID",status:"Available",capacity:null,note:""};
+    const db=new DatabaseSync(join(root,"accounts.sqlite"));
+    try{
+      db.prepare("insert into cns_batches values(1,?,?,?)").run(email,new Date(now).toISOString(),"{}");
+      db.prepare("insert into cns_changes values(1,'dispatch',?,null,?)").run(key,JSON.stringify(operations));
+      const state=readCns(admin).body.state as {version:number;work:unknown};
+      expect(state.version).toBe(1);
+      expect(state.work).toEqual({});
+      expect(call("workspace",admin,{action:"cns",op:"history",key}).body.events).toEqual([]);
+      expect(call("workspace",admin,{action:"cns",op:"operationsSave",version:1,operations:{...operations,status:"On trip"}}).status).toBe(400);
+      expect(db.prepare("select version,after_value from cns_changes").all()).toEqual([{version:1,after_value:JSON.stringify(operations)}]);
+    }finally{db.close();}
+  });
   it("limits CNS import permissions to administrators and blocks retired workflows",async()=>{
     const admin=await bootstrap(), ops=await invite(admin,"Operations"), reader=await invite(admin,"Management");
     const member="operations@example.test";
@@ -122,6 +172,20 @@ describe("Local SMS access", () => {
   });
 });
 
+it("applies the five-failure lock to a normalized username and releases it after 15 minutes",()=>{
+  vi.stubEnv("TLI_LOCAL_LOGIN","password");
+  provisionLocal(root);
+  const first=readFileSync(join(root,"local-logins.txt"),"utf8").match(/Password: (\S+)/)![1];
+  for (const username of ["admin","ADMIN","Admin"," admin ","Admin "]) {
+    expect(call("password","",{username,password:"incorrect"}).status).toBe(401);
+  }
+  const input={username:"admin",password:first};
+  const blocked=call("password","",input,15*60000-1);
+  expect(blocked.status).toBe(401);
+  expect(blocked.token).toBeUndefined();
+  expect(call("password","",input,15*60000).status).toBe(200);
+},30000);
+
 it("provisions unique local credentials, enforces roles and revokes old sessions",()=>{
   vi.stubEnv("TLI_LOCAL_LOGIN","password");
   provisionLocal(root);
@@ -137,13 +201,10 @@ it("provisions unique local credentials, enforces roles and revokes old sessions
   expect(call("workspace",b,{action:"accounts"}).status).toBe(403);
   expect(call("workspace",a,{action:"assign",email:"user@local.invalid",role:"Accounting"}).status).toBe(400);
   expect(readCns(b).status).toBe(200);
-  expect(call("workspace",a,{action:"disable",email:"user@local.invalid"}).status).toBe(200);
-  expect(readCns(b).status).toBe(401);
-  expect(login("user",other).status).toBe(401);
   expect(call("workspace",a,{action:"assign",email:"user@local.invalid",role:"Operations"}).status).toBe(200);
+  expect(readCns(b).status).toBe(401);
   const reader=login("user",other).token!;
   expect(readCns(reader).status).toBe(200);
-  expect(call("workspace",reader,{action:"accounts"}).status).toBe(403);
   const next=randomUUID();
   expect(call("workspace",reader,{action:"change-password",previous:other,next}).status).toBe(200);
   expect(readCns(reader).status).toBe(401);

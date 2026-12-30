@@ -1,0 +1,105 @@
+.cn .panel.quick-filters {
+  container: filters / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 12px;
+  padding: 14px 18px;
+  align-items: stretch;
+}
+.filter-inputs, .filter-actions, .filter-shortcuts, .quick-options {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.filter-inputs { align-items: end }
+.filter-inputs > label { flex: 1 1 142px }
+.cn .filter-inputs :is(label,.cn-search) { min-width: 0; gap: 4px; font-weight: 550 }
+.cn .filter-inputs .cn-search { flex: 2 1 225px }
+.date-fields { flex: 1 0 285px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px }
+.range-toggle { display: none }
+.cn .quick-filters .filter-inputs label :is(select,input:not([type=checkbox])) {
+  width: 100%; height: 40px; font-size: 13px; box-shadow: none; padding-block: 0;
+}
+.cn .quick-filters .filter-inputs select { padding-inline: 8px 2px }
+.cn .quick-filters .filter-inputs input[type=date] { padding-inline: 8px; min-width: 0 }
+.cn .quick-filters .cn-search-chips { background: var(--panel); padding-block: 2px }
+.cn .quick-filters .cn-search-chips :is(input[type=search],button) { height: 32px; min-height: 32px }
+.cn .quick-filters .cn-search-chip button { min-height: 22px; height: auto }
+.cn .quick-filters .cn-search-options button { height: auto }
+.cn .filter-actions { flex: none; gap: 12px }
+.cn .filter-actions button { min-height: 40px; font-size: 12.5px }
+.cn .filter-actions .link { color: var(--muted) }
+.cn .filter-actions .link:hover { color: var(--blue) }
+.cn .filter-actions [aria-expanded=true] { color: var(--blue); background: var(--tint); border-color: var(--quiet-edge) }
+.filter-shortcuts { flex-wrap: wrap; gap: 8px 18px }
+.filter-shortcuts small { margin-left: auto }
+.quick-options { gap: 3px; color: var(--muted) }
+.quick-options > svg { margin-right: 4px }
+.quick-options + .quick-options { padding-left: 18px; border-left: 1px solid var(--line) }
+.cn .quick-options button {
+  min-height: 32px; height: auto; padding: 5px 12px; border-radius: 7px;
+  font-size: 12.5px; font-weight: 550; line-height: 1.3;
+}
+.quick-options button:hover { background: var(--hover); color: var(--ink) }
+.quick-options button[aria-pressed=true] { background: var(--tint); color: var(--blue); font-weight: 650 }
+.cn .quick-filters + .error[role=alert] { position: static; max-width: none; flex-wrap: wrap; box-shadow: none }
+#cn-filter-fields .cn-tools label { flex: 1 1 220px }
+#cn-filter-fields .cn-values label { background: var(--soft); border-radius: 7px; padding: 9px }
+#cn-filter-fields .cn-values label:has(:checked) { background: var(--tint); color: var(--blue) }
+#cn-filter-fields .cn-values label:hover { box-shadow: inset 0 0 0 1px var(--cyan) }
+
+@container filters (min-width: 900px) and (max-width: 1040px) {
+  .cn-filterbar .filter-inputs { gap: 7px }
+  .cn .cn-filterbar .filter-inputs .cn-search { flex-basis: 165px }
+  .cn .cn-filterbar .filter-inputs > label { flex-basis: 127px }
+  .cn .cn-filterbar .filter-inputs > label:has([aria-label="Dashboard month"]) { flex-basis: 147px }
+  .cn .cn-filterbar .filter-inputs label :is(input[type=date],select) { font-size: 12px }
+  .cn .filter-actions { gap: 6px }
+  .cn .filter-actions button { padding-inline: 6px }
+  .cn .date-fields { flex-basis: 270px; gap: 7px }
+}
+@container filters (max-width: 899px) {
+  .filter-inputs:has(>label) { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)) }
+  .filter-inputs .cn-search { grid-column: span 2 }
+  .filter-inputs .date-fields { grid-column: span 2 }
+  .filter-inputs:has(>label) .filter-actions { grid-column: span 2; justify-self: end }
+  .filter-inputs > label:nth-last-child(3):nth-child(2) { grid-column: span 2 }
+  .filter-shortcuts { gap: 6px 12px }
+  .filter-shortcuts small { font-size: 11px }
+  .cn .quick-options button { padding-inline: 9px }
+}
+@container filters (max-width: 690px) {
+  .cn .filter-inputs, .cn .filter-inputs:has(>label) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+  .cn .filter-inputs .filter-actions { grid-column: 1/-1; width: 100%; justify-content: space-between }
+  .cn .filter-inputs .filter-actions:has(>button:only-child) { grid-row: 1; grid-column: 2; justify-self: end; width: auto }
+  .cn .filter-inputs:has(.filter-actions>button:only-child) { grid-template-columns: minmax(0,1fr) auto }
+  .cn .quick-filters .filter-inputs label :is(input:not([type=checkbox]),select), .cn .filter-actions button { min-height: 42px }
+  .cn .filter-inputs .date-fields { grid-column: 1/-1; gap: 8px }
+  .cn .date-fields .range-toggle {
+    grid-column: 1/-1; display: flex; justify-content: flex-start;
+    padding-inline: 10px; border-radius: 8px; background: var(--soft);
+    color: var(--text); font-size: 12px; font-weight: 580; min-height: 40px;
+  }
+  .range-toggle svg:last-child { margin-left: auto }
+  .range-toggle[aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+  .range-toggle[aria-expanded=false] ~ label { display: none }
+  .cn .filter-inputs .cn-search-chips { min-height: 42px }
+  .cn .quick-filters .filter-inputs input[type=search] { font-size: 16px }
+  .filter-shortcuts { flex-wrap: wrap }
+  .quick-options > svg { display: none }
+  .quick-options.periods { flex: 1 0 100% }
+  .quick-options + .quick-options { padding-left: 0; border: 0 }
+  .cn .quick-options button { min-height: 38px; padding: 5px 8px; font-size: 12px }
+  .quick-options.periods button { flex: 1 1 auto }
+}
+@container filters (max-width: 410px) {
+  .quick-options { width: 100%; gap: 2px }
+  .cn .quick-options button { padding-inline: 4px; flex: 1; font-size: 11.5px }
+  .cn .periods button { flex: 1 1 auto }
+  .cn .quick-filters .filter-inputs label :is(select,input[type=date]) { padding-inline: 4px; font-size: 12px }
+  .filter-shortcuts small { margin-inline: auto }
+}
+@media screen and (max-width: 740px) {
+  .cn .panel.quick-filters { padding: 10px; gap: 7px }
+}
+@media print { .quick-filters { display: none !important } }

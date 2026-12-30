@@ -1,0 +1,136 @@
+/* Shared portal surfaces. Leave reports and print layouts under their own rules. */
+@media screen {
+  .shell[data-page] {
+    --surface-radius:14px;
+    --highlight:color-mix(in srgb,var(--cyan) 7%,var(--panel));
+    --quiet-edge:color-mix(in srgb,var(--blue) 18%,var(--line));
+    --banner:linear-gradient(115deg,#102145,#184193);
+  }
+  .shell .portal-skip{position:fixed;top:8px;left:8px;z-index:200;transform:translateY(-160%);background:var(--panel);padding:10px 15px;border-radius:8px}
+  .shell .portal-skip:focus{transform:none}
+  .shell #portal-content{scroll-margin-top:100px}
+  .shell #portal-content:focus{outline:none}
+  .shell :is(button,input,select,textarea,summary,a){scroll-margin-block:110px 88px}
+  .shell .stage .cn-header{box-shadow:0 2px 12px #052a3805}
+  .shell .portal-heading h1{font-weight:710;letter-spacing:-.042em}
+  .shell .cn-header .avatar{background:var(--tint);color:var(--blue);border:1px solid var(--quiet-edge);border-radius:50%}
+  .shell .icon:hover:enabled{background:var(--tint);color:var(--blue)}
+  .shell .panel,.shell .cn-filterbar{border-radius:var(--surface-radius,14px);box-shadow:var(--shadow)}
+  .shell .panel h3,.shell .panel h2{color:var(--ink);letter-spacing:-.025em}
+  .shell .panel :is(p,small),.shell dialog :is(p,small){overflow-wrap:anywhere}
+  .shell :is(.outline,.primary){border-radius:9px;font-weight:600}
+  .shell .primary,.shell .cn-header .cn-actions .outline{box-shadow:0 3px 7px #245ee41c,inset 0 1px #ffffff1c}
+  .shell :is(.primary,.outline):disabled{box-shadow:none}
+  .shell :is(.cn,.dialog-content) :is(input:not([type=checkbox],[type=radio],[type=file]),textarea,select):focus{
+    outline:3px solid color-mix(in srgb,var(--cyan) 20%,transparent);outline-offset:0;border-color:var(--cyan)
+  }
+  .shell .cn .cn-search-chips:focus-within{border-color:var(--cyan);box-shadow:0 0 0 3px color-mix(in srgb,var(--cyan) 14%,transparent)}
+  .shell .cn .cn-search-chips input[type=search]:focus{outline:none}
+  .shell .cn-search-options button:hover,.shell .cn-search-options button:focus-visible{background:var(--tint);border-radius:6px}
+  .shell .cn-search-chip{border-radius:7px;font-weight:550}
+  .shell .cn-filterbar,.shell .mo-filter{background:var(--panel);border:1px solid var(--line)}
+  .shell .cn-movements button{border-radius:11px;padding-block:13px;gap:5px}
+  .shell .cn-movements button[aria-pressed=true]{background:var(--tint);color:var(--blue);border-color:var(--cyan);box-shadow:inset 0 -2px var(--cyan)}
+  .shell .cn-movements button[aria-pressed=true] span{color:var(--text)}
+  .shell .cn .cn-drop:not([data-loaded=true]){background:linear-gradient(115deg,var(--tint),var(--panel));border-color:var(--quiet-edge)}
+  .shell .cn .cn-drop:is(:hover,:focus-within,[data-dragging=true]){border-color:var(--cyan);background:var(--tint)}
+  .shell .cn .cn-table{scrollbar-color:var(--quiet-edge) var(--soft);overscroll-behavior-inline:contain}
+  .shell .cn .cn-table th{font-weight:650;color:var(--text);background:var(--soft);border-bottom:1px solid var(--quiet-edge)}
+  .shell .cn-table tbody tr:not(.selected):not(.cn-subtotal):is(:hover,:focus-within)>td{background-color:var(--highlight)}
+  .shell .cn-table tbody tr.selected>td{background-color:var(--tint)}
+  .shell .cn-table tbody tr.selected>td:first-child{box-shadow:inset 3px 0 var(--cyan)}
+  .shell .cn-table th[aria-sort=ascending],.shell .cn-table th[aria-sort=descending]{background:var(--tint);color:var(--blue)}
+  .shell .cn-table :is(th,td) button:focus-visible{outline-offset:-1px}
+  .shell .monthly{--accent:var(--blue);--ok:var(--good);--warn:var(--amber)}
+  .shell .mo-info{border-color:var(--cyan);background:var(--highlight);border-radius:0 9px 9px 0}
+  .shell .mo-metrics>*{border-color:var(--line);background:var(--panel);border-radius:11px;overflow-wrap:anywhere}
+  .shell .mo-metrics>:first-child{background:var(--banner);color:white}
+  .shell .mo-metrics strong{letter-spacing:-.045em}
+  .shell[data-page="7"] .cn-stack form>.cn-tools:has(input[name=to]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));align-items:start;gap:15px}
+  .shell[data-page="7"] form :is(input,select){width:100%}
+  .shell[data-page="7"] form>.cn-tools:has(input[name=to]) .primary{align-self:end;justify-self:start}
+  .shell[data-page="7"] form>p:last-of-type{padding:12px 15px;background:var(--soft);color:var(--text);border-radius:9px}
+  .shell dialog{max-height:90dvh;overscroll-behavior:contain}
+  .shell .dialog-content>.between:first-child{border-bottom:1px solid var(--rule);padding-bottom:12px}
+  .shell .page-results{max-height:50dvh;overflow:auto;overscroll-behavior:contain}
+  .shell .page-results button{min-height:43px;flex:none}
+  .shell .page-results button[aria-selected=true]{background:var(--tint);color:var(--blue);font-weight:650}
+  .shell .portal-density{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px;border-radius:10px;background:var(--soft)}
+  .shell .portal-density button{width:43px;height:25px;flex:none;justify-content:flex-start;background:var(--muted);border-radius:20px;padding:3px}
+  .shell .portal-density button span{height:19px;width:19px;display:block;border-radius:50%;background:white}
+  .shell .portal-density button[aria-checked=true]{background:var(--action);justify-content:flex-end}
+}
+@media screen and (min-width:741px){
+  .shell[data-density=compact] .cns-main table :is(th,td){height:33px;padding-block:5px;font-size:12px}
+  .shell[data-density=compact] .cns-main table td :is(input:not([type=checkbox]),select){min-height:31px;height:31px}
+}
+@media screen and (max-width:1000px){
+  .shell .brand .mobile{flex:none}
+  .shell.drawer aside{box-shadow:12px 0 45px #031b3040}
+  .shell .brand strong{white-space:normal}
+  .shell .workspace{padding-bottom:calc(13px + env(safe-area-inset-bottom,0px))}
+}
+@media screen and (max-width:740px){
+  .shell[data-page]{--surface-radius:12px;--pad:clamp(10px,3.2vw,16px)}
+  .shell .stage .cn-header{padding-top:calc(9px + env(safe-area-inset-top,0px))}
+  .shell .mo-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .shell .mo-metrics>*{padding:11px;min-width:0}
+  .shell .monthly .mo-search{min-width:0!important;flex-basis:100%}
+  .shell .mobile-dock button[aria-current=page]{box-shadow:inset 0 3px var(--cyan)}
+  .shell .dialog-content{padding:16px;gap:14px}
+  .shell dialog :is(input:not([type=checkbox]),select,textarea){font-size:16px;max-width:100%}
+  .shell dialog .primary,.shell dialog .outline,.shell[data-page="7"] .cn-tools button{min-height:44px;height:auto;white-space:normal}
+}
+@media screen and (max-width:380px){
+
+  .shell .brand .company-logo{width:44px}
+}
+@media print{.portal-skip,.portal-chart-mode{display:none}}
+
+@media screen {
+  .shell .profile-identity,.shell .mail-heading,.shell .column-picker-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .shell .profile-identity{padding:17px 19px;background:var(--banner);color:white;border-radius:13px}
+  .shell .profile-identity>span{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#e6efff;color:#204bab;font-weight:700}
+  .shell .profile-identity>div{min-width:0;overflow-wrap:anywhere}
+  .shell .profile-identity small{color:#d7e7ff}
+  .shell .roles summary{min-height:40px}
+  .shell .column-picker-header{margin-bottom:16px}
+  .shell .column-picker-header input{flex:1 1 160px;max-width:380px}
+  .shell .column-picker-header button{margin-left:auto}
+  .shell #cn-column-fields .cn-fields{gap:6px}
+  .shell #cn-column-fields label{justify-content:center;min-height:38px;padding:7px 10px;overflow-wrap:anywhere;border-radius:7px;background:var(--soft)}
+  .shell #cn-column-fields label:has(:checked){background:var(--tint);color:var(--blue)}
+  .shell #cn-column-fields label:focus-within{outline:2px solid var(--cyan)}
+  .shell .billing-reports{background:var(--banner);border:0;color:white}
+  .shell .billing-reports :is(h2,strong){color:white}
+  .shell .billing-reports p{color:#d0e9f4;max-width:80ch}
+  .shell .billing-reports .outline{border-color:#ffffff3d;color:white;background:#ffffff12}
+  .shell .billing-reports .outline:hover:enabled{background:#ffffff25}
+  .shell .mail-heading{justify-content:space-between}
+  .shell .mail-heading .badge{padding:6px 11px;border-radius:20px}
+  .shell .mail-heading [data-enabled=true]{background:var(--mint);color:var(--good)}
+  .shell .mail-routing{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+  .shell .mail-routing>div,.shell .mail-last{display:grid;gap:5px;align-content:start;min-width:0;overflow-wrap:anywhere;padding:14px;background:var(--soft);border-radius:11px}
+  .shell .mail-last{border-left:3px solid var(--cyan)}
+  .shell .mail-routing p{font-size:12px}
+  .shell[data-page="7"] .cn-stack form>.mail-fields:has(input[name=to]){grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .shell .mail-fields label{font-weight:600}
+  .shell .mail-fields label:nth-child(3){grid-column:1/-1}
+  .shell .mail-fields input[readonly]{background:var(--soft)}
+  .shell .mail-fields :is(input,select){min-height:43px}
+  .shell .mail-fields .primary{min-height:43px}
+  .shell .mail-settings form>.cn-tools:last-child small{flex:1 1 245px}
+  .shell .mail-settings form>.cn-tools:last-child{align-items:center}
+  .shell .cn-register .cn-record-tools>strong{font-variant-numeric:tabular-nums}
+  .shell .cn-export .cn-tools>strong{padding:5px 10px;background:var(--tint);color:var(--blue);border-radius:7px}
+  .shell .cn-start>svg{width:42px;height:42px;padding:9px;border-radius:11px;background:var(--tint)}
+}
+@media screen and (max-width:650px){
+  .shell[data-page="7"] .cn-stack form>.mail-fields:has(input[name=to]){grid-template-columns:minmax(0,1fr)}
+  .shell .mail-settings .cn-tools button,.shell .billing-reports .cn-tools button{width:100%}
+  .shell .mail-fields :is(input,select){font-size:16px}
+  .shell .column-picker-header input{flex-basis:100%;max-width:100%;font-size:16px}
+  .shell #cn-column-fields label{min-height:44px}
+  .shell .cn-export .cn-tools>label{width:100%}
+  .shell .cn-export .cn-tools select{width:100%;min-height:44px}
+}

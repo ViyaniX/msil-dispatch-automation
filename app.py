@@ -27,13 +27,18 @@ def authorize():
  if not (request.path.startswith('/api/')):return
  if request.path=='/api/session':request.max_content_length=8192
  if (request.host.split(':')[0] not in ('localhost','127.0.0.1') or
+     request.headers.get('Sec-Fetch-Site') not in (None,'same-origin','none') or
      request.headers.get('Origin',request.host_url.rstrip('/'))!=request.host_url.rstrip('/') or
      (request.method=='POST' and (request.headers.get('X-TLI-Request')!='1' or not request.is_json))):
   return jsonify(error='Use the local workspace.'),403
+ if request.path=='/api/workspace' and not request.cookies.get('tli_sqlite'):
+  return jsonify(error='Your session ended. Sign in again.'),401
 @app.after_request
 def private_response(response):
  response.headers.update({'X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-  'Permissions-Policy':'camera=(), microphone=(), geolocation=()'})
+  'Content-Security-Policy':"frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+  'Cross-Origin-Resource-Policy':'same-origin',
+  'Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=()'})
  if request.path.startswith('/api/'):response.headers['Cache-Control']='private, no-store'
  return response
 

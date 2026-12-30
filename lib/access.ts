@@ -66,6 +66,18 @@ function setPassword(db:DatabaseSync,address:string,username:string,value:string
   db.prepare("delete from sessions where email=?").run(address);
 }
 
+// Rotate just the session in this browser after successful authentication.
+// Keep the invalidation and issuance together in the calling transaction.
+function issueSession(db:DatabaseSync, email:string, pilot:string, now:number, previousToken?:string) {
+  if (previousToken) {
+    db.prepare("delete from sessions where key=? and pilot=?").run(digest(previousToken),pilot);
+  }
+  const token=secret();
+  const expires=now+sessionSeconds*1000;
+  db.prepare("insert into sessions values(?,?,?,?)").run(digest(token),email,expires,pilot);
+  return {token,expires};
+}
+
 // Called only by the operator's setup script, never from an HTTP request.
 export function provisionLocal(root=defaultRoot()) {
   if (!localMode()) throw new Error("Set TLI_LOCAL_LOGIN=password in .env.local for the local pilot.");
@@ -93,6 +105,7 @@ export function provisionLocal(root=defaultRoot()) {
 
 export function access(command: Command, token: string, input: unknown = {}, pilot = "next",
   root = defaultRoot(), now = Date.now()): Result {
+  if (process.env.NEXT_PUBLIC_AUTH_MODE === "supabase") return forbidden;
   const db = open(root);
   const local = localMode();
   pilot = (local ? "password:" : "sms:") + pilot;
@@ -136,10 +149,7 @@ export function access(command: Command, token: string, input: unknown = {}, pil
         const {username,password:value}=parsed.data;
         const account=matchesPassword(username,value);
         if (!account || !roles.includes(account.role as User["role"])) return denied;
-        const next=secret();
-        const expires=now+sessionSeconds*1000;
-        db.prepare("delete from sessions where key=? and pilot=?").run(key,pilot);
-        db.prepare("insert into sessions values(?,?,?,?)").run(digest(next),account.email,expires,pilot);
+        const {token:next,expires}=issueSession(db,String(account.email),pilot,now,token);
         event(String(account.email),"Local sign-in",pilot);
         return ok({user:{email:account.email,role:account.role,username,expires},setup:false,localLogin:true},next);
       }
@@ -237,6 +247,7 @@ export function access(command: Command, token: string, input: unknown = {}, pil
 
 type SmsOptions = {
   root?:string; now?:number; provider?:Sms; admin?:{email:string;phone:string};
+  previousToken?:string;
 };
 const rejected = error(401,"Invalid or expired code. Try again or request another OTP.");
 const unavailable = error(503,"SMS delivery is unavailable. Contact your administrator.");
@@ -255,6 +266,7 @@ function transaction<T>(root:string, task:(db:DatabaseSync)=>T):T {
 
 export async function smsAccess(command:"request"|"verify", input:unknown, pilot="next",
   options:SmsOptions={}):Promise<Result> {
+  if (process.env.NEXT_PUBLIC_AUTH_MODE === "supabase") return forbidden;
   const parsed = (command==="request" ? z.object({phone:mobile}).strict() :
     z.object({phone:mobile,code:z.string().regex(/^\d{6}$/)}).strict()).safeParse(input);
   if (!parsed.success) return invalid;
@@ -315,9 +327,7 @@ export async function smsAccess(command:"request"|"verify", input:unknown, pilot
       .run(phone,pending.nonce,finished-300000);
     const user = identity(db);
     if (!consumed.changes || !user || !roles.includes(user.role)) return rejected;
-    const token = secret();
-    const expires = finished + sessionSeconds*1000;
-    db.prepare("insert into sessions values(?,?,?,?)").run(digest(token),user.email,expires,"sms:"+pilot);
+    const {token,expires}=issueSession(db,user.email,"sms:"+pilot,finished,options.previousToken);
     db.prepare("insert into events values(?,?,?,?)").run(finished,user.email,"SMS sign-in",pilot);
     return ok({user:{...user,expires},setup:false},token);
   });

@@ -2,7 +2,8 @@ import {expect,it,vi} from "vitest";
 import {deliverOutlook,outlookSettings} from "./cns-outlook";
 import {cnsSchema} from "./cns-local";
 import * as XLSX from "xlsx";
-import {mkdtempSync,rmSync,readFileSync} from "node:fs";
+import {mkdtempSync,rmSync,readFileSync,mkdirSync} from "node:fs";
+import {cloudFolders,cloudName,draftName} from "./cns-cloud-mail";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {DatabaseSync} from "node:sqlite";
@@ -28,7 +29,8 @@ it("exports pending freight as a number and identifies every ERP discrepancy by 
   expect(sheet.getCell("H2").value).toBe("00123");
   expect(sheet.getCell("D2").value).toBe("CBBN");
   const saved=submit(state,"IMP-06",[{...erp,consignee:"Other",address:"Other",invoice:"2026-05-31"}],t+48*hour).state;
-  const report=exportSheets(13,active(saved),saved)[0];
+  const [summary,report]=exportSheets(13,active(saved),saved);
+  expect(summary.rows).toHaveLength(1);
   expect(report.rows.map(r=>r[report.header.indexOf("Mismatch Field")])).toEqual(["Consignee Name Mismatch","Consignee Address Mismatch","Invoice Date Mismatch"]);
   expect(report.rows.map(r=>r[report.header.indexOf("CNS Number")])).toEqual([erp.cns,erp.cns,erp.cns]);
 },30000);
@@ -50,8 +52,12 @@ it("sends new CNS once and attaches freight-free monthly and fiscal reports",asy
     vi.stubEnv("TLI_GRAPH_CLIENT_SECRET","mock");vi.stubEnv("TLI_OUTLOOK_SENDER","sender@example.test");
     vi.stubEnv("TLI_MAIL_QUEUE_DIR",undefined);vi.stubEnv("TLI_MAIL_CLOUD_SCHEDULER",undefined);
     const clock=vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-06-02T17:29:00+05:30"));
-    const config={op:"outlookSave",enabled:true,to:"billing@example.test",cc:"",subject:"Billing",sender:"sender@example.test",version:0};
+    const config={op:"outlookSave",enabled:true,to:"billing@example.test",cc:"team@example.test",bcc:"Audit@example.test; audit@example.test, private@example.test",subject:"Billing",sender:"sender@example.test",version:0};
+    for(const bcc of ["wrong","BILLING@example.test",config.cc,Array.from({length:29},(_,i)=>i+"@example.test").join(",")]){
+      expect(outlookSettings(db,{...config,bcc},admin.actor,t).status).toBe(400);
+    }
     expect(outlookSettings(db,config,admin.actor,t).status).toBe(200);
+    expect(outlookSettings(db,{op:"outlookRead"},admin.actor,t).body).toMatchObject({bcc:"audit@example.test, private@example.test"});
     expect(outlookSettings(db,config,admin.actor,t).status).toBe(409);
     add("002",2);add("003",3,false);
     const send=vi.fn(async(url:Parameters<typeof fetch>[0],_options?:RequestInit)=>{
@@ -63,12 +69,21 @@ it("sends new CNS once and attaches freight-free monthly and fiscal reports",asy
     clock.mockReturnValue(Date.parse("2026-06-02T17:30:00+05:30"));
     expect(await deliverOutlook(path,send)).toContain("accepted 1");
     const {message}=JSON.parse(String(send.mock.calls[1][1]?.body));
+    expect(message.bccRecipients).toEqual(["audit@example.test","private@example.test"].map(address=>({emailAddress:{address}})));
+    expect(JSON.stringify([message.toRecipients,message.ccRecipients,message.subject,message.body])).not.toMatch(/audit@|private@/);
     expect(message.body.content).toContain(">002<");
     expect(message.body.content).not.toMatch(/>00[13]<|Cumulative CNS Summary|Freight/i);
     expect(message.attachments.map((file:{name:string})=>file.name)).toEqual(["MSIL_CNS_2026-06.xlsx","MSIL_CNS_FY_2026-2027.xlsx"]);
     for(const file of message.attachments){
       const book=XLSX.read(Buffer.from(file.contentBytes,"base64"));
       expect(book.SheetNames).toEqual(["Customer Summary","Consolidated Data","1068","1070","1069","Secondary"]);
+      for(const name of book.SheetNames.slice(1)){
+        const [header]=XLSX.utils.sheet_to_json<string[]>(book.Sheets[name],{header:1});
+        expect(header.slice(3,6)).toEqual(["Consignor Name","Consignee Name","Consignee Address"]);
+        expect(header.join(" ")).not.toMatch(/TCS/i);
+        if(name!=="1069")expect(header.join(" ")).not.toMatch(/SEC_TPT|Secondary transporter evidence/);
+        if(name==="1069")expect(header).toEqual(expect.arrayContaining(["SEC_TPT_CODE","SEC_TPTR_NAME"]));
+      }
       expect(book.Sheets["1068"].B2.v).toBe("001");
       expect(book.Sheets["1068"].B3.v).toBe("002");
       expect(book.Sheets["1068"].B4?.v||"").toBe("");
@@ -83,6 +98,15 @@ it("sends new CNS once and attaches freight-free monthly and fiscal reports",asy
     };
     expect(await deliverOutlook(path,timeout,true,1)).toContain("uncertain");
     expect(await deliverOutlook(path,send,true,1)).toContain("No new eligible");
+    for(const name of cloudFolders)mkdirSync(join(root,name));
+    vi.stubEnv("TLI_MAIL_QUEUE_DIR",root);
+    vi.stubEnv("TLI_MAIL_CLOUD_SCHEDULER","1");
+    add("005",5);
+    await deliverOutlook(path,send);
+    const draft=JSON.parse(readFileSync(join(root,"Scheduled",draftName),"utf8"));
+    expect(draft).toMatchObject({bcc:"audit@example.test;private@example.test",cc:config.cc,to:config.to});
+    await deliverOutlook(path,send,true,1);
+    expect(JSON.parse(readFileSync(join(root,"Pending",cloudName(draft.batchId)),"utf8")).bcc).toBe(draft.bcc);
     expect(send).toHaveBeenCalledTimes(2);
   }finally{vi.restoreAllMocks();vi.unstubAllEnvs();db.close();rmSync(root,{recursive:true,force:true});}
 });
@@ -992,7 +1016,7 @@ it.each(["TVPB","TVPN"])("uses only the %s second-leg challan load and carrier f
   expect(active(revised)[1]).toMatchObject({vehicle:"ZZ03",erp:"Mismatch Found",cns:erp.cns,eligible:onward.eligible});
 });
 
-it("bulk approves only equivalent eligible consignee mismatches",()=>{
+it("rejects retired bulk approvals even for administrators",()=>{
   const now=t+48*hour;
   const initialState=submit(initial(),"IMP-01",[direct,{...direct,trip:"002",vin:"v2"}]).state;
   const erpRows=[
@@ -1002,10 +1026,43 @@ it("bulk approves only equivalent eligible consignee mismatches",()=>{
   const mismatched=submit(initialState,"IMP-06",erpRows,now).state;
   const keys=active(mismatched).map(j=>businessKey(j.trip,j.code));
   const bulk={op:"bulkReview",bulkReview:{keys},version:mismatched.version,reason:"Bulk verified matching consignee data"};
-  const bulkApproved=runCns(mismatched,bulk,admin,now).state;
-  expect(active(bulkApproved).every(j=>j.erp==="Matched")).toBe(true);
-  expect(active(bulkApproved).every(j=>j.reviews?.every(r=>r.decision==="Approve"))).toBe(true);
-  expect(()=>runCns(bulkApproved,{...bulk,version:bulkApproved.version},admin,now)).toThrow(/Refresh/);
+  expect(()=>runCns(mismatched,bulk,admin,now)).toThrow(/supported import/);
+  expect(active(mismatched).every(j=>j.erp==="Mismatch Found")).toBe(true);
+});
+
+it("bulk approves only the selected field and exact selected trip pairs",()=>{
+  const now=t+48*hour;
+  const prepared=submit(initial(),"IMP-01",[direct,{...direct,trip:"002",vin:"v2"},{...direct,trip:"003",vin:"v3"}]).state;
+  const erpRows=[{...erp,consignee:"Sample Limited",address:"Example Region"},
+    {...erp,trip:"002",cns:"000004",consignee:"Sample Limited",address:"Example Region"},
+    {...erp,trip:"003",cns:"000005",consignee:"Sample Limited",address:"Example Region"}];
+  const state=submit(prepared,"IMP-06",erpRows,now).state;
+  const field="Consignee Name Mismatch";
+  const items=active(state).slice(0,2).map(j=>({trip:j.trip,code:j.code,cns:j.cns,...j.differences!.find(d=>d.field===field)!}));
+  const cmd={op:"approveMismatchField",version:state.version,reason:"Verified equivalent customer names",fieldApproval:{field,items}};
+  const original=structuredClone(state);
+  expect(()=>runCns(state,cmd,{...admin,role:"Operations",update:true},now)).toThrow(/Access denied/);
+  expect(()=>runCns(state,{...cmd,version:state.version-1},admin,now)).toThrow(/Data changed/);
+  expect(()=>runCns(state,{...cmd,fieldApproval:{field:"Carrier Number Mismatch",items}},admin,now)).toThrow(/Only consignee/);
+  expect(()=>runCns(state,{...cmd,fieldApproval:{field,items:[items[0],items[0]]}},admin,now)).toThrow(/Duplicate/);
+  expect(()=>runCns(state,{...cmd,fieldApproval:{field,items:[items[0],{...items[1],erp:"Changed"}]}},admin,now)).toThrow(/changed/);
+  expect(()=>runCns(state,{...cmd,reason:""},admin,now)).toThrow(/explain/);
+  expect(state).toEqual(original);
+  const result=runCns(state,cmd,admin,now);
+  expect(result.log).toMatchObject({updated:2,matched:0,unmatched:2});
+  expect(result.state.rows).toEqual(state.rows);
+  for(const item of items){
+    const j=result.state.jobs[businessKey(item.trip,item.code)];
+    expect(j.erpError).toBe("Consignee Address Mismatch");
+    expect(j.reviews).toEqual([{field,system:item.system,erp:item.erp,decision:"Approve",branch:"CBBN",cns:item.cns,code:item.code,actor:admin.actor,at:new Date(now).toISOString(),reason:cmd.reason}]);
+  }
+  expect(result.state.jobs[businessKey("003","1068")]).toEqual(state.jobs[businessKey("003","1068")]);
+  const address="Consignee Address Mismatch";
+  const addressItems=items.map(i=>{const j=result.state.jobs[businessKey(i.trip,i.code)];return {...i,...j.differences!.find(d=>d.field===address)!};});
+  const approved=runCns(result.state,{...cmd,version:result.state.version,fieldApproval:{field:address,items:addressItems}},admin,now);
+  expect(approved.log).toMatchObject({updated:2,matched:2,unmatched:0});
+  const changed=submit(approved.state,"IMP-06",[{...erpRows[0],consignee:"New name"}],now).state;
+  expect(changed.jobs[businessKey(erp.trip,erp.code)].erpError).toBe(field);
 });
 
 it("reviews each exact consignee pair, keeps rejections visible, and reopens changed ERP evidence",()=>{

@@ -4,18 +4,18 @@ import {createHash} from "node:crypto";
 import {cloudName,cloudReady,cloudReceipt,draftName,dueDay,publishDraft,publishManual} from "./cns-cloud-mail.ts";
 import {DatabaseSync} from "node:sqlite";
 import {z} from "zod";
-import {businessKey,expectedConsignor,istDay,displayDate,type Job} from "./cns-model.ts";
-import {sharedCnsSheets,matchedForBilling} from "./cns-reports.ts";
+import {businessKey,expectedConsignor,istDay,displayDate,type Job,type Evidence} from "./cns-model.ts";
+import {sharedCnsSheets,matchedForBilling,reportEvidence} from "./cns-reports.ts";
 
 export const outlookSchema=`
 create table if not exists outlook_config(id integer primary key, payload text not null, status text not null);
 create table if not exists outlook_items(item text primary key, batch text not null, status text not null, at integer not null);
 create table if not exists outlook_stage(id integer primary key, batch text not null, manual integer not null, version integer not null, fingerprint text not null);
 `;
-const defaults={enabled:false,to:"",cc:"",subject:"TLI – MSIL | CNS Creation Report",version:0,since:0,sender:""};
+const defaults={enabled:false,to:"",cc:"",bcc:"",subject:"TLI – MSIL | CNS Creation Report",version:0,since:0,sender:""};
 function read(db:DatabaseSync){
   const row=db.prepare("select * from outlook_config where id=1").get();
-  return {config:row?JSON.parse(String(row.payload)) as typeof defaults:defaults,status:String(row?.status||"No submissions yet")};
+  return {config:row?{...defaults,...JSON.parse(String(row.payload)) as Partial<typeof defaults>}:defaults,status:String(row?.status||"No submissions yet")};
 }
 function credentials(){
   const folder=process.env.TLI_MAIL_QUEUE_DIR,senderAddress=process.env.TLI_OUTLOOK_SENDER;
@@ -35,13 +35,16 @@ export function outlookSettings(db:DatabaseSync,input:Record<string,unknown>,act
     return {status:200,body:{manualMail:true,version:config.version}};
   }
   if(input.version!==config.version)return {status:409,body:{error:"Settings changed. Reload before saving."}};
-  const parsed=z.object({enabled:z.boolean(),to:z.string().max(1000),cc:z.string().max(1000),subject:z.string().trim().min(1).max(150).regex(/^[^\r\n]+$/)}).safeParse(input);
+  const parsed=z.object({enabled:z.boolean(),to:z.string().max(1000),cc:z.string().max(1000),bcc:z.string().max(1000).optional(),subject:z.string().trim().min(1).max(150).regex(/^[^\r\n]+$/)}).safeParse(input);
   if(!parsed.success)return {status:400,body:{error:"Check the subject and recipient fields."}};
   const {enabled}=parsed.data,to=addresses(parsed.data.to),cc=addresses(parsed.data.cc).filter(x=>!to.includes(x));
+  const bcc=addresses(parsed.data.bcc??config.bcc);
+  if(bcc.some(address=>to.includes(address)||cc.includes(address)))
+    return {status:400,body:{error:"Remove Bcc addresses from To and Cc before saving."}};
   if(enabled&&auth?.folder&&!cloudReady(auth.folder))return {status:400,body:{error:"Complete the scheduled cloud flow setup before enabling Auto Mail."}};
-  if((enabled&&(!auth||!to.length||input.sender!==auth.sender))||!z.array(z.string().email()).max(30).safeParse([...to,...cc]).success)
+  if((enabled&&(!auth||!to.length||input.sender!==auth.sender))||!z.array(z.string().email()).max(30).safeParse([...to,...cc,...bcc]).success)
     return {status:400,body:{error:"Check Outlook setup and enter valid billing addresses (up to 30)."}};
-  const next={enabled,subject:defaults.subject,to:to.join(", "),cc:cc.join(", "),sender:auth?.sender||"",version:config.version+1,
+  const next={enabled,subject:defaults.subject,to:to.join(", "),cc:cc.join(", "),bcc:bcc.join(", "),sender:auth?.sender||"",version:config.version+1,
     since:config.version?config.since:Number(db.prepare("select max(version) as v from cns_batches").get()?.v||0)};
   db.prepare("insert or replace into outlook_config values(1,?,?)").run(JSON.stringify(next),status);
   db.prepare("insert into events values(?,?,?,?)").run(now,actor,"Outlook configuration",enabled?"Enabled from revision "+next.since:"Disabled");
@@ -102,10 +105,17 @@ function reportScopes(all:Job[],jobs:Job[],today:string){
   ];
 }
 
-async function reportAttachments(reports:ReturnType<typeof reportScopes>,now:number){
+function attachmentEvidence(db:DatabaseSync){
+  const rows=db.prepare("select payload from cns_evidence where source in ('IMP-03','IMP-04')").all()
+    .map(r=>JSON.parse(String(r.payload)) as Evidence);
+  // The workspace branch is configurable, so derive it from the persisted settings.
+  const branch=String((db.prepare("select json_extract(after_value,'$.branch') branch from cns_changes where entity='settings' order by version desc limit 1").get())?.branch||"CBBN");
+  return reportEvidence(rows,branch);
+}
+async function reportAttachments(reports:ReturnType<typeof reportScopes>,now:number,evidence:ReturnType<typeof reportEvidence>){
   const {workbook}=await import("./cns-export.ts");
   return Promise.all(reports.map(async ({name,items})=>{
-    const file=await (await workbook(sharedCnsSheets(items),now,true)).xlsx.writeBuffer();
+    const file=await (await workbook(sharedCnsSheets(items,evidence),now,true)).xlsx.writeBuffer();
     return {Name:name,ContentBytes:Buffer.from(file).toString("base64")};
   }));
 }
@@ -159,7 +169,8 @@ async function prepareCloud(path:string,manual:boolean,version?:number){
     const eligible=new Set(db.prepare("select payload from cns_requirements where version>? and cns is not null").all(c.since).map(r=>key(JSON.parse(String(r.payload)))));
     const jobs=all.filter(j=>eligible.has(key(j))&&created.has(businessKey(j.trip,j.code))&&!reported.has(key(j)));
     const batch=String(stage?.batch||crypto.randomUUID());
-    const makeFingerprint=(isManual:boolean)=>createHash("sha256").update(JSON.stringify([c.version,isManual,istDay(now),jobs,all])).digest("hex");
+    const evidence=attachmentEvidence(db);
+    const makeFingerprint=(isManual:boolean)=>createHash("sha256").update(JSON.stringify(["billing-v4",c.version,isManual,istDay(now),jobs,all,all.filter(j=>j.code==="1069"&&j.origin==="BID").map(evidence)])).digest("hex");
     const fingerprint=makeFingerprint(requested);
     const current=join(root,"Scheduled",draftName);
     if(!requested&&stage?.fingerprint===fingerprint&&existsSync(current))
@@ -177,16 +188,16 @@ async function prepareCloud(path:string,manual:boolean,version?:number){
     if(!stage)db.prepare("insert into outlook_stage values(1,?,?,?,?)").run(batch,Number(requested&&jobs.length>0),c.version,"");
     else db.prepare("update outlook_stage set manual=?,version=?,fingerprint='' where id=1").run(Number(requested&&jobs.length>0),c.version);
     // First publish a non-sendable snapshot; a failed rebuild must not leave outdated data eligible.
-    const inactive={batchId:batch,enabled:false,manual:false,dueDate:dueDay(now),itemKeys:[],to:"",cc:"",subject:"",body:"",attachments:[]};
+    const inactive={batchId:batch,enabled:false,manual:false,dueDate:dueDay(now),itemKeys:[],to:"",cc:"",bcc:"",subject:"",body:"",attachments:[]};
     publishDraft(root,inactive);
     if(valid&&jobs.length&&(c.enabled||requested)){
       const today=istDay(now),reports=reportScopes(all,jobs,today);
       const attachments=cached&&cached.length===reports.length&&cached.every((a,i)=>a.Name===reports[i].name)
-        ?cached:await reportAttachments(reports,now);
+        ?cached:await reportAttachments(reports,now,evidence);
       if(read(db).config.version!==c.version)return "Settings changed. Draft will refresh on the next request.";
       if(cloudReceipt(root,batch))return "Cloud already claimed this batch. Check its delivery result.";
       const payload={batchId:batch,enabled:c.enabled,manual:requested,dueDate:dueDay(now),itemKeys:jobs.map(key),
-        to:addresses(c.to).join(";"),cc:addresses(c.cc).join(";"),
+        to:addresses(c.to).join(";"),cc:addresses(c.cc).join(";"),bcc:addresses(c.bcc).join(";"),
         subject:reportSubject(jobs,today),
         body:reportHtml(jobs,today),attachments};
       if(Buffer.byteLength(JSON.stringify(payload))>45000000){setStatus("Cloud draft too large. Export manually.");return "Cloud draft too large. Export manually.";}
@@ -242,11 +253,11 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
       return status;
     }
     try{
-      const files=await reportAttachments(reportScopes(all,jobs,today),now);
+      const files=await reportAttachments(reportScopes(all,jobs,today),now,attachmentEvidence(db));
       if(auth.folder){
         stage="OneDrive queue preparation";
         const subject=reportSubject(jobs,today),html=reportHtml(jobs,today);
-        const payload=JSON.stringify({batchId:batch,to:addresses(c.to).join(";"),cc:addresses(c.cc).join(";"),subject,body:html,bodyHtml:html,htmlBody:html,attachments:files});
+        const payload=JSON.stringify({batchId:batch,to:addresses(c.to).join(";"),cc:addresses(c.cc).join(";"),bcc:addresses(c.bcc).join(";"),subject,body:html,bodyHtml:html,htmlBody:html,attachments:files});
         if(Buffer.byteLength(payload)>45000000)return finish("Queue file too large. Export manually.",true);
         if(read(db).config.version!==c.version)return finish("Settings changed. Submission cancelled.",true);
         const name=cloudName(batch),temp=join(auth.folder,name+".tmp");
@@ -268,7 +279,7 @@ export async function deliverOutlook(path:string,send:typeof fetch=fetch,manual=
         contentType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",contentBytes:ContentBytes
       }));
       const recipients=(s:string)=>addresses(s).map(address=>({emailAddress:{address}}));
-      const body=JSON.stringify({message:{subject:reportSubject(jobs,today),toRecipients:recipients(c.to),ccRecipients:recipients(c.cc),
+      const body=JSON.stringify({message:{subject:reportSubject(jobs,today),toRecipients:recipients(c.to),ccRecipients:recipients(c.cc),bccRecipients:recipients(c.bcc),
         body:{contentType:"HTML",content:reportHtml(jobs,today)},attachments}});
       if(read(db).config.version!==c.version)return finish("Outlook settings changed. Submission cancelled.",true);
       uncertain=true;

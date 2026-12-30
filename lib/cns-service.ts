@@ -9,7 +9,7 @@ type ServiceConfig={
   origin?:string; organization?:string; url?:string; publicKey?:string; secret?:string; paged?:boolean;
 };
 const uuid=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
-const operations=new Set(["dispatchCns","dispatchEdit","dispatchReview","dispatchRollback","sob","read","history","preview","commit","manual","correct","review","bulkReview","note","config","export","verify","mapPrimaryTpt","reprocessSecondary","directDealers"]);
+const operations=new Set(["dispatchCns","dispatchEdit","dispatchReview","dispatchRollback","sob","read","history","preview","commit","manual","correct","review","approveMismatchField","note","config","export","verify","mapPrimaryTpt","reprocessSecondary","reprocessFreight","directDealers"]);
 
 export async function workspaceRequest(req:Request,config:ServiceConfig,send:typeof fetch=fetch){
   const {origin,organization,url,publicKey}=config;
@@ -50,7 +50,7 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
     if(body?.organization!==organization||!operations.has(request?.op)||request.action!=="cns")
       return reply({error:"Invalid workspace request."},400);
     if((rights.role==="Management"&&!["history","read","export"].includes(request.op))||
-       (["config","correct","review","bulkReview","mapPrimaryTpt"].includes(request.op)&&rights.role!=="Admin"))
+       (["config","correct","review","approveMismatchField","mapPrimaryTpt"].includes(request.op)&&rights.role!=="Admin"))
       return reply({error:"Access denied."},403);
     async function rpc(name:"cns_load"|"cns_save"|"cns_command_links",args:object){
       stage=name;

@@ -1,6 +1,6 @@
-# Productivity → CNS Management
+# CNS Management
 
-TLI MSIL Digital opens **CNS Productivity Dashboard**. Use **Productivity → CNS Management** for the CNS tools. On mobile, open the menu first. Creation in TLI ERP remains manual. Outlook delivery is optional and off by default.
+TLI MSIL Digital opens **CNS Productivity Dashboard**. Use **CNS Management** for the CNS tools. On mobile, open the menu first. Creation in TLI ERP remains manual. Outlook delivery is optional and off by default.
 
 ## Historical Dispatch
 
@@ -61,6 +61,8 @@ In **Mismatch Report**, select **Review** or **Update**. Compare the displayed s
 - **Update field** proposes the ERP value for consignee name, address, carrier or invoice date. Check or edit the proposed portal value before saving. The change applies only to this requirement. An unchanged source preserves the correction on reprocessing. A changed source field replaces it. Original evidence remains available in linked source rows.
 - Correct the CNS number and date in the CNS correction form. Resolve customer identity, duplicate numbers, VIN counts and billing flags at their source or in the applicable master. Reimport the corrected evidence. Those controls cannot be bypassed through address approval.
 
+For repeated differences, an administrator can use **Mismatch Report → Bulk approve field**. Filter the report first, choose the consignee name or address, and expand each value pair to check the affected trips, customer codes and CNS numbers. Selecting a pair includes every matching record across the filtered pages. Check any previously rejected differences, enter a reason and approve up to 5,000 differences at a time. Other fields remain open for review.
+
 Review changes may qualify eligible records for configured Outlook automation. The change history shows the reason, actor and values.
 
 ## Outlook billing workbook
@@ -71,7 +73,7 @@ Automatic submission runs on the local server only. Cloudflare Pages users can d
 
 1. Obtain approval from the mailbox administrator and billing team. Use a dedicated Microsoft Entra application with application-level Mail.Send authorization restricted to the designated sender mailbox. Have the Microsoft 365 administrator verify effective mailbox scope before use. See [application authentication](https://learn.microsoft.com/en-us/graph/auth-v2-service) and [Graph sendMail](https://learn.microsoft.com/en-us/graph/api/user-sendmail?view=graph-rest-1.0).
 2. Set the four server-only variables in the local .env.local file using the placeholders in .env.example. TLI_GRAPH_TENANT_ID and TLI_GRAPH_CLIENT_ID are directory and application GUIDs. TLI_GRAPH_CLIENT_SECRET is the secret value. TLI_OUTLOOK_SENDER is the sender mailbox UPN. Restart the local server. The settings screen checks their presence and format. Only submission verifies Microsoft authorization.
-3. As Admin, open **CNS Email Reporting**. Enter billing recipients and optional Cc addresses. Review the subject and sender. Keep **Auto Mail** off for manual delivery. For scheduled delivery, follow the [cloud queue setup guide](CNS-CLOUD-MAIL.md) and test with an approved mailbox and synthetic records first.
+3. As Admin, open **CNS Email Reporting**. Enter billing recipients and optional Cc and Bcc addresses. Separate addresses with commas or semicolons. The limit is 30 unique recipients in total. Keep Bcc separate from To and Cc. For OneDrive, verify the sender flow Bcc mapping before use. Review the subject and sender. Keep **Auto Mail** off for manual delivery. For scheduled delivery, follow the [cloud queue setup guide](CNS-CLOUD-MAIL.md) and test with an approved mailbox and synthetic records first.
 4. The initial settings save sets the eligibility cutoff. The email body lists newly reportable CNS, and the attached workbooks include consolidated monthly and financial year records. Changing the Auto Mail setting preserves the cutoff. Verify the delivery status before retrying.
 5. Check the popup and the last submission under Outlook settings. Graph acceptance means submission for processing. Confirm delivery separately. The local database tracks Trip No, code and CNS number so repeated reconciliation skips accepted submissions. A corrected number on an eligible trip can qualify again. Preparation failures and explicit rejection are retryable on a subsequent update. For uncertain submissions, including interrupted requests, check Sent Items and confirm with billing before manual delivery. Reserved or uncertain entries stay blocked from automatic resubmission. Verify the ledger before re-enabling automation after restoring a database.
 
@@ -116,7 +118,7 @@ The dashboard, 1068, 1070 and Secondary registers, ERP comparison, mismatch repo
 
    Conflicting candidates for one trip and code, missing mappings and invalid dates stay pending. Admin, Billing and Operations with update permission can fill entries from ERP. Accounting can reconcile existing entries only. Re-running reconciliation checks saved records without assigning new numbers.
 5. Open **Mismatch Report** to review CNS date and number, customer code, consignor, package count, carrier and billing flag differences. Trips awaiting manual CNS entry stay in the reconciliation view and are excluded from mismatch totals. For trips with multiple legs, the app looks for the saved number first and reserves other legs' numbers. Ambiguous results require review. Add remarks or have an administrator correct a saved date or number with a reason.
-6. Use **Reports & Export** for movement, CNS preparation, created CNS, ERP and productivity reports. The menu opens with the 1068 CNS Report. Dashboard totals open the CNS Productivity Summary for the selected records across movements. Select all, filtered or checked rows. **Source exports** includes original columns, with separate sheets for differing headers. The final data view shows the latest source version, with previous versions retained by the change audit. Pre-upgrade records without raw cells need the original report reimported.
+6. Use **Reports & Export** for movement, CNS preparation, created CNS, ERP and productivity reports. The menu opens with the 1068 CNS Report. Dashboard totals open the CNS Productivity Summary for the matching records across movements. Choose **Filtered** or **All** for exports. Use the individual record action for dispatch edits and mismatch reviews. **Source exports** includes original columns, with separate sheets for differing headers. The final data view shows the latest source version, with previous versions retained by the change audit. Pre-upgrade records without raw cells need the original report reimported.
 
 ## Source mapping and checks
 

@@ -36,9 +36,9 @@
 .sob-metric[data-kind=provisional]{--sob-metric-color:var(--amber)}
 .sob-metric-top{display:flex;align-items:flex-start;justify-content:space-between;gap:5px;color:var(--muted);font-size:11.5px;font-weight:600;line-height:1.35;min-height:31px}
 .sob-metric-icon{display:grid;place-items:center;border-radius:7px;background:color-mix(in srgb,var(--sob-metric-color) 11%,var(--panel));color:var(--sob-metric-color);width:30px;height:30px;flex:none}
-.sob-metric strong{font-size:clamp(20px,2vw,29px);font-weight:710;letter-spacing:-.05em;color:var(--sob-metric-color);line-height:1.13;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.sob-metric strong{font-size:clamp(20px,1.7vw,27px);font-weight:710;letter-spacing:-.05em;color:var(--sob-metric-color);line-height:1.13;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .sob-metric small{font-size:10.5px;line-height:1.45}
-.sob-overview-grid{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(280px,1fr);gap:14px;align-items:start;min-width:0}
+.sob-overview-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(280px,1fr);gap:14px;align-items:start;min-width:0}
 .sob-legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
 .sob-legend span{display:flex;align-items:center;gap:6px}
 .sob-target-dot,.sob-actual-dot{display:inline-block;width:10px;height:10px;border-radius:3px}
@@ -52,8 +52,8 @@
 .sob-chart-bars{height:142px;display:flex;align-items:flex-end;justify-content:center;gap:4px;position:relative;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,transparent,transparent calc(25% - 1px),var(--rule) calc(25% - 1px),var(--rule) 25%);overflow:hidden}
 .sob-bar{width:26%;max-width:23px;border-radius:4px 4px 0 0;min-height:0}
 .sob-chart-missing{margin:auto;color:var(--muted);font-size:15px}
-.sob-chart-values{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px;font-size:10px;text-align:center;font-variant-numeric:tabular-nums;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
-.sob-chart-values strong{color:var(--ink);font-weight:650}
+.sob-chart-values{display:grid;grid-template-columns:minmax(0,1fr);gap:0;font-size:10.5px;line-height:1.35;text-align:center;font-variant-numeric:tabular-nums;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+.sob-chart-values strong{color:var(--ink);font-weight:650;white-space:nowrap}.sob-chart-values span{white-space:nowrap}
 .sob-chart-label{font-weight:650;font-size:11px;color:var(--ink)}
 .sob-note{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
 .sob-movement-list{display:grid;gap:10px}

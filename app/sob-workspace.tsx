@@ -11,6 +11,8 @@ import {buildSobView,performance,ratio,sobFiscalMonths,sobFiscalYear,sobQuarterN
 import "./sob.css";
 const fmt=(n:number)=>n.toLocaleString("en-IN",{maximumFractionDigits:3});
 const pct=(n:number|undefined)=>n===undefined?"—":fmt(n)+"%";
+const rate=(n:number|undefined)=>n===undefined?"—":n.toLocaleString("en-IN",{maximumFractionDigits:1})+"%";
+const chartValue=(n:number)=>n.toLocaleString("en-IN",{maximumFractionDigits:1});
 const entries=(state:State)=>Object.values(state.work||{}).filter((v):v is Snapshot=>v.kind==="sob"&&v.approved);
 const label=(c:string)=>c==="BID"?"BID · Primary":"TVPB / BNGR · Secondary";
 const amount=(r:SobInput)=>r.actual-r.target;
@@ -65,16 +67,16 @@ function Coverage({covered,expected}:{covered:number;expected:number}){
 }
 function Performance({target,actual,reported}:{target:number;actual:number;reported?:number}){
   const status=performance(target,actual);
-  return <span className="sob-perf" data-status={status}>{status==="met"?<ArrowUpRight size={13}/>:status==="short"?<ArrowDownRight size={13}/>:null}{pct(reported??ratio(target,actual))}{status==="no-target"&&<small> No target</small>}</span>;
+  return <span className="sob-perf" data-status={status}>{status==="met"?<ArrowUpRight size={13}/>:status==="short"?<ArrowDownRight size={13}/>:null}{rate(reported??ratio(target,actual))}{status==="no-target"&&<small> No target</small>}</span>;
 }
 function Trend({view,selectMonth,year}:{view:DashboardView;selectMonth:(m:string)=>void;year:number}){
   const max=Math.max(1,...view.monthly.flatMap(m=>[m.target,m.actual]));
   return <section className="panel sob-panel">
     <div className="sob-section-head"><div><h3>Monthly performance trend</h3><small>FY {fyName(year)} · latest approved cumulative MSIL snapshot per month</small></div><div className="sob-legend"><span><i className="sob-target-dot"/>Target</span><span><i className="sob-actual-dot"/>Achievement</span></div></div>
-    {view.monthly.length===0?<div className="sob-empty">No reporting months are available before the selected cutoff.</div>:<div className="sob-chart-scroll"><div className="sob-chart" style={{gridTemplateColumns:"repeat("+view.monthly.length+",minmax(66px,1fr))"}}>
+    {view.monthly.length===0?<div className="sob-empty">No reporting months are available before the selected cutoff.</div>:<div className="sob-chart-scroll"><div className="sob-chart" style={{gridTemplateColumns:"repeat("+view.monthly.length+",minmax(52px,1fr))"}}>
       {view.monthly.map(m=><button type="button" key={m.m} className="sob-chart-month" aria-pressed={m.selected} aria-label={monthText(m.m)+": "+(m.reports?"target "+fmt(m.target)+", achievement "+fmt(m.actual):"no official SOB import")+". Select month"} onClick={()=>selectMonth(m.m)}>
         <div className="sob-chart-bars">{m.reports?<><div className="sob-bar sob-target-bar" style={{height:Math.max(m.target>0?2:0,m.target/max*100)+"%"}}/><div className="sob-bar sob-actual-bar" style={{height:Math.max(m.actual>0?2:0,m.actual/max*100)+"%"}}/></>:<span className="sob-chart-missing">—</span>}</div>
-        <div className="sob-chart-values"><span>{m.reports?fmt(m.target):"—"}</span><strong>{m.reports?fmt(m.actual):"—"}</strong></div><span className="sob-chart-label">{monthShort(m.m)}</span>
+        <div className="sob-chart-values"><span>{m.reports?chartValue(m.target):"—"}</span><strong>{m.reports?chartValue(m.actual):"—"}</strong></div><span className="sob-chart-label">{monthShort(m.m)}</span>
       </button>)}
     </div></div>}
     <div className="sob-note"><span>Selected period is highlighted. Select a month to drill down.</span><span>Values in CBUs; blank data is not zero.</span></div>
@@ -138,7 +140,7 @@ export function SobDashboard({state,today,goImport}:{state:State;today:string;go
     <div className="sob-kpis" aria-label="Selected period performance">
       <Metric name="MSIL target" value={hasReports?fmt(total.target):"—"} caption="Official required CBUs" icon={<Target size={18}/>}/>
       <Metric name="MSIL achievement" value={hasReports?fmt(total.actual):"—"} caption="Official achieved CBUs" kind="achievement" icon={<TrendingUp size={18}/>}/>
-      <Metric name="Achievement rate" value={hasReports?pct(attainment):"—"} caption={hasReports&&total.target===0?"No target denominator":"Weighted across imported reports"} kind={hasReports&&total.target>0?(variance<0?"short":"achievement"):"neutral"} icon={<ChartNoAxesCombined size={18}/>}/>
+      <Metric name="Achievement rate" value={hasReports?rate(attainment):"—"} caption={hasReports&&total.target===0?"No target denominator":"Weighted across imported reports"} kind={hasReports&&total.target>0?(variance<0?"short":"achievement"):"neutral"} icon={<ChartNoAxesCombined size={18}/>}/>
       <Metric name="Excess / shortfall" value={hasReports?signed(variance):"—"} caption={hasReports?variance<0?"Below official target":"Against official target":"Awaiting official target"} kind={hasReports?(variance<0?"short":"achievement"):"neutral"} icon={variance<0?<ArrowDownRight size={18}/>:<ArrowUpRight size={18}/>}/>
       <Metric name="Confirmed dispatch CBUs" value={fmt(total.confirmed)} caption="Confirmed VIN and dispatch date" icon={<Truck size={18}/>}/>
       <Metric name="Provisional dispatch rows" value={fmt(total.provisional)} caption="Dated, unconfirmed imported rows" kind="provisional" icon={<History size={18}/>}/>
@@ -153,7 +155,7 @@ export function SobDashboard({state,today,goImport}:{state:State;today:string;go
       </section>
     </div>
     <section className="panel sob-panel"><div className="sob-section-head"><div><h3>Monthly volume lifting</h3><small>FY {fyName(year)} · select a month for the detailed report</small></div><span className="sob-count">{view.selected.length} selected months</span></div>
-      <div className="sob-table-wrap scroll"><table><thead><tr>{["Month","Target","Achievement","Variance","Achievement %","Confirmed CBUs","Provisional rows","Portal coverage"].map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>{view.monthly.map(r=><tr key={r.m} className={r.selected?"sob-row-selected":""}><td><button className="link" onClick={()=>selectMonth(r.m)}>{monthText(r.m)}</button></td><td>{r.reports?fmt(r.target):"—"}</td><td>{r.reports?fmt(r.actual):"—"}</td><td className={r.reports?"sob-"+tone(r.actual-r.target):""}>{r.reports?signed(r.actual-r.target):"—"}</td><td>{r.reports?<Performance target={r.target} actual={r.actual}/>:"—"}</td><td>{fmt(r.confirmed)}</td><td>{fmt(r.provisional)}</td><td><Coverage covered={r.covered} expected={r.expected}/></td></tr>)}</tbody><tfoot><tr><td>Selected period</td><td>{hasReports?fmt(total.target):"—"}</td><td>{hasReports?fmt(total.actual):"—"}</td><td>{hasReports?signed(variance):"—"}</td><td>{hasReports?pct(attainment):"—"}</td><td>{fmt(total.confirmed)}</td><td>{fmt(total.provisional)}</td><td><Coverage {...coverage}/></td></tr></tfoot></table></div>
+      <div className="sob-table-wrap scroll"><table><thead><tr>{["Month","Target","Achievement","Variance","Achievement %","Confirmed CBUs","Provisional rows","Portal coverage"].map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>{view.monthly.map(r=><tr key={r.m} className={r.selected?"sob-row-selected":""}><td><button className="link" onClick={()=>selectMonth(r.m)}>{monthText(r.m)}</button></td><td>{r.reports?fmt(r.target):"—"}</td><td>{r.reports?fmt(r.actual):"—"}</td><td className={r.reports?"sob-"+tone(r.actual-r.target):""}>{r.reports?signed(r.actual-r.target):"—"}</td><td>{r.reports?<Performance target={r.target} actual={r.actual}/>:"—"}</td><td>{fmt(r.confirmed)}</td><td>{fmt(r.provisional)}</td><td><Coverage covered={r.covered} expected={r.expected}/></td></tr>)}</tbody><tfoot><tr><td>Selected period</td><td>{hasReports?fmt(total.target):"—"}</td><td>{hasReports?fmt(total.actual):"—"}</td><td>{hasReports?signed(variance):"—"}</td><td>{hasReports?rate(attainment):"—"}</td><td>{fmt(total.confirmed)}</td><td>{fmt(total.provisional)}</td><td><Coverage {...coverage}/></td></tr></tfoot></table></div>
       <small>Snapshot totals sum displayed monthly figures; MSIL rounded FY aggregates may differ. Provisional rows are not counted as confirmed CBUs.</small>
     </section>
     <section className="panel sob-panel"><div className="sob-section-head"><div><h3>Exclusive group performance</h3><small>{periodName} · latest eligible snapshot in each selected month</small></div><span className="sob-count">{detailRows.length} of {view.details.length} rows</span></div>

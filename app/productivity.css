@@ -26,7 +26,7 @@
 }
 .productivity-stat span svg {
   width:30px;height:30px;padding:6px;color:var(--accent);
-  background:var(--soft);border-radius:7px;
+  background:color-mix(in srgb,var(--accent) 10%,var(--panel));border-radius:9px;
 }
 .productivity-stat strong {
   font-size:clamp(28px,3.1cqw,46px);line-height:1.1;letter-spacing:-.045em;
@@ -42,7 +42,7 @@
 .ci-ready[data-queue=blocked] { background:color-mix(in srgb,var(--amber) 9%,var(--panel));color:var(--amber) }
 .ci-ready[data-queue=exceptions] { background:var(--rose);color:var(--bad) }
 .ci-activity .ci-empty {
-  background:var(--soft);
+  background:linear-gradient(transparent,var(--soft)),radial-gradient(circle,var(--line) .8px,transparent 1px) 0 0/16px 16px;
   border-radius:10px;min-height:188px;
 }
 @container cnsi (max-width:890px){

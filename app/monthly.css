@@ -1,4 +1,5 @@
-.monthly{--accent:var(--blue);--ok:var(--good);--warn:var(--amber);min-width:0}
+.monthly{--accent:#2563eb;--ok:#047857;--warn:#b45309;min-width:0}
+.monthly{--accent:#93c5fd;--ok:#6ee7b7;--warn:#fcd34d}
 .mo-panel,.mo-batches{padding:18px;display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
 .mo-filter{container:dispatch / inline-size;gap:12px}
 .dispatch-search{display:grid;align-items:end;gap:10px;grid-template-columns:minmax(190px,2fr) repeat(4,minmax(135px,1fr))}
@@ -26,13 +27,13 @@
 .monthly label{min-width:0}
 .mo-search{flex:1;min-width:180px!important}
 .mo-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
-.mo-metrics>*{display:grid;align-content:space-between;text-align:left;gap:8px;padding:14px;border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:10px;font-size:13px}
+.mo-metrics>*{display:grid;align-content:space-between;text-align:left;gap:8px;padding:14px;border:1px solid #94a3b84d;background:#2563eb09;color:inherit;border-radius:10px;font-size:13px}
 .mo-metrics button:hover{border-color:var(--accent)}
 .mo-metrics strong{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
-.mo-metrics>:first-child{background:var(--panel);color:var(--ink);border-left:3px solid var(--cyan)}
+.mo-metrics>:first-child{background:#0f172a;color:#fff}
 .mo-metrics>:nth-child(4),.mo-good{color:var(--ok)}
 .mo-metrics>:nth-child(6),.mo-issue{color:var(--warn)}
-.mo-info{padding:12px;border-left:3px solid var(--cyan);background:var(--soft)}
+.mo-info{padding:12px;border-left:3px solid #2563eb;background:#2563eb0b}
 .mo-raw{white-space:pre-wrap;overflow-wrap:anywhere}
 .monthly table{font-variant-numeric:tabular-nums}
 .monthly .cn-table{max-height:62vh;overflow:auto}

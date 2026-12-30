@@ -61,6 +61,8 @@ In **Mismatch Report**, select **Review** or **Update**. Compare the displayed s
 - **Update field** proposes the ERP value for consignee name, address, carrier or invoice date. Check or edit the proposed portal value before saving. The change applies only to this requirement. An unchanged source preserves the correction on reprocessing. A changed source field replaces it. Original evidence remains available in linked source rows.
 - Correct the CNS number and date in the CNS correction form. Resolve customer identity, duplicate numbers, VIN counts and billing flags at their source or in the applicable master. Reimport the corrected evidence. Those controls cannot be bypassed through address approval.
 
+For repeated differences, an administrator can use **Mismatch Report → Bulk approve field**. Filter the report first, choose the consignee name or address, and expand each value pair to check the affected trips, customer codes and CNS numbers. Selecting a pair includes every matching record across the filtered pages. Check any previously rejected differences, enter a reason and approve up to 5,000 differences at a time. Other fields remain open for review.
+
 Review changes may qualify eligible records for configured Outlook automation. The change history shows the reason, actor and values.
 
 ## Outlook billing workbook

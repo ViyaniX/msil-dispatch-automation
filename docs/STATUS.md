@@ -1,5 +1,12 @@
 # TLI MSIL Digital
 
+## 30 December 2026 — Earlier CNS interface with bulk mismatch approval
+
+- Restored the eight stylesheets from the CNS-only workspace at a6d75da. The only additional CSS is the bulk approval dialog from 048a818. Kept its Admin checks, audit rules and field selection logic. Updated the operator guide.
+- Lint, standalone type checking and the local static build passed. Six unit tests timed out during a concurrent build. A serial rerun with `npm test -- --maxWorkers=1 --testTimeout=30000` passed all 112 tests across 9 files.
+- Nine targeted Chrome scenarios passed on the first run. After correcting the new test's dropdown selector, the tenth passed separately. The browser test used synthetic data to approve a consignee name for two trips at phone width and verified that both address differences remained open. The other checks covered the seven pages, sign-in, filters, navigation, reports and motion preferences.
+- Hosting is deferred. No live approvals, mail, customer data migration or deployment were performed.
+
 ## 30 December 2026 — Field-wise mismatch bulk approval
 
 - Admins can select an eligible mismatch field, inspect exact system/ERP value pairs and affected trip/customer/CNS records across all filtered pages, select pairs, and enter a single reason to approve up to 5,000 differences in one transaction. Name/address equivalence only; carrier, invoice, CNS number/date and customer identity discrepancies still require existing individual correction or ERP resolution. Previously rejected selected differences are explicitly identified.

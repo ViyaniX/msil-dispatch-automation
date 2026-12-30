@@ -8,18 +8,17 @@ svg { flex:none; stroke-width:1.85 }
 :focus-visible { outline:3px solid var(--cyan,#2563eb); outline-offset:3px }
 .shell {
   --nav:268px; --gap:18px; --pad:clamp(20px,2vw,38px);
-  --bg:#f4f6f8; --panel:#fff; --ink:#102a43; --text:#34465a; --muted:#526579; --quiet:#62748a;
-  --line:#dce3ea; --rule:#e8edf1; --soft:#f7f9fa; --hover:#eef2f5; --blue:#006885; --tint:#eaf4f7;
-  --brand-cyan:#00a9d6; --brand-lime:#a6ce39; --brand-navy:#102a43;
-  --cyan:#007b9e; --lime:var(--brand-lime); --action:#006987; --action-hover:#00556f;
-  --good:#176b4b; --mint:#e6f3ec; --bad:#a42c3d; --rose:#fcecef; --amber:#92520b;
-  --shadow:0 1px 3px #102a4308;
+  --bg:#f4f7fb; --panel:#fff; --ink:#0f1c34; --text:#34455f; --muted:#586b85; --quiet:#62738e;
+  --line:#dfe6ef; --rule:#e9eef5; --soft:#f6f8fc; --hover:#eff4fc; --blue:#1c57ce; --tint:#eaf1ff;
+  --cyan:#3b82f6; --lime:#bbdb35; --action:#245ee4; --action-hover:#1d4ec3;
+  --good:#047857; --mint:#def9ee; --bad:#b32637; --rose:#fff0f1; --amber:#a45406;
+  --shadow:0 1px 2px #0b244009,0 4px 14px #0b244003;
   background:var(--bg); color:var(--ink); min-height:100dvh; font-variant-numeric:tabular-nums;
 }
 .shell[data-theme=dark] {
-  color-scheme:dark; --bg:#101820; --panel:#19242f; --ink:#eff5f9; --text:#d3dfe7; --muted:#afbfcb; --quiet:#a2b2c0;
-  --line:#344552; --rule:#2b3944; --soft:#202e39; --hover:#293842; --blue:#89d2e5; --tint:#233c48;
-  --cyan:#81d1e5; --action:#006987; --action-hover:#00556f; --good:#8edab7; --mint:#214438; --bad:#ffabb4; --rose:#472d35; --amber:#efc083;
+  color-scheme:dark; --bg:#0a1221; --panel:#131f33; --ink:#f2f6ff; --text:#d5deef; --muted:#acbdd6; --quiet:#93a7c6;
+  --line:#2b3c56; --rule:#24334c; --soft:#192840; --hover:#1e3451; --blue:#93bbff; --tint:#1b345e;
+  --cyan:#75a7ff; --good:#69e2bb; --mint:#123c38; --bad:#ffa2b0; --rose:#472633; --amber:#ffc268;
   --shadow:0 2px 12px #01061524;
 }
 small { display:block; font-size:12px; color:var(--muted); font-weight:450 }
@@ -37,9 +36,9 @@ p { color:var(--muted); line-height:1.7; font-size:13px }
   display:inline-flex; align-items:center; height:39px; border-radius:9px; border:1px solid var(--line); background:var(--panel);
   color:var(--text); font-size:13px; font-weight:530; padding:0 13px; white-space:nowrap; box-shadow:var(--shadow);
 }
-.primary { padding:0 16px; font-weight:580; color:white; background:var(--action); border-color:var(--action); box-shadow:none }
+.primary { padding:0 16px; font-weight:580; color:white; background:var(--action); border-color:var(--action); box-shadow:0 2px 5px #245ee42b }
 .primary:hover:not(:disabled) { background:var(--action-hover) }
-.outline:hover:not(:disabled) { border-color:var(--cyan); color:var(--blue) }
+.outline:hover:not(:disabled) { border-color:#adbfda; color:var(--blue) }
 .primary:disabled,.outline:disabled { opacity:.5 }
 .link { color:var(--blue); font-weight:590; font-size:13px; gap:6px }
 .link:hover { text-decoration:underline }
@@ -68,12 +67,12 @@ header {
 .tools { gap:9px }
 .avatar { margin-left:7px; width:34px; height:34px; border-radius:50%; background:var(--tint); color:var(--blue); font-size:13px; font-weight:700 }
 main { max-width:1720px; margin:auto; padding:29px var(--pad) 42px; display:grid; grid-template-columns:minmax(0,1fr); gap:var(--gap) }
-.panel { border-radius:10px; padding:21px 23px; border:1px solid var(--line); background:var(--panel); box-shadow:var(--shadow); min-width:0 }
+.panel { border-radius:15px; padding:21px 23px; border:1px solid var(--line); background:var(--panel); box-shadow:var(--shadow); min-width:0 }
 .flush { padding:0; overflow:hidden }
 .toolbar { padding:17px 22px; flex-wrap:wrap }
 .scroll { overflow:auto; scrollbar-width:thin }
 table { border-collapse:separate; border-spacing:0; white-space:nowrap; width:100%; font-size:13px; text-align:left; color:var(--text) }
-th,td { border-bottom:1px solid var(--rule); padding:10px 17px; height:42px }
+th,td { border-bottom:1px solid var(--rule); padding:13px 17px; height:47px }
 th { background:var(--soft); font-size:12px; color:var(--muted); font-weight:560; padding-block:10px; height:39px; position:sticky; top:0; z-index:1; border-top:1px solid var(--rule) }
 th button { font-weight:560; gap:6px }
 th:first-child,td:first-child { padding-left:23px }

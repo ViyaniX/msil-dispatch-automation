@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {cnsAging,parseCnsDrafts,mismatchFieldCounts,recentImportQuality} from './cns-workflow-insights.ts';
 import {readHostedRequirements} from './cns-paged-read.ts';
 const now=Date.parse('2026-12-30T12:00:00Z');
-const job={active:true,trip:'123',code:'1068',origin:'BID',concern:'Primary',eligible:'2026-12-30T06:00:00Z',issues:[],cns:'',created:''} as Job;
+const job={active:true,trip:'123',code:'1068',origin:'BID',concern:'Primary',eligible:'2026-12-30T06:00:00Z',issues:[],cns:'',created:''} as unknown as Job;
 test('SLA uses actual timestamp, excludes missing/future dates, and partitions pending',()=>{
  const jobs=[job,{...job,trip:'2',eligible:'2026-12-29T12:00:00Z'},{...job,trip:'3',eligible:'2026-12-29'},{...job,trip:'4',eligible:'',issues:['Invoice date']},{...job,trip:'5',eligible:'2026-12-31T00:00:00Z'}];
  const a=cnsAging(jobs,now);

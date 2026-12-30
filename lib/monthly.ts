@@ -42,7 +42,7 @@ export function register(s:State){
     const f=e.fields,m=e.meta,cluster=clusterOf(e),vin=id(f.vin),trip=id(f.trip);
     const linked=m?.hold?[]:jobs.get(businessKey(cluster,trip))||[];
     const main=linked.find(j=>j.code!=="1069");
-    const dispatch=f.dispatch||m?.recordedDispatch||(!m&&main&&!main.provisional&&cluster==="BID"?main.dispatch:"")||(cluster==="BID"?f.invoice:"")||"";
+    const dispatch=f.dispatch||m?.recordedDispatch||(!m&&main&&!main.provisional&&cluster==="BID"?main.dispatch:"")||(cluster==="TVPB"&&main?.secondaryInfo?.matched&&dateValid(main.dispatch)?main.dispatch:"")||(cluster==="BID"?f.invoice:"")||"";
     const month=periodOf(dispatch)||periodOf(f.invoice)||m?.period||"";
     const missing=!validVin(vin),duplicate=(counts.get(businessKey(e.source,vin))||0)>1;
     const confirmed=!!(dateValid(dispatch)&&(m?m.confirmed:!!f.dispatch||cluster==="BID"&&main&&!main.provisional)&&!missing&&!duplicate&&!m?.hold);
@@ -98,3 +98,4 @@ export function ranges(day=istDay(Date.now())){
   return {Daily:day,Weekly:first.toISOString().slice(0,10),MTD:day.slice(0,7)+"-01",YTD:day.slice(0,4)+"-01",FY:fiscal(day.slice(0,7))+"-04-01"};
 }
 export const sourceCode=(s:string)=>["BID","BANGALOREE"].includes(norm(s))?"BID":["TVPB","BNGR"].includes(norm(s))?"TVPB":"";
+

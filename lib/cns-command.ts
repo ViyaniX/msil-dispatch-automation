@@ -5,7 +5,7 @@ import type {Action} from "./monthly.ts";
 import {limits,rowLimitMessage} from "./cns-limits.ts";
 import {correctionKey,equivalentField,canApproveMismatchField,bulkApprovalLimit,amounts,businessKey,dates,dateValid,fields,id,mismatch,istDay,norm,normalized,primaryErpName,sourceNames,type Evidence,type Fields,type Input,type Log,type Settings,type Source,type State} from "./cns-model.ts";
 import {planErpEntries,queryKey,verify,type ErpProposal} from "./cns-verify.ts";
-import {canRecordCns,evidenceKey,pendingDirectTrips,prepare,status,optionalFreight,freightEligibilityIssue} from "./cns-engine.ts";
+import {canRecordCns,evidenceKey,pendingDirectTrips,prepare,repairSecondaryDates,status,optionalFreight,freightEligibilityIssue} from "./cns-engine.ts";
 import {transporterList,secondaryReasons,secondaryEvidence} from "./cns-secondary.ts";
 import type {DispatchRecord} from "./types.ts";
 
@@ -356,6 +356,11 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
     log.total=log.updated=1;
     log.matched=Number(s.jobs[key].erp==="Matched");log.unmatched=1-log.matched;
     log.reason=review.actions.map(a=>a.action+" "+a.field).join(", ")+" - "+log.reason;
+  }else if(cmd.op==="repairSecondaryDates"){
+    requireValid(r.role==="Admin"||r.role==="Operations"&&r.update,"Access denied.");
+    Object.assign(log,repairSecondaryDates(s,history));
+    log.source="Secondary dispatch dates";
+    log.reason="Repaired unconfirmed Secondary dispatch dates using matched SEC_LOAD_DATE only.";
   }else if(cmd.op==="reprocessSecondary"||cmd.op==="mapPrimaryTpt"){
     requireValid(r.role==="Admin"||cmd.op==="reprocessSecondary"&&r.role==="Operations"&&r.update,"Access denied.");
     if(cmd.op==="mapPrimaryTpt"){
@@ -505,3 +510,4 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
   s.logs.unshift(log);
   return {state:s,log,changes,proposals};
 }
+

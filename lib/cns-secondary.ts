@@ -23,6 +23,8 @@ export function secondaryEvidence(items:Evidence[]){
     if(!map){map=mapping(e.source,e.raw.headers);layouts.set(key,map);}
     const input:Fields={};
     for(const [k,i] of Object.entries(map)){
+      // Reviewed Secondary monthly rows deliberately omit an unconfirmed raw dispatch date.
+      if(e.source==="IMP-02"&&e.meta&&k==="dispatch")continue;
       if(!e.fields[k]&&i>=0&&e.raw.values[i])input[k]=e.raw.values[i];
     }
     const recovered=normalized(e.source,input);
@@ -131,3 +133,4 @@ export function diagnosticRows(s:State,jobs:Job[]){
     });
   });
 }
+

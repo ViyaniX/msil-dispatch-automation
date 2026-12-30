@@ -53,6 +53,12 @@ test("CNS shortcuts keep the selected cohort and show custom dates on mobile",as
   await expect(button("Total CNS Requirements 2")).toBeVisible();
   await button("Clear filters").click();
   await expect(button("Total CNS Requirements 3")).toBeVisible();
+  const search=page.getByLabel("Search CNS",{exact:true});
+  await expect(page.getByRole("button",{name:"Toggle search options"})).toHaveCount(0);
+  await search.fill("TEST-B");
+  await expect(button("Total CNS Requirements 1")).toBeVisible();
+  await search.clear();
+  await expect(button("Total CNS Requirements 3")).toBeVisible();
   await button("Filters").click();
   await page.getByLabel("Filter field").selectOption("Dealer Name");
   await page.getByLabel("Find values").fill("Sample B");
@@ -97,3 +103,4 @@ test("Admin can save Bcc and see it again without submitting mail",async({page})
   await expect(page.getByLabel("Bcc",{exact:true})).toHaveValue("audit@example.test");
   expect(sends).toBe(0);
 });
+

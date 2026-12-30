@@ -48,9 +48,31 @@ async function session(input: Record<string,unknown>): Promise<Session> {
   return {user:{email:user.email,username:user.email.endsWith("@transystem.co.in")?user.email.split("@")[0]:user.email,role,expires:(data.session.expires_at ?? 0)*1000},setup:false,localLogin:true};
 }
 
+// The paged RPC verifies the authenticated caller's active membership on
+// every read. Do not repeat getUser + membership REST calls for read-only
+// refreshes; writes and account management retain their existing checks.
+async function loadWorkspace(owner:string){
+  if(snapshotOwner!==owner){clearSnapshot();snapshotOwner=owner;}
+  const {data:{session:active}}=await connect().auth.getSession();
+  if(!active||!active.user.email||active.user.email!==owner||!active.expires_at||active.expires_at*1000<=Date.now()){
+    clearSnapshot();window.dispatchEvent(new Event("tli-expired"));throw new Error("Session ended.");
+  }
+  const loaded=await readHostedWorkspace(organization!,async params=>{
+    const {data,error}=await connect().rpc("cns_read_page",{organization,...params});
+    if(error)throw new Error(error.code==="40001"?"Workspace changed during loading. Retry.":"Workspace page could not be loaded. Check your connection or permissions.");
+    return data;
+  },snapshot,4,active.user.id);
+  if(snapshotOwner===owner&&(!snapshot||loaded.state.version>=snapshot.state.version))snapshot=loaded;
+  return loaded;
+}
+
 export async function hostedRequest(url: string, body?: object): Promise<unknown> {
   const input = (body ?? {}) as Record<string,unknown>;
   if (url==="session") return session(input);
+  if(url==="workspace"&&input.action==="cns"&&input.op==="read"){
+    const {data:{session:active}}=await connect().auth.getSession();
+    return loadWorkspace(active?.user.email||"");
+  }
   const {user} = await session({});
   if (!user) {
     window.dispatchEvent(new Event("tli-expired"));
@@ -58,18 +80,7 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
   }
   if (url==="workspace" && input.action==="cns") {
     const owner=user.email;
-    if(snapshotOwner!==owner){clearSnapshot();snapshotOwner=owner;}
-    const loadState=async()=>{
-      const loaded=await readHostedWorkspace(organization!,async params=>{
-        const {data,error}=await connect().rpc("cns_read_page",{organization,...params});
-        if(error)throw new Error(error.code==="40001"?"Workspace changed during loading. Retry.":"Workspace page could not be loaded. Check your connection or permissions.");
-        return data;
-      },snapshot);
-      // A concurrent sign-out/account switch must not re-populate the cache.
-      if(snapshotOwner===owner&&(!snapshot||loaded.state.version>=snapshot.state.version))snapshot=loaded;
-      return loaded;
-    };
-    if(input.op==="read")return loadState();
+    const loadState=async()=>loadWorkspace(owner);
     if(["outlookRead","outlookSave","outlookSend"].includes(String(input.op))){
       if(user.role!=="Admin")throw new Error("Administrator access required.");
       const {data,error}=await connect().functions.invoke("cns-online-mail",{body:input});
@@ -149,5 +160,6 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
   }
   throw new Error("This action is unavailable for your role.");
 }
+
 
 

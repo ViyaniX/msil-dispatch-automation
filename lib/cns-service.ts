@@ -9,7 +9,7 @@ type ServiceConfig={
   origin?:string; organization?:string; url?:string; publicKey?:string; secret?:string; paged?:boolean;
 };
 const uuid=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
-const operations=new Set(["dispatchCns","dispatchEdit","dispatchReview","dispatchRollback","sob","read","history","preview","commit","manual","correct","review","approveMismatchField","note","config","export","verify","mapPrimaryTpt","reprocessSecondary","reprocessFreight","directDealers"]);
+const operations=new Set(["dispatchCns","dispatchEdit","dispatchReview","dispatchRollback","sob","read","history","preview","commit","manual","correct","review","approveMismatchField","note","config","export","verify","mapPrimaryTpt","reprocessSecondary","repairSecondaryDates","reprocessFreight","directDealers"]);
 
 export async function workspaceRequest(req:Request,config:ServiceConfig,send:typeof fetch=fetch){
   const {origin,organization,url,publicKey}=config;
@@ -115,4 +115,5 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
     return reply({error:"Workspace request failed. Refresh and check your connection or permissions."},503);
   }
 }
+
 

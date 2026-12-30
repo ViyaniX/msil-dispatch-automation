@@ -23,8 +23,9 @@ export async function readWorkspaceMeta(rpc:Rpc):Promise<Meta>{
   return meta;
 }
 
-export async function readHostedWorkspace(organization:string,rpc:Rpc,previous?:HostedWorkspace):Promise<HostedWorkspace>{
+export async function readHostedWorkspace(organization:string,rpc:Rpc,previous?:HostedWorkspace,parallel=3,expectedActor?:string):Promise<HostedWorkspace>{
   const meta=await readWorkspaceMeta(rpc);
+  if(expectedActor&&meta.rights.actor!==expectedActor)throw new Error("Workspace membership changed. Sign in again.");
   // Only reuse a complete, in-memory snapshot after a new caller-authorized
   // metadata request confirms the organization, revision, rights and counts.
   if(previous?.state.organization===organization&&previous.state.version===meta.version&&
@@ -41,7 +42,7 @@ export async function readHostedWorkspace(organization:string,rpc:Rpc,previous?:
   // snapshots instead of showing partial data as if it were the full workspace.
   let index=0;
   const maps:Record<Section,Record<string,unknown>>={jobs:Object.create(null),rows:Object.create(null),work:Object.create(null)};
-  await Promise.all(Array.from({length:Math.min(3,queue.length)},async()=>{
+  await Promise.all(Array.from({length:Math.min(Math.max(1,Math.min(4,Math.floor(parallel)||3)),queue.length)},async()=>{
     while(index<queue.length){
       const task=queue[index++];
       const result=await rpc({section:task.section,page_offset:task.offset,expected_version:meta.version}) as Page;
@@ -70,3 +71,4 @@ export function applyExportAudit(previous:HostedWorkspace|undefined,expected:unk
   return {rights:result.rights,state:{...previous.state,version:result.version,
     logs:[result.log,...previous.state.logs].slice(0,200)}};
 }
+

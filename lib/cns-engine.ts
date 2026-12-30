@@ -98,6 +98,34 @@ function primaryAmounts(items:Evidence[]){
     return {...e,fields};
   });
 }
+// Repair existing dispatch dates only. Do not rebuild requirements or touch
+// CNS details, freight, reconciliation, invoice dates, or original imports.
+export function repairSecondaryDates(s:State,history:DispatchRecord[]){
+  const evidence=secondaryEvidence(Object.values(s.rows).filter(e=>!e.error&&!e.meta?.hold&&!e.meta?.removed));
+  const monthly=groupBy(evidence.filter(e=>e.source==="IMP-02"),e=>e.fields.trip);
+  const index=secondaryIndex(evidence);
+  const past=groupBy(history.filter(r=>r.cluster==="TVPB"),r=>id(String(r["Trip No"]??"")));
+  let total=0,updated=0,ignored=0;
+  for(const j of Object.values(s.jobs)){
+    if(!j.active||j.origin!=="TVPB"||j.concern!=="Secondary"||j.kind!=="Dealer")continue;
+    total++;
+    const records=monthly.get(j.trip)??[];
+    const protectedDate=records.some(e=>e.fields.dispatch||e.meta?.recordedDispatch||e.meta?.confirmed);
+    if(!records.length||protectedDate||(past.get(j.trip)??[]).some(r=>r.Dispatch_Date)){ignored++;continue;}
+    const base=records.map(e=>e.fields),vins=new Set(base.map(r=>r.vin).filter(Boolean));
+    if(!vins.size||vins.size!==base.length){ignored++;continue;}
+    const match=matchSecondary(index,j.trip,base,j.load,j.vehicle,j.invoice,vins);
+    const dates=unique(match.rows.map(r=>r.secondDate));
+    if(!match.matched||match.problem||dates.length!==1||!dateValid(dates[0])){ignored++;continue;}
+    if(j.dispatch!==dates[0]||j.secondaryInfo?.matched&&j.secondaryInfo.sourceDate!==dates[0]){
+      j.dispatch=dates[0];
+      if(j.secondaryInfo?.matched)j.secondaryInfo.sourceDate=dates[0];
+      updated++;
+    }
+  }
+  return {total,updated,ignored};
+}
+
 export function prepare(s:State,at:string,history:DispatchRecord[]=[],directOnly?:Set<string>,secondaryOnly=false,
   include?:(trip:string,origin:Job["origin"])=>boolean){
   const cfg=s.settings;
@@ -155,10 +183,11 @@ export function prepare(s:State,at:string,history:DispatchRecord[]=[],directOnly
     const dates=unique(historical.map(r=>String(r.Dispatch_Date??"")));
     const manual=one(base,"dispatch")||one(records.map(e=>({dispatch:e.meta?.recordedDispatch||""})),"dispatch");
     if(dates.length>1||manual&&dates.length&&dates[0]!==manual)general.push("Conflict · dispatch date");
-    const sourceDate=linkedSecondary?one(linkedSecondary.rows,"secondDate"):"";
+    const sourceDate=linkedSecondary?.matched&&!linkedSecondary.problem?one(linkedSecondary.rows,"secondDate"):"";
+    const verifiedSourceDate=dateValid(sourceDate)?sourceDate:"";
     const reviewed=records.some(e=>e.meta);
-    const dispatch=reviewed?manual||dates[0]||(primary?invoice:""):dates[0]||manual||(primary?invoice:sourceDate);
-    if(linkedSecondary?.matched&&!sourceDate)general.push(reason.date);
+    const dispatch=reviewed?manual||dates[0]||(primary?invoice:verifiedSourceDate):dates[0]||manual||(primary?invoice:verifiedSourceDate);
+    if(linkedSecondary?.matched&&!verifiedSourceDate)general.push(reason.date);
     const sourceId=primary?tvp==="TVPN"?"IMP-04":"IMP-03":"IMP-05";
     const freightRows=(byTrip.get(trip)??[]).filter(r=>r.source===sourceId).map(r=>r.fields);
     const match=linkedSecondary?linkedSecondary.rows:tvp?freightRows:[];
@@ -321,4 +350,5 @@ export function primaryPodDates(state:State){
     return dates.length===1?dates[0]:"";
   };
 }
+
 

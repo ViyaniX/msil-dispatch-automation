@@ -34,6 +34,9 @@ export function SecondaryTools({state,rights,save,locked,compact=false}:{locked:
         <button className={mapping?"primary":"outline"} aria-expanded={mapping} onClick={()=>toggle("map")}><Users size={15}/>Primary TPT Mapping Master ({names.length})</button>
         <button className={panel==="issues"?"primary":"outline"} aria-expanded={panel==="issues"} onClick={()=>toggle("issues")}><ListChecks size={15}/>Source diagnostics{issues?" ("+issues+")":""}</button>
         {mayRun&&<button className="outline" disabled={locked||busy||!jobs.length} onClick={()=>{
+          if(confirm("Repair unconfirmed Secondary dispatch dates using matched SEC_LOAD_DATE? Confirmed or manual dates, CNS details and freight will remain unchanged."))void apply({op:"repairSecondaryDates"});
+        }}>Repair Dispatch Dates</button>}
+        {mayRun&&<button className="outline" disabled={locked||busy||!jobs.length} onClick={()=>{
           if(confirm("Recheck all Secondary requirements against stored reports? Saved CNS entries will be retained."))void apply({op:"reprocessSecondary"});
         }}><RefreshCw size={14}/>{busy?"Processing…":"Reprocess Pending Records"}</button>}
       </div>
@@ -79,3 +82,4 @@ export function SecondaryTools({state,rights,save,locked,compact=false}:{locked:
     </>}
   </section>;
 }
+

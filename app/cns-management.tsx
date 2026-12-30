@@ -11,7 +11,7 @@ import {BulkMismatchReview,bulkCandidates} from "./cns-bulk-review";
 import {FieldFilters,filterData,reviewRows,type Filters} from "./cns-field-filters";
 import {DateFields,OriginShortcuts,PeriodShortcuts} from "./quick-filters";
 import {useState,useEffect,useMemo} from "react";
-import {searchTextIndex,searchTermsFor,matchesSearch,suggestionsFor,compareCells} from "../lib/cns-search";
+import {searchTextIndex,searchTermsFor,matchesSearch,compareCells} from "../lib/cns-search";
 import {RefreshCw,SlidersHorizontal,ChevronRight,Columns3,Download,Search,Save as SaveIcon,X,FileUp,FileSpreadsheet,Printer} from "lucide-react";
 import {businessKey,sourceNames,displayTime,type Source,type Fields,type Job,type Log} from "../lib/cns-model";
 import {canImport,canEdit,type Command} from "../lib/cns-command";
@@ -146,7 +146,6 @@ export default function CnsManagement(session:SessionProps){
   const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
   const [now,clock]=useState(()=>Date.now()),[refresh,reload]=useState(0),[busy,wait]=useState(false);
   const [q,search]=useState(""),[range,setRange]=useState<{from:string;to:string}>(),[chosenBasis,date]=useState(heads.indexOf("Dispatch Date"));
-  const [searchTerms,setSearchTerms]=useState<string[]>([]),[searchOpen,setSearchOpen]=useState(false);
   const [secondaryBasis,setSecondaryBasis]=useState(4);
   const {from,to}=range??currentMonthIST(now);
   const [active,filter]=useState<Filters>({}),[regularCols,setRegularCols]=useState(cols),[page,go]=useState(0);
@@ -229,20 +228,17 @@ export default function CnsManagement(session:SessionProps){
   const month=selected&&!years.includes(fiscal(selected))?"custom":selected;
   const [field,setField]=useState("ERP Reconciliation");
   const controls=useMemo(()=>filterData(cnsView?data?.state:undefined,index,headings,active,field,extra,showFilters||showColumns),[data,index,headings,active,field,extra,showFilters,showColumns,cnsView]);
-  const searchOptions=useMemo(()=>cnsView?Array.from(new Set(list.flatMap(j=>[j.trip,j.cns,...[13,15,17].map(i=>String(index.get(j)?.[i]??""))]).filter(Boolean))).sort():[],[list,index,cnsView]);
-  const suggestions=useMemo(()=>suggestionsFor(searchOptions,searchTerms,q,searchOpen),[searchOptions,searchTerms,q,searchOpen]);
   // Normalize once per data revision rather than joining every column per keystroke.
   const searchIndex=useMemo(()=>searchTextIndex(index),[index]);
-  function addSearch(value:string){const terms=value.split(/[,;\n]+/).map(v=>v.trim()).filter(Boolean);setSearchTerms(old=>Array.from(new Set([...old,...terms])));search("");go(0);}
   const filtered=useMemo(()=>{
     if(!cnsView)return [];
-    const terms=searchTermsFor(q,searchTerms);
+    const terms=searchTermsFor(q.trim(),[]);
     return list.filter(j=>{
       const row=index.get(j)!,day=String(row[basis]).slice(0,10);
       return (!from||day>=from)&&(!to||!!day&&day<=to)&&
         matchesSearch(searchIndex.get(j)!,terms)&&controls.matches(j);
     });
-  },[q,searchTerms,from,to,basis,index,list,controls,searchIndex,cnsView]);
+  },[q,from,to,basis,index,list,controls,searchIndex,cnsView]);
   const exceptions=tab===4,update=tab===2;
   const ordered=useMemo(()=>tab===2||tab===4||tab===5?filtered.filter(j=>{
     if(drill&&!drill.keys.has(keyOf(j)))return false;
@@ -272,7 +268,7 @@ export default function CnsManagement(session:SessionProps){
     });
     const log=result.state.logs[0];
     set(result);clock(Date.parse(log.at));
-    const summary=cmd.op==="approveMismatchField"?log.updated+" field approvals · "+log.matched+" ERP matched · "+log.unmatched+" still have differences":cmd.op==="review"?(log.matched?"Review saved. ERP matched.":"Review saved. Differences remain.") :cmd.source==="IMP-06"&&log.filled!==undefined
+    const summary=cmd.op==="repairSecondaryDates"?log.updated+" dispatch dates corrected · "+log.ignored+" protected or unmatched records skipped":cmd.op==="approveMismatchField"?log.updated+" field approvals · "+log.matched+" ERP matched · "+log.unmatched+" still have differences":cmd.op==="review"?(log.matched?"Review saved. ERP matched.":"Review saved. Differences remain.") :cmd.source==="IMP-06"&&log.filled!==undefined
       ?"ERP reconciliation complete · "+log.filled+" filled · "+log.held+" held for review"
       :cmd.op==="export"?"Prepared "+cmd.file:cmd.op==="verify"?"Reconciliation complete":log.status==="Review"?"Saved with issues to review":"Saved";
     notify([summary,cmd.source==="IMP-06"||cmd.op==="verify"?log.matched+" matched · "+log.unmatched+" unmatched · "+log.rejected+" rejected":cmd.op==="commit"?log.inserted+" added, "+log.updated+" updated, "+log.ignored+" skipped":"",result.mailNotice].filter(Boolean).join(" · "));
@@ -280,7 +276,7 @@ export default function CnsManagement(session:SessionProps){
   const verifyAllowed=canImport(rights,"IMP-06")&&(rights.role!=="Operations"||rights.update);
   const canWrite=canEdit(rights);
   function clearFilters(){
-    search("");setSearchTerms([]);setSearchOpen(false);setRange({from:"",to:""});filter({});focus(undefined);setMovement("");go(0);
+    search("");setRange({from:"",to:""});filter({});focus(undefined);setMovement("");go(0);
     toggleFilters(false);
   }
   function navigate(i:number){
@@ -425,12 +421,7 @@ export default function CnsManagement(session:SessionProps){
       {tab===5&&mode==="All"?<div className="report-scope" role="status">Showing all active records for this report. <button className="link" onClick={()=>{scope("Filtered");go(0);}}>Restore filters</button></div>:<>
       <section className="panel quick-filters cn-filterbar" aria-label="CNS filters">
         <div className="filter-inputs">
-        <div className="cn-search cn-multi-search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setSearchOpen(false);}}>
-          <div className="cn-search-chips"><Search size={15}/>{searchTerms.map(term=><span className="cn-search-chip" key={term}>{term}<button type="button" aria-label={"Remove "+term} onClick={()=>{setSearchTerms(old=>old.filter(v=>v!==term));go(0);}}>×</button></span>)}
-          <input aria-label="Search CNS" title="Select multiple trip, load, carrier, CNS or dealer values" placeholder={searchTerms.length?"Add another…":"Trip or CNS"} type="search" value={q} onFocus={()=>setSearchOpen(true)} onChange={e=>{search(e.target.value);setSearchOpen(true);go(0);}} onKeyDown={e=>{if(e.key==="Enter"&&q.trim()){e.preventDefault();addSearch(q);}if(e.key==="Escape")setSearchOpen(false);}} onPaste={e=>{const value=e.clipboardData.getData("text");if(/[,;\n]/.test(value)){e.preventDefault();addSearch(value);}}}/>
-          {!!searchTerms.length&&<button type="button" className="link" aria-label="Clear search selections" onClick={()=>{setSearchTerms([]);search("");go(0);}}>×</button>}<button type="button" className="link" aria-label="Toggle search options" aria-expanded={searchOpen} onClick={()=>setSearchOpen(v=>!v)}>⌄</button></div>
-          {searchOpen&&<div className="cn-search-options" aria-label="Search suggestions">{suggestions.map(v=><button type="button" key={v} onClick={()=>addSearch(v)}>{v}</button>)}{q.trim()&&!suggestions.includes(q.trim())&&<button type="button" onClick={()=>addSearch(q)}>Search for “{q.trim()}”</button>}{!suggestions.length&&!q.trim()&&<span>No more suggestions</span>}</div>}
-        </div>
+        <div className="cn-search"><Search size={15}/><input aria-label="Search CNS" title="Search trip, load, carrier, CNS or dealer" placeholder="Trip or CNS" type="search" value={q} onChange={e=>{search(e.target.value);go(0);}}/></div>
         {update&&<label>Status<select aria-label="CNS status" value={stage} onChange={e=>{showStage(e.target.value);go(0);}}><option>Pending CNS</option><option>CNS Created</option><option>All statuses</option></select></label>}
         <label>Date basis<select aria-label="CNS date basis" value={basis} onChange={e=>{(secondaryView||movement==="Secondary"?setSecondaryBasis:podView?setOnwardBasis:date)(+e.target.value);go(0);}}>{[3,4,cnsDate,24].map(k=><option key={k} value={k}>{headings[k]}</option>)}</select></label>
         {tab===0&&<label>Month<select aria-label="Dashboard month" title="Filter by month" value={month} onChange={e=>{
@@ -540,4 +531,5 @@ export default function CnsManagement(session:SessionProps){
     {opened&&<Trip j={opened.job} quickUpdate={opened.quickUpdate} suggested={suggest(opened.job)} draft={drafts[keyOf(opened.job)]} close={()=>setOpened(undefined)} save={save} workspace={data} now={now}/>}
   </div></CnsShell>;
 }
+
 

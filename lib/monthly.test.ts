@@ -92,11 +92,11 @@ it("leaves an issued CNS and actuals intact on a conflicting reimport",()=>{
   expect(()=>apply(next,{op:"dispatchEdit",selection:[{key:row.key,version:1}],patch:{remarks:"Bad"}})).toThrow(/Stale/);
   expect(()=>apply(next,{op:"dispatchReview",reviewId:issuesOf(next)[0].id,decision:"approved"},"Billing")).toThrow(/denied/);
 });
-it("does not assign dispatch dates to TVPB on secondary freight reprocessing",()=>{
+it("assigns matched SEC_LOAD_DATE to TVPB without confirming dispatch actuals",()=>{
   const s=apply(initial(),upload([cells],"IMP-02")).state;
   const updated=apply(s,{op:"commit",source:"IMP-05",file:"freight",rows:[{line:2,fields:{trip:"0001",secondLoad:"001",secondVehicle:"KA01",secondDate:"30-Apr-26",trans:"Test",secondaryGrossFreight:"55"}}]}).state;
-  expect(register(updated)[0].dispatch).toBe("");
-  expect(Object.values(updated.jobs)[0].dispatch).toBe("");
+  expect(register(updated)[0]).toMatchObject({dispatch:"2026-04-30",confirmed:false,actual:0});
+  expect(Object.values(updated.jobs)[0]).toMatchObject({dispatch:"2026-04-30",provisional:true});
   expect(Object.values(updated.jobs)[0].secondaryInfo?.sourceDate).toBe("2026-04-30");
 });
 it("uses only compatible latest SOB revisions and weights from totals",()=>{

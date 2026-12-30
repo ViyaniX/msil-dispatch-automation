@@ -6,7 +6,7 @@ import {DatabaseSync} from "node:sqlite";
 import {existsSync,readFileSync} from "node:fs";
 import {join} from "node:path";
 import {allowed,Invalid,runCns,type Command} from "./cns-command.ts";
-import {businessKey,initial,type Job} from "./cns-model.ts";
+import {businessKey,dateValid,initial,type Job} from "./cns-model.ts";
 import type {DispatchRecord,TripLinks} from "./types.ts";
 import type {User} from "./permissions.ts";
 
@@ -116,6 +116,32 @@ export function cnsAction(db:DatabaseSync,user:User,input:Record<string,unknown>
     if(user.role==="Accounting")return {status:403,body:{error:"Historical lookup unavailable for this role."}};
     if(!trip||trip.length>90||(input.origin!=="BID"&&input.origin!=="TVPB"))return {status:400,body:{error:"Select a trip and origin."}};
     return {status:200,body:lookup(db,input.origin,trip,history(db,root,python))};
+  }
+  // The same audit-based clock as the online dashboard. Read-only, limited to two IST calendar days.
+  if(input.op==="recordedActivity"){
+    const {from,to}=input;
+    if(typeof from!=="string"||typeof to!=="string"||!dateValid(from)||!dateValid(to)||from>to||Date.parse(to)-Date.parse(from)>86400000)
+      return {status:400,body:{error:"Invalid recorded activity dates."}};
+    const start=new Date(from+"T00:00:00+05:30").toISOString();
+    const end=new Date(Date.parse(to+"T00:00:00+05:30")+86400000).toISOString();
+    const rows=db.prepare(`select r.payload,b.at as recordedAt
+      from cns_batches b join cns_changes c using(version)
+      join cns_requirements r on r.trip=json_extract(c.after_value,'$.trip') and r.customer=json_extract(c.after_value,'$.code')
+      where b.at>=? and b.at<? and c.entity='job'
+        and json_extract(b.log,'$.source') in ('IMP-06','Individual','Admin correction','dispatchCns')
+        and (coalesce(json_extract(c.before_value,'$.cns'),'')='' or coalesce(json_extract(c.before_value,'$.created'),'')='')
+        and coalesce(json_extract(c.after_value,'$.cns'),'')<>'' and coalesce(json_extract(c.after_value,'$.created'),'')<>''
+        and json_extract(c.after_value,'$.active')=1 and json_extract(r.payload,'$.active')=1
+        and coalesce(json_extract(r.payload,'$.cns'),'')<>'' and coalesce(json_extract(r.payload,'$.created'),'')<>''
+      order by b.at,b.version`).all(start,end);
+    const seen=new Set<string>();
+    const activity=rows.flatMap(row=>{
+      const j=JSON.parse(String(row.payload)) as Job,k=businessKey(j.trip,j.code);
+      if(seen.has(k))return [];
+      seen.add(k);
+      return [{trip:j.trip,code:j.code,origin:j.origin,cns:j.cns,created:j.created,time:j.time,active:j.active,recordedAt:String(row.recordedAt)}];
+    });
+    return {status:200,body:activity};
   }
   if(input.op==="history"){
     const rows=db.prepare("select before_value,after_value,log from cns_changes join cns_batches using(version) where entity in ('source','job','dispatch') and item not glob 'ops:*' and item=? order by version desc").all(String(input.key));

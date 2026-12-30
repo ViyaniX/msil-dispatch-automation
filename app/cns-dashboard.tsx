@@ -10,7 +10,7 @@ import {api,hosted} from "./ui";
 import {displayDate,type Job} from "../lib/cns-model";
 import {groupBy} from "../lib/cns-engine";
 import {
-  activityClock,activityWindow,creationActivity,dateOnlyActivity,dashboardCounts,dashboardMovements,percent,type ActivityPeriod,type ActivityRecord,
+  activityClock,activityWindow,creationActivity,dashboardCounts,dashboardMovements,percent,type ActivityPeriod,type ActivityRecord,
 } from "../lib/cns-dashboard-metrics";
 
 type OpenRecords=(title:string,items:Job[])=>void;
@@ -157,16 +157,17 @@ function Activity({jobs,open,now,revision}:{jobs:Job[];open:OpenActivity;now:num
   const [failure,setFailure]=useState<{key:string;message:string}>();
   const [retry,setRetry]=useState(0);
   const {from,to}=activityWindow(period,now);
-  const key=from+"|"+to;
+  const recorded=period==="Last 24h";
+  const key=(recorded?"recorded":"document")+"|"+from+"|"+to;
   const error=failure?.key===key?failure.message:"";
   useEffect(()=>{
-    if(!hosted)return;
+    if(!hosted&&!recorded)return;
     let live=true,busy=false;
     async function refresh(){
       if(busy||document.hidden)return;
       busy=true;
       try{
-        const rows=await api<ActivityRecord[]>("workspace",{action:"cns",op:"creationActivity",from,to});
+        const rows=await api<ActivityRecord[]>("workspace",{action:"cns",op:recorded?"recordedActivity":"creationActivity",from,to});
         if(live){setRemote({key,rows,checked:Date.now()});setFailure(undefined);}
       }catch{if(live)setFailure({key,message:"Activity could not be refreshed."});}
       finally{busy=false;}
@@ -176,13 +177,12 @@ function Activity({jobs,open,now,revision}:{jobs:Job[];open:OpenActivity;now:num
     window.addEventListener("focus",refresh);
     document.addEventListener("visibilitychange",refresh);
     return ()=>{live=false;clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
-  },[from,to,key,retry,revision]);
-  const rows=hosted?(remote?.key===key?remote.rows:undefined):jobs;
+  },[from,to,key,retry,revision,recorded]);
+  const rows=hosted||recorded?(remote?.key===key?remote.rows:undefined):jobs;
   const buckets=useMemo(()=>rows?creationActivity(rows,period,now):[],[rows,period,now]);
   const totals=buckets.map(b=>b.primary.length+b.secondary.length);
   const primary=buckets.reduce((sum,b)=>sum+b.primary.length,0);
   const secondary=buckets.reduce((sum,b)=>sum+b.secondary.length,0);
-  const unknown=period==="Last 24h"&&rows?dateOnlyActivity(rows,now).length:0;
   const peak=Math.max(1,...totals);
   const steps=Math.min(4,peak);
   const increment=Math.ceil(peak/steps);
@@ -190,7 +190,7 @@ function Activity({jobs,open,now,revision}:{jobs:Job[];open:OpenActivity;now:num
     ?displayDate(b.date)+" "+activityClock(b.start)+" – "+displayDate(b.until)+" "+activityClock(b.end)
     :b.date===b.until?displayDate(b.date):displayDate(b.date)+" – "+displayDate(b.until);
   const openBucket=(b:typeof buckets[number])=>open("CNS Created · "+labelRange(b),[...b.primary,...b.secondary]);
-  const summary=period==="Last 24h"?"Rolling 24 hours · IST":displayDate(from)+" – "+displayDate(to)+" · IST";
+  const summary=period==="Last 24h"?"Recorded in system · Last 24h · IST":displayDate(from)+" – "+displayDate(to)+" · IST";
   return <section className="ci-pane ci-activity ci-activity-live">
     <div className="ci-heading">
       <h2><ChartColumn size={18}/> CNS creation activity</h2>
@@ -202,17 +202,17 @@ function Activity({jobs,open,now,revision}:{jobs:Job[];open:OpenActivity;now:num
     {error&&<div className="activity-warning" role="status">{error} {rows&&"Showing last successful data. "}<button className="link" onClick={()=>{setFailure(undefined);setRetry(v=>v+1);}}>Retry</button></div>}
     {!rows?<div className="ci-empty" role="status"><Clock3 size={24}/><b>{error?"Creation activity unavailable":"Loading creation activity…"}</b></div>:<>
     <div className="activity-metrics">
-      <div><small>Total created</small><strong>{number(primary+secondary)}</strong></div>
+      <div><small>{recorded?"New CNS recorded":"Total created"}</small><strong>{number(primary+secondary)}</strong></div>
       <div><small><i className="ci-dot ci-primary"/>Primary</small><strong>{number(primary)}</strong></div>
       <div><small><i className="ci-dot ci-secondary"/>Secondary</small><strong>{number(secondary)}</strong></div>
     </div>
     <div className="activity-window activity-detail">
-      <span>{hosted&&remote?"Updated "+activityClock(remote.checked)+" IST":"Based on recorded CNS dates"}</span>
+      <span>{(hosted||recorded)&&remote?"Updated "+activityClock(remote.checked)+" IST":"Based on CNS document dates"}</span>
       <button type="button" className="link activity-toggle" aria-pressed={table} onClick={()=>setTable(!table)}>
         {table?<><ChartColumn size={15}/>Show chart</>:<><Table2 size={15}/>View table</>}
       </button>
     </div>
-    {unknown>0&&<div className="activity-warning">{number(unknown)} date-only CNS across today and yesterday have no recorded time and are excluded from the exact 24-hour count. <button className="link" onClick={()=>setPeriod("Daily")}>View daily totals</button></div>}
+
     {table?<div className="scroll activity-data" tabIndex={0} role="region" aria-label="Activity counts">
       <table aria-label="CNS creation activity by period">
         <thead><tr><th>Period (IST)</th><th>Primary</th><th>Secondary</th><th>Total</th></tr></thead>
@@ -250,7 +250,7 @@ function Activity({jobs,open,now,revision}:{jobs:Job[];open:OpenActivity;now:num
           })}
         </div>
       </div>
-      {!primary&&!secondary&&<div className="activity-zero" role="status">No CNS with {period==="Last 24h"?"recorded creation times":"recorded creation dates"} in this period.</div>}
+      {!primary&&!secondary&&<div className="activity-zero" role="status">{recorded?"No new CNS saved through ERP Query import or manual update in the last 24 hours.":"No CNS with recorded creation dates in this period."}</div>}
     </>}
     </>}
   </section>;

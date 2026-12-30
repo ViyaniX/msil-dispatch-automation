@@ -123,6 +123,17 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     }
     return queryDashboard(active.user.id,input.monthStart,performance.now());
   }
+  if(url==="workspace"&&input.action==="cns"&&input.op==="recordedActivity"){
+    const {data:{session:active}}=await connect().auth.getSession();
+    if(!active||!active.expires_at||active.expires_at*1000<=Date.now())throw new Error("Session ended.");
+    const {from,to}=input;
+    if(typeof from!=="string"||typeof to!=="string"||!dateValid(from)||!dateValid(to)||from>to||Date.parse(to)-Date.parse(from)>86400000)
+      throw new Error("Invalid recorded activity dates.");
+    const {data,error}=await connect().rpc("cns_recorded_activity",{organization,from_day:from,to_day:to});
+    if(error||data?.actor!==active.user.id||!Array.isArray(data.rows))
+      throw new Error("Recorded CNS activity unavailable. Retry.");
+    return data.rows;
+  }
   if(url==="workspace"&&input.action==="cns"&&input.op==="creationActivity"){
     const {data:{session:active}}=await connect().auth.getSession();
     if(!active||!active.expires_at||active.expires_at*1000<=Date.now())throw new Error("Session ended.");

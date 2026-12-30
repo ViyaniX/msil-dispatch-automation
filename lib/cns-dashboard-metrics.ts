@@ -32,7 +32,7 @@ export function dashboardMovements(jobs:Job[]){
 }
 
 export type ActivityPeriod="Last 24h"|"Daily"|"Weekly"|"Monthly";
-export type ActivityRecord=Pick<Job,"trip"|"code"|"origin"|"cns"|"created"|"time"|"active">;
+export type ActivityRecord=Pick<Job,"trip"|"code"|"origin"|"cns"|"created"|"time"|"active">&{recordedAt?:string};
 const dateKey=(ms:number)=>new Date(ms).toISOString().slice(0,10);
 const DAY=86400000,HOUR=3600000,IST=19800000;
 function startOf(date:string,period:ActivityPeriod){
@@ -58,29 +58,34 @@ export function cnsInstant(j:ActivityRecord){
   return validRecord(j)&&/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(j.time||"")?
     Date.parse(j.created+"T"+j.time+"+05:30"):NaN;
 }
-export function dateOnlyActivity(jobs:ActivityRecord[],now:number){
-  const {from,to}=activityWindow("Last 24h",now);
-  return jobs.filter(j=>validRecord(j)&&j.created>=from&&j.created<=to&&!Number.isFinite(cnsInstant(j)));
+// This timestamp is the audit batch time, not the ERP document's CNS date/time.
+export function recordedInstant(j:ActivityRecord){
+  return validRecord(j)&&typeof j.recordedAt==="string"&&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(j.recordedAt)?
+    Date.parse(j.recordedAt):NaN;
 }
 export const activityClock=(ms:number)=>new Date(ms+IST).toISOString().slice(11,16);
 type Bucket={id:string;date:string;until:string;start?:number;end?:number;primary:ActivityRecord[];secondary:ActivityRecord[]};
 export function creationActivity(jobs:ActivityRecord[],period:ActivityPeriod,now=Date.now()):Bucket[]{
   const {from,to}=activityWindow(period,now);
-  const done=jobs.filter(j=>validRecord(j)&&j.created>=from&&j.created<=to);
   if(period==="Last 24h"){
     const first=now-DAY;
     const buckets:Bucket[]=Array.from({length:6},(_,i)=>{
       const start=first+i*4*HOUR,end=start+4*HOUR;
       return {id:String(i),date:istDay(start),until:istDay(end),start,end,primary:[],secondary:[]};
     });
-    for(const j of done){
-      const instant=cnsInstant(j);
-      if(!Number.isFinite(instant)||instant<first||instant>now)continue;
+    const seen=new Set<string>();
+    for(const {j,instant} of jobs.map(j=>({j,instant:recordedInstant(j)}))
+      .filter(({instant})=>Number.isFinite(instant)&&instant>=first&&instant<=now).sort((a,b)=>a.instant-b.instant)){
+      const identity=JSON.stringify([j.trip,j.code]);
+      if(seen.has(identity))continue;
+      seen.add(identity);
       const b=buckets[Math.min(5,Math.floor((instant-first)/(4*HOUR)))];
       (j.origin==="TVPB"?b.secondary:b.primary).push(j);
     }
     return buckets;
   }
+  const done=jobs.filter(j=>validRecord(j)&&j.created>=from&&j.created<=to);
   const end=startOf(to,period),length=period==="Daily"?14:12;
   const buckets:Bucket[]=Array.from({length},(_,i)=>{
     const ms=shift(end,period,i-length+1);

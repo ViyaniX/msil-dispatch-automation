@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activityWindow,creationActivity,dateOnlyActivity,dashboardCounts,dashboardMovements,percent} from '../lib/cns-dashboard-metrics.ts';
+import {activityWindow,creationActivity,dashboardCounts,dashboardMovements,percent} from '../lib/cns-dashboard-metrics.ts';
 const base={origin:'BID',code:'1068',eligible:'2026-01-01',issues:[],cns:'CNS001',created:'2026-12-28',erp:'Matched'};
 test('CNS dashboard preserves existing count semantics and separates ready backlog from other pending jobs',()=>{
  const records=[base,{...base,code:'1070',cns:'',created:'',erp:'Verification Pending'},
@@ -50,22 +50,23 @@ test('daily calendar ends today in IST, even if last CNS was five days ago',()=>
  assert.equal(b.at(-1).primary.length,0);
  assert.equal(b.reduce((n,v)=>n+v.primary.length,0),1);
 });
-test('rolling 24h honors exact IST boundary, movement and date-only uncertainty',()=>{
+test('rolling 24h is based on ERP import/manual save audit time, not document dates',()=>{
  const now=Date.parse('2026-12-30T11:30:00+05:30');
  const items=[
-   {...base,dispatch:'2026-10-01',created:'2026-12-29',time:'11:30'},
-   {...base,origin:'TVPB',created:'2026-12-30',time:'11:30:00'},
-   {...base,created:'2026-12-29',time:'11:29:59'},
-   {...base,created:'2026-12-30',time:'11:31'},
-   {...base,created:'2026-12-30',time:''},
-   {...base,created:'2026-12-29',time:'invalid'},
-   {...base,created:'2026-12-30',time:'09:00',active:false},
+   {...base,trip:'P1',dispatch:'2026-10-01',created:'2026-10-02',time:'',recordedAt:'2026-12-29T06:00:00Z'},
+   {...base,trip:'S1',origin:'TVPB',created:'2026-12-15',time:'',recordedAt:'2026-12-30T11:30:00+05:30'},
+   {...base,trip:'OLD',created:'2026-12-30',time:'11:29',recordedAt:'2026-12-29T05:59:59Z'},
+   {...base,trip:'FUTURE',recordedAt:'2026-12-30T06:00:01Z'},
+   {...base,trip:'NOAUDIT',created:'2026-12-30',time:'09:00'},
+   {...base,trip:'INVALID',recordedAt:'2026-12-30'},
+   {...base,trip:'INACTIVE',recordedAt:'2026-12-30T05:00:00Z',active:false},
+   {...base,trip:'P1',recordedAt:'2026-12-30T05:00:00Z'},
+   {...base,trip:'PARTIAL',cns:'',recordedAt:'2026-12-30T05:00:00Z'},
  ];
  const b=creationActivity(items,'Last 24h',now);
  assert.equal(b.length,6);
  assert.equal(b[0].primary.length,1);
  assert.equal(b.at(-1).secondary.length,1);
  assert.equal(b.reduce((n,v)=>n+v.primary.length+v.secondary.length,0),2);
- assert.equal(dateOnlyActivity(items,now).length,2);
  assert.deepEqual(activityWindow('Last 24h',now),{from:'2026-12-29',to:'2026-12-30'});
 });

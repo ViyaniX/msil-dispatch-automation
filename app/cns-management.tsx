@@ -29,6 +29,8 @@ import {fiscal,fyMonths,fyName} from "../lib/monthly";
 import {CnsDate} from "./cns-date";
 import {Outlook} from "./cns-outlook";
 import "./cns.css";
+import type {DashboardRequirements} from "../lib/cns-paged-read";
+import {parseCnsDrafts,mismatchFieldCounts} from "../lib/cns-workflow-insights";
 
 import {CnsShell,type SessionProps} from "./cns-shell";
 import {logoPath} from "./company-logo";
@@ -151,6 +153,9 @@ export default function CnsManagement(session:SessionProps){
   const [staging,setStaging]=useState<"import"|"results"|null>(null);
   const [startup,setStartup]=useState<{jobs:Job[];month:string;queryMs:number;readyMs:number;activity?:ActivitySnapshot}>();
   const [needFull,setNeedFull]=useState(!hosted);
+  const [dashboardData,setDashboardData]=useState<DashboardRequirements>();
+  const [batchPaste,setBatchPaste]=useState("");
+  const [pasteMessage,setPasteMessage]=useState("");
   const [activitySnapshot,setActivitySnapshot]=useState<ActivitySnapshot>();
   const [refreshing,setRefreshing]=useState(false);
   const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
@@ -191,7 +196,7 @@ export default function CnsManagement(session:SessionProps){
   },[notice]);
 
   // Only fetch the current month on a normal hosted dashboard visit.
-  // The full snapshot warms separately after the first paint; never use partial records for writes.
+  // Only requirements warm after the first paint; fetch full evidence for explicit actions.
   const monthStart=currentMonthIST(now).from;
   useEffect(()=>{
     if(!hosted||needFull||data)return;
@@ -201,7 +206,7 @@ export default function CnsManagement(session:SessionProps){
       .catch(()=>{if(live)setNeedFull(true);});
     return ()=>{live=false;};
   },[refresh,monthStart,needFull,data]);
-  // Warm the complete authorized snapshot after the fast dashboard paints.
+  // Warm the authorized requirements projection after the fast dashboard paints.
   // This is read-only: the ordinary full-load path still owns any business updates.
   useEffect(()=>{
     if(!hosted||!startup||needFull||data)return;
@@ -211,9 +216,10 @@ export default function CnsManagement(session:SessionProps){
     function warm(){
       if(document.hidden||loading)return;
       loading=true;
-      void request<Workspace>({op:"read"}).then(async workspace=>{
+      void request<DashboardRequirements>({op:"dashboardRead"}).then(async workspace=>{
+        if(live){setDashboardData(workspace);clock(Date.now());}
         const activity=Date.now()-(initialActivity?.checked??0)>15000?await loadActivity().catch(()=>undefined):initialActivity;
-        if(live){set(workspace);if(activity)setActivitySnapshot(activity);clock(Date.now());}
+        if(live&&activity)setActivitySnapshot(activity);
       }).catch(e=>{if(live)fail(message(e));}).finally(()=>{loading=false;});
     }
     const timer=setTimeout(warm,100);
@@ -274,15 +280,16 @@ export default function CnsManagement(session:SessionProps){
     return ()=>{live=false;clearInterval(timer);};
   },[tab,edited,hasWorkspace]);
   const cnsView=tab===0||tab===2||tab===4||tab===5;
-  const jobs=data?.state.jobs;
+  const jobs=data?.state.jobs??(tab===0?dashboardData?.jobs:undefined);
+  const dashboardSettings=data?.state.settings??dashboardData?.settings;
   const list=useMemo(()=>jobs?Object.values(jobs).filter(j=>j.active):[],[jobs]);
   const suggest=useMemo(()=>data&&(tab===2||!!opened)?cnsDateDefaults(data.state):()=>"",[data,tab,opened]);
   const plainDashboard=tab===0&&basis===heads.indexOf("Dispatch Date")&&!q.trim()&&!Object.values(active).some(v=>v.length)&&!showFilters&&!showColumns;
   const index=useMemo(()=>{
-    if(!cnsView||plainDashboard)return new Map<Job,ReturnType<typeof values>>();
+    if(!cnsView||plainDashboard||!dashboardSettings)return new Map<Job,ReturnType<typeof values>>();
     const podDate=data&&podView?primaryPodDates(data.state):undefined;
-    return new Map(list.map(j=>[j,values(j,data!.state.settings,0,podDate)]));
-  },[data,list,podView,cnsView,plainDashboard]);
+    return new Map(list.map(j=>[j,values(j,dashboardSettings,0,podDate)]));
+  },[data,dashboardSettings,list,podView,cnsView,plainDashboard]);
   const currentFY=fiscal(istDay(now).slice(0,7));
   const firstFY=2026;
   const years=Array.from({length:currentFY-firstFY+1},(_,i)=>currentFY-i);
@@ -349,7 +356,7 @@ export default function CnsManagement(session:SessionProps){
         </select></label>}
         <DateFields from={from} to={to} change={next=>{setRange(next);go(0);}}/>
         <div className="filter-actions">
-          <button type="button" className="outline" aria-expanded={showFilters} aria-controls="cn-filter-fields" onClick={()=>toggleFilters(!showFilters)}><SlidersHorizontal size={15}/>Filters{count?" ("+count+")":""}</button>
+          <button type="button" className="outline" aria-expanded={showFilters} aria-controls="cn-filter-fields" onClick={()=>{if(!data)setNeedFull(true);toggleFilters(!showFilters);}}><SlidersHorizontal size={15}/>Filters{count?" ("+count+")":""}</button>
           <button className="link" onClick={clearFilters}>Clear filters</button>
         </div>
         </div>
@@ -369,13 +376,14 @@ export default function CnsManagement(session:SessionProps){
   if(!data)return <CnsShell {...session} page={tab} navigate={i=>{
     view(i);focus(undefined);if(i!==0){setNeedFull(true);if(error){fail("");reload(n=>n+1);}}
   }} actions={<div className="cn-actions">
-    <button className="icon" aria-label="Reload CNS" title="Refresh" disabled={refreshing} onClick={()=>{fail("");setNeedFull(true);reload(n=>n+1);}}><RefreshCw size={15}/></button>
+    <button className="icon" aria-label="Reload CNS" title="Refresh" disabled={refreshing} onClick={()=>{fail("");if(!startup)setNeedFull(true);reload(n=>n+1);}}><RefreshCw size={15}/></button>
     {tab===0&&<button className="outline" onClick={()=>{choose(2);scope("Filtered");focus(undefined);view(5);setNeedFull(true);}}><Download size={15}/>Export</button>}
   </div>}>
     {error&&<p role="alert" className="error">{error} <button className="link" onClick={()=>{fail("");reload(x=>x+1);}}>Retry</button></p>}
     {startup&&startup.month===monthStart.slice(0,7)&&tab===0?<div className="cn cn-stack">
-      {filterBar(false)}
-      <Dashboard jobs={startup.jobs} now={now} revision={refresh} activitySnapshot={activitySnapshot} openActivity={openActivity} open={(name,items)=>{choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});scope("Filtered");view(5);setNeedFull(true);}}/>
+      {filterBar(!!dashboardData)}
+      {needFull&&<small role="status">Loading full workspace for advanced filters…</small>}
+      <Dashboard jobs={dashboardData?filtered:startup.jobs} activityJobs={dashboardData?list:startup.jobs} now={now} revision={dashboardData?.version??refresh} activitySnapshot={activitySnapshot} openActivity={openActivity} open={(name,items)=>{choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});scope("Filtered");view(5);setNeedFull(true);}}/>
     </div>:!error&&<div className="loading" role="status" aria-label="Loading workspace"><div/><div/></div>}
     </CnsShell>;
   const {state,rights}=data,s=state.settings;
@@ -442,6 +450,7 @@ export default function CnsManagement(session:SessionProps){
       await save({op:"manual",rows});
     }catch(e){fail(message(e));}finally{wait(false);}
   }
+  const fieldCounts=exceptions?mismatchFieldCounts(ordered):[];
   const preview=tab===5?exportList:ordered;
   const pageSize=30,max=Math.max(0,Math.ceil(preview.length/pageSize)-1),p=Math.min(page,max),chunk=preview.slice(p*pageSize,(p+1)*pageSize);
   const visible=secondaryView?secondaryCols:regularCols,columns=secondaryView?setSecondaryCols:setRegularCols;
@@ -539,6 +548,7 @@ export default function CnsManagement(session:SessionProps){
           <strong>{title}</strong><span>{route}</span>
         </button>)}
       </div>}
+      {update&&canWrite&&<details className="panel cn-stack cn-batch-paste"><summary>Paste CNS entries from Excel</summary><p>Copy three columns: Trip No., CNS Number, CNS Date (DD-MMM-YYYY or YYYY-MM-DD). Paste only records in the current movement and filters. Entries become drafts; Save all still requires confirmation.</p><textarea rows={4} aria-label="Excel CNS entries" placeholder={"Trip No.\tCNS Number\tCNS Date"} value={batchPaste} onChange={event=>{setBatchPaste(event.target.value);setPasteMessage("");}}/><div className="cn-tools"><button className="outline" disabled={busy||!batchPaste.trim()} onClick={()=>{const result=parseCnsDrafts(batchPaste,ordered,drafts,istDay(now));if(result.errors.length){setPasteMessage(result.errors.join(" · "));return;}edit(previous=>({...previous,...result.drafts}));setBatchPaste("");setPasteMessage(Object.keys(result.drafts).length+" validated entries added to drafts.");}}>Apply to drafts</button><small role="status">{pasteMessage}</small></div></details>}
       {secondaryView&&<SecondaryTools compact {...data} save={save} locked={busy||!!Object.keys(drafts).length}/>}
       {tab===5&&mode==="All"?<div className="report-scope" role="status">Showing all active records for this report. <button className="link" onClick={()=>{scope("Filtered");go(0);}}>Restore filters</button></div>:<>
       {filterBar(true)}
@@ -582,6 +592,7 @@ export default function CnsManagement(session:SessionProps){
             <select aria-label="Export source" value={source} onChange={e=>pickSource(e.target.value as Source)}>{Object.entries(sourceNames).filter(([k])=>k!=="BULK").map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
             <SourceData key={source} source={source} state={state} save={save}/></details>
         </>}
+        {exceptions&&fieldCounts.length>0&&<section className="panel cn-stack"><h3>Mismatch field priorities</h3><p>Selected requirements by mismatched field. Choose a field to review it; no automatic approval is performed.</p><div className="cn-insight-buttons">{fieldCounts.map(({field,count})=><button key={field} className="outline" onClick={()=>{filter({...active,"Mismatch Field":[field]});setField("Mismatch Field");go(0);}}>{field} <strong>{count}</strong></button>)}{active["Mismatch Field"]?.length>0&&<button className="link" onClick={()=>{filter({...active,"Mismatch Field":[]});go(0);}}>Clear field selection</button>}</div></section>}
         <div className="panel flush cn-register">
         <div className="cn-record-tools">
           <strong>{preview.length.toLocaleString("en-IN")} {preview.length===1?"record":"records"}</strong>

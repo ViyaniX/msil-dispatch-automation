@@ -9,6 +9,7 @@ import "./productivity.css";
 import {api,hosted} from "./ui";
 import {displayDate,type Job} from "../lib/cns-model";
 import {groupBy} from "../lib/cns-engine";
+import {cnsAging} from "../lib/cns-workflow-insights";
 import {
   activityClock,activityWindow,creationActivity,dashboardCounts,dashboardErpVerdicts,dashboardMovements,percent,type ActivityPeriod,type ActivityRecord,
 } from "../lib/cns-dashboard-metrics";
@@ -151,7 +152,7 @@ function Priorities({counts,groups,open}:{counts:Counts;groups:Movements;open:Op
 
 type OpenActivity=(title:string,items:ActivityRecord[])=>void;
 export type ActivitySnapshot={key:string;rows:ActivityRecord[];checked:number};
-function Activity({jobs,open,now,revision,seed}:{jobs:Job[];open:OpenActivity;now:number;revision:number;seed?:ActivitySnapshot}){
+function Activity({jobs,open,now,revision,seed,onRecorded}:{jobs:Job[];open:OpenActivity;now:number;revision:number;seed?:ActivitySnapshot;onRecorded:(value:ActivitySnapshot)=>void}){
   const [table,setTable]=useState(false);
   const [period,setPeriod]=useState<ActivityPeriod>("Last 24h");
   const [remote,setRemote]=useState<ActivitySnapshot>();
@@ -169,7 +170,7 @@ function Activity({jobs,open,now,revision,seed}:{jobs:Job[];open:OpenActivity;no
       busy=true;
       try{
         const rows=await api<ActivityRecord[]>("workspace",{action:"cns",op:recorded?"recordedActivity":"creationActivity",from,to});
-        if(live){setRemote({key,rows,checked:Date.now()});setFailure(undefined);}
+        if(live){const snapshot={key,rows,checked:Date.now()};setRemote(snapshot);if(recorded)onRecorded(snapshot);setFailure(undefined); }
       }catch{if(live)setFailure({key,message:"Activity could not be refreshed."});}
       finally{busy=false;}
     }
@@ -178,7 +179,7 @@ function Activity({jobs,open,now,revision,seed}:{jobs:Job[];open:OpenActivity;no
     window.addEventListener("focus",refresh);
     document.addEventListener("visibilitychange",refresh);
     return ()=>{live=false;clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
-  },[from,to,key,retry,revision,recorded,seed]);
+  },[from,to,key,retry,revision,recorded,seed,onRecorded]);
   const current=remote?.key===key&&(!seed||seed.key!==key||remote.checked>=seed.checked)?remote:seed?.key===key?seed:undefined;
   const rows=hosted||recorded?current?.rows:jobs;
   const buckets=useMemo(()=>rows?creationActivity(rows,period,now):[],[rows,period,now]);
@@ -311,19 +312,46 @@ function Summary({counts,groups,open}:{counts:Counts;groups:Movements;open:OpenR
   </section>;
 }
 
+function ControlTower({counts,open,now,activitySnapshot}:{counts:Counts;open:OpenRecords;now:number;activitySnapshot?:ActivitySnapshot}){
+  const aging=useMemo(()=>cnsAging(counts.jobs,now,activitySnapshot?.rows),[counts.jobs,now,activitySnapshot]);
+  const measured=aging.onTime.length+aging.late.length;
+  const waiting=counts.unverified.filter(j=>!!j.cns&&!!j.created);
+  const flow=[
+    {label:"Ready to create",title:"Eligible pending CNS",items:counts.ready},
+    {label:"On hold",title:"Non Eligible CNS",items:aging.held},
+    {label:"Created · ERP pending / other",title:"CNS Created",items:waiting},
+    {label:"ERP mismatch",title:"ERP Mismatch",items:counts.exceptions},
+    {label:"ERP matched",title:"ERP Matched",items:counts.matched}
+  ];
+  return <section className="ci-pane cn-control-tower">
+    <h2><Layers3 size={18}/> CNS control tower</h2>
+    <div className="cn-tower-flow">{flow.map(item=><button key={item.label} disabled={!item.items.length} onClick={()=>open(item.title,item.items)}><small>{item.label}</small><strong>{number(item.items.length)}</strong></button>)}</div>
+    <div className="cn-sla-title"><h3>24-hour creation SLA</h3><small>Selected requirements · eligibility timestamp · IST</small></div>
+    <div className="cn-tower-flow cn-sla-totals">
+      <button disabled={!aging.within.length} onClick={()=>open("CNS aging · Pending CNS",aging.within)}><small>Within SLA · pending</small><strong>{number(aging.within.length)}</strong></button>
+      <button data-overdue="true" disabled={!aging.overdue.length} onClick={()=>open("CNS aging · Pending CNS",aging.overdue)}><small>Overdue · pending</small><strong>{number(aging.overdue.length)}</strong></button>
+      <div><small>Recorded within SLA</small><strong>{measured?rate(aging.onTime.length,measured):"—"}</strong><small>{measured?number(measured)+" measured last-24h records":"No measured records"}</small></div>
+    </div>
+    <div className="cn-aging-grid">{aging.buckets.map(b=><button key={b.label} disabled={!b.items.length} onClick={()=>open("CNS aging · "+b.label+" · Pending CNS",b.items)}><small>{b.label}</small><strong>{number(b.items.length)}</strong></button>)}</div>
+    <small>Recorded SLA uses available system audit times, not document dates. Missing eligibility times are not treated as overdue. ERP matched does not mean email delivered.</small>
+  </section>;
+}
 export default function Dashboard({jobs,activityJobs=jobs,open,openActivity,now,revision=0,activitySnapshot}:{jobs:Job[];activityJobs?:Job[];open:OpenRecords;openActivity:OpenActivity;now:number;revision?:number;activitySnapshot?:ActivitySnapshot}){
+  const [latestRecorded,setLatestRecorded]=useState<ActivitySnapshot>();
+  const slaSnapshot=latestRecorded&&latestRecorded.checked>(activitySnapshot?.checked??0)?latestRecorded:activitySnapshot;
   const counts=useMemo(()=>dashboardCounts(jobs),[jobs]);
   const groups=useMemo(()=>dashboardMovements(jobs),[jobs]);
   return <div className="cns-insight">
     <Performance counts={counts} open={open}/>
     <div className="ci-analysis">
-      <Activity jobs={activityJobs} open={openActivity} now={now} revision={revision} seed={activitySnapshot}/>
+      <Activity jobs={activityJobs} open={openActivity} now={now} revision={revision} seed={activitySnapshot} onRecorded={setLatestRecorded}/>
       <Priorities counts={counts} groups={groups} open={open}/>
     </div>
     <div className="ci-analysis">
       <MovementPerformance groups={groups} open={open}/>
       <Reconciliation counts={counts} open={open}/>
     </div>
+    <ControlTower counts={counts} open={open} now={now} activitySnapshot={slaSnapshot}/>
     <Summary counts={counts} groups={groups} open={open}/>
   </div>;
 }

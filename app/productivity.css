@@ -102,3 +102,14 @@
   .activity-metrics small{font-size:10px}
 }
 .ci-activity-live .activity-detail .activity-toggle{display:inline-flex;align-items:center;gap:5px}
+
+.cn-control-tower{display:grid;gap:1rem}
+.cn-tower-flow,.cn-aging-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:.55rem}
+.cn-tower-flow>button,.cn-tower-flow>div,.cn-aging-grid>button{background:transparent;border:1px solid var(--line,#d6e0e6);border-radius:8px;padding:.8rem;display:flex;flex-direction:column;align-items:flex-start;gap:.3rem;min-width:0;text-align:left;color:inherit}
+.cn-tower-flow strong,.cn-aging-grid strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.cn-tower-flow button:not(:disabled):hover,.cn-aging-grid button:not(:disabled):hover{border-color:#007b9b}
+.cn-tower-flow [data-overdue=true] strong{color:#b45309}
+.cn-sla-title{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:.4rem}
+.cn-sla-title h3{margin:0}
+.cn-sla-totals{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:680px){.cn-sla-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.cn-tower-flow,.cn-aging-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

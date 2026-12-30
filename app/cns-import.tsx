@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {CloudUpload,FileSpreadsheet,FileUp,FolderOpen,RefreshCw,X} from "lucide-react";
 import {SourceData} from "./cns-sources";
+import {recentImportQuality} from "../lib/cns-workflow-insights";
 import type {Snapshot} from "../lib/dispatch-history";
 import {exitLookup} from "../lib/history-exit";
 import {hosted} from "./ui";
@@ -64,6 +65,7 @@ export function ImportCentre({state,rights,save,monthlyOnly=false}:{state:State;
   const erp=source==="IMP-06";
   const noChanges=preview?.total===0&&!preview.log.conflicting&&!preview.log.rejected;
   const enabled=canImport(rights,source);
+  const quality=recentImportQuality(state.logs,source,name);
   useEffect(()=>{
     // A missed file drop must not navigate away from an import in progress.
     function preventOpen(event:DragEvent){
@@ -150,6 +152,7 @@ export function ImportCentre({state,rights,save,monthlyOnly=false}:{state:State;
         <div className="cn-tools"><label>Import source<select value={source} onChange={e=>{reset();choose(e.target.value as Source);}}>
           {Object.entries(sourceNames).filter(([k])=>k!=="BULK"&&(!monthlyOnly||k==="IMP-01"||k==="IMP-02")).map(([k,v])=><option value={k} key={k}>{k} · {v}{k==="IMP-01"?" (BID)":k==="IMP-02"?" (TVPB)":""}</option>)}</select></label>
         </div>
+        <div className="cn-import-quality" role="status"><strong>Source quality</strong><span>{quality.last?"Last saved import · "+new Date(quality.last.at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST · "+quality.last.status:"No saved import in recent history"}</span>{quality.last&&<small>{quality.last.rejected} invalid · {quality.last.conflicting} conflicts · {quality.last.duplicate} unchanged</small>}{quality.sameFile&&<small className="cn-quality-warning">Same filename appears in recent history. Verify this is the latest report; filename alone does not identify duplicate content.</small>}</div>
         {!enabled?<p>Import permission is required for this source. Contact an administrator.</p>:<>
           <input hidden aria-label="Select report" type="file" ref={picker} key={source} accept=".xls,.xlsx,.csv,.html,.htm"
             onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void read(f);}}/>
@@ -201,7 +204,7 @@ export function ImportCentre({state,rights,save,monthlyOnly=false}:{state:State;
               {!monthly&&<div><button className="outline" onClick={validate}>Preview import</button></div>}
             </>}
           </>}
-          {preview&&<div ref={review} className="cn-stack" aria-live="polite"><h3>Review before committing</h3><Counts log={preview.log}/>{monthly&&<ImportStats log={preview.log}/>}
+          {preview&&<div ref={review} className="cn-stack" aria-live="polite"><h3>Review before committing</h3><Counts log={preview.log}/><div className="cn-import-quality"><strong>{preview.log.rejected||preview.log.conflicting||preview.log.held?"Review required":"No invalid, conflicting or held rows reported"}</strong><small>{preview.log.rejected} invalid · {preview.log.conflicting} conflicts · {preview.log.held??0} held. Existing validation and commit rules apply.</small></div>{monthly&&<ImportStats log={preview.log}/>}
             {!!preview.proposals?.length&&<ErpPreview items={preview.proposals} log={preview.log}/>}
             {noChanges&&<p role="status">{preview.log.held?"No changes to save. Review the held entries above.":preview.log.duplicate?"No new or changed rows to save. Existing entries are unchanged.":"No matching rows to save. Check the selected source and trip numbers."}</p>}
             <details><summary>{preview.total} changes{preview.total>100?" · Showing first 100":""}</summary><div className="cn-issues">{preview.changes.map((c,i)=><details key={i}><summary>{c.entity} · {c.key} {c.entity==="job"?(c.after as Job).status:""}</summary>

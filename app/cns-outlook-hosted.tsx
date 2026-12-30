@@ -6,13 +6,24 @@ import {hosted,message} from "./ui";
 type Settings={enabled:boolean;ready:boolean;cloudQueue:boolean;autoReady:boolean;sender:string;to:string;cc:string;subject:string;version:number;status:string};
 export function HostedOutlook({revision,notify}:{revision:number;notify:(s:string)=>void}){
   const [config,set]=useState<Settings>(),[error,fail]=useState(""),[busy,wait]=useState(false);
+  const [checked,setChecked]=useState(0),[refresh,refreshStatus]=useState(0),[statusError,setStatusError]=useState("");
   useEffect(()=>{
-    let live=true;
-    request<Settings>({op:"outlookRead"}).then(value=>{
-      if(live)set(prev=>prev?{...prev,status:value.status,ready:value.ready,cloudQueue:value.cloudQueue,autoReady:value.autoReady}:value);
-    }).catch(e=>{if(live)fail(message(e));});
-    return ()=>{live=false;};
-  },[revision]);
+    if(busy)return;
+    let live=true,inFlight=false;
+    async function check(){
+      if(document.hidden||inFlight)return;
+      inFlight=true;
+      try{
+        const value=await request<Settings>({op:"outlookRead"});
+        if(live){set(prev=>prev?{...prev,status:value.status,ready:value.ready,cloudQueue:value.cloudQueue,autoReady:value.autoReady}:value);setChecked(Date.now());setStatusError("");}
+      }catch(e){if(live)setStatusError(message(e));}
+      finally{inFlight=false;}
+    }
+    void check();
+    const timer=setInterval(check,30000);
+    document.addEventListener("visibilitychange",check);
+    return ()=>{live=false;clearInterval(timer);document.removeEventListener("visibilitychange",check);};
+  },[revision,refresh,busy]);
   return <section className="panel cn-stack cn-mail-settings">
     <h3>Outlook email setup · Auto Mail {config?.enabled?"ON":"OFF"}</h3>
     {config&&<form className="cn-stack" onSubmit={async e=>{
@@ -36,12 +47,13 @@ export function HostedOutlook({revision,notify}:{revision:number;notify:(s:strin
         <label>Auto Mail<select name="enabled" defaultValue={config.enabled?"on":"off"}><option value="off">OFF</option><option value="on" disabled={!config.autoReady}>ON</option></select></label>
         <button disabled={busy||!config.ready} className="primary">Save Outlook settings</button>
       </div>
-      <p>Last submission · {config.status}</p>
+      <div className="cn-import-quality" aria-live="polite"><strong>Delivery monitoring</strong><span>Last submission · {config.status}</span><small>{checked?"Last checked "+new Date(checked).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" IST":"Checking status…"} · Queue submission is not proof of inbox delivery.</small><button type="button" className="outline" disabled={busy} onClick={()=>refreshStatus(n=>n+1)}>Refresh delivery status</button></div>
       <div className="cn-tools"><button type="button" className="outline" disabled={busy||!config.ready||!config.to} onClick={async()=>{
         if(!confirm("Send newly reportable CNS to saved recipients "+config.to+(config.cc?" (Cc "+config.cc+")":"")+"? Unsaved settings will not be used."))return;
         wait(true);fail("");try{const result=await request<{mailNotice?:string}>({op:"outlookSend",version:config.version});notify(result.mailNotice||"Check Outlook submission status.");set(await request<Settings>({op:"outlookRead"}));}catch(e){fail(message(e));}finally{wait(false);}
       }}>{busy?"Please wait…":"Send Mail Now"}</button><small>Manual sending works even when Auto Mail is OFF. Save recipients first. OneDrive sync and Outlook processing still take time; queued is not proof of delivery.</small></div>
     </form>}
+    {statusError&&<p role="status">Could not refresh delivery status. <button className="link" onClick={()=>refreshStatus(n=>n+1)}>Retry</button></p>}
     {error&&<p role="alert" className="error">{error}</p>}
   </section>;
 }

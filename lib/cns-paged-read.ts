@@ -23,6 +23,31 @@ export async function readWorkspaceMeta(rpc:Rpc):Promise<Meta>{
   return meta;
 }
 
+// A dashboard has no need for raw source rows or dispatch history. This
+// projection is never returned as a writable Workspace.
+export type DashboardRequirements={jobs:State["jobs"];settings:State["settings"];version:number;rights:Rights};
+export async function readHostedRequirements(rpc:Rpc,expectedActor:string,pageSize=PAGE):Promise<DashboardRequirements>{
+  if(!Number.isInteger(pageSize)||pageSize<PAGE||pageSize>3000)throw new Error("Invalid page size.");
+  const meta=await readWorkspaceMeta(rpc);
+  if(meta.rights.actor!==expectedActor)throw new Error("Workspace membership changed. Sign in again.");
+  const offsets=Array.from({length:Math.ceil(meta.counts.jobs/pageSize)},(_,i)=>i*pageSize);
+  const jobs:State["jobs"]=Object.create(null);
+  let next=0;
+  await Promise.all(Array.from({length:Math.min(3,offsets.length)},async()=>{
+    while(next<offsets.length){
+      const offset=offsets[next++];
+      const page=await rpc({section:"jobs",page_offset:offset,expected_version:meta.version}) as Page;
+      if(!page||page.version!==meta.version||!page.data||Object.keys(page.data).length!==Math.min(pageSize,meta.counts.jobs-offset))
+        throw new Error("Workspace changed during loading. Retry.");
+      Object.assign(jobs,page.data);
+    }
+  }));
+  const latest=await readWorkspaceMeta(rpc);
+  if(Object.keys(jobs).length!==meta.counts.jobs||latest.version!==meta.version||!sameRights(meta.rights,latest.rights)||latest.counts.jobs!==meta.counts.jobs)
+    throw new Error("Workspace changed during loading. Retry.");
+  return {jobs,settings:meta.settings??initial().settings,version:meta.version,rights:meta.rights};
+}
+
 export async function readHostedWorkspace(organization:string,rpc:Rpc,previous?:HostedWorkspace,parallel=3,expectedActor?:string,pageSize=PAGE):Promise<HostedWorkspace>{
   if(!Number.isInteger(pageSize)||pageSize<PAGE||pageSize>3000)throw new Error("Invalid page size.");
   const meta=await readWorkspaceMeta(rpc);

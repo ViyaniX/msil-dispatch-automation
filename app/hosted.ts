@@ -3,7 +3,7 @@ import { type Role, type Session } from "../lib/permissions";
 import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
 import {currentMonthIST,dateValid,type Job} from "../lib/cns-model";
 import {activityWindow,type ActivityRecord} from "../lib/cns-dashboard-metrics";
-import {readHostedWorkspace,readWorkspaceMeta,sameRights,applyExportAudit,type HostedWorkspace} from "../lib/cns-paged-read";
+import {readHostedWorkspace,readHostedRequirements,readWorkspaceMeta,sameRights,applyExportAudit,type HostedWorkspace} from "../lib/cns-paged-read";
 
 const organization = process.env.NEXT_PUBLIC_TLI_ORG_ID;
 let client: SupabaseClient | undefined;
@@ -134,6 +134,21 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
       if(preview)return {...preview,readyMs:performance.now()-flight.started};
     }
     return queryDashboard(active.user.id,input.monthStart,performance.now());
+  }
+  if(url==="workspace"&&input.action==="cns"&&input.op==="dashboardRead"){
+    const {data:{session:active}}=await connect().auth.getSession();
+    if(!active||!active.expires_at||active.expires_at*1000<=Date.now())throw new Error("Session ended.");
+    const missing=new Error("Fast dashboard read unavailable.");
+    const read=async(fast:boolean,params:{section:"meta"|"jobs"|"rows"|"work";page_offset?:number;expected_version?:number})=>{
+      const {data,error}=await connect().rpc(fast?"cns_read_page_fast":"cns_read_page",{organization,...params});
+      if(error){
+        if(fast&&params.section==="meta"&&["PGRST202","42883"].includes(error.code))throw missing;
+        throw new Error("Dashboard requirements could not be loaded. Retry.");
+      }
+      return data;
+    };
+    try{return await readHostedRequirements(params=>read(true,params),active.user.id,2500);}
+    catch(e){if(e!==missing)throw e;return readHostedRequirements(params=>read(false,params),active.user.id);}
   }
   if(url==="workspace"&&input.action==="cns"&&input.op==="recordedActivity"){
     const {data:{session:active}}=await connect().auth.getSession();

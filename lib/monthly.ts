@@ -1,4 +1,5 @@
 import {businessKey,dateValid,id,istDay,norm,type Evidence,type Fields,type Job,type State} from "./cns-model.ts";
+import {latestSob} from "./sob.ts";
 import type {Sheet} from "./cns-reports.ts";
 
 export type Meta={archiveRef?:string;recordedDispatch?:string;id:string;batch:string;period:string;version:number;confirmed:boolean;manual:boolean;
@@ -9,10 +10,11 @@ export type Review={kind:"review";id:string;key:string;batch:string;line:number;
 type Batch={kind:"batch";id:string;hash:string;period:string;source:string;file:string;actor:string;at:string;
   version:number;rolledBack?:string;count:number};
 export type Snapshot={kind:"sob";id:string;cluster:string;group:string;from:string;to:string;asOf:string;target:number;actual:number;
-  file:string;actor:string;at:string;version:number;approved:boolean};
+  file:string;actor:string;at:string;version:number;approved:boolean;sobPercent?:number;invoiced?:number;route?:string;scope?:"origin"|"group";reportedAttainment?:number};
+export type SobInput=Pick<Snapshot,"cluster"|"group"|"from"|"to"|"asOf"|"target"|"actual"|"file"|"sobPercent"|"invoiced"|"route"|"scope"|"reportedAttainment">;
 export type Ledger=Record<string,Batch|Review|Snapshot|import('./dispatch-cns.ts').CnsDecision>;
 export type Action={period?:string;selection?:{key:string;version:number}[];patch?:Fields;reviewId?:string;decision?:Decision;
-  value?:string;batch?:string;snapshot?:Pick<Snapshot,"cluster"|"group"|"from"|"to"|"asOf"|"target"|"actual"|"file">};
+  value?:string;batch?:string;snapshot?:SobInput;snapshots?:SobInput[]};
 export const isMonthly=(source:string)=>source==="IMP-01"||source==="IMP-02";
 export const clusterOf=(e:Evidence)=>e.source==="IMP-01"?"BID":"TVPB";
 export const validVin=(v:string)=>/^[A-Z0-9]{2,35}$/.test(id(v))&&!/^(?:NA|NULL|UNKNOWN|0+)$/.test(id(v));
@@ -72,14 +74,9 @@ export function totals(rows:RecordRow[]){
 }
 export const metrics={rows:"Rows",actual:"Confirmed CBUs",provisional:"Provisional",pending:"Pending confirmation",issued:"CNS confirmed",pendingCns:"CNS pending",missing:"Missing / invalid VIN",review:"Review"};
 export function official(entries:Snapshot[],from:string,to:string,asOf:string){
-  const groups=new Map<string,Snapshot>();
-  for(const v of entries){
-    if(!v.approved||v.from!==from||v.to!==to||v.asOf>asOf)continue;
-    const k=businessKey(v.cluster,v.group),old=groups.get(k);
-    if(!old||old.asOf<v.asOf||old.asOf===v.asOf&&old.version<v.version)groups.set(k,v);
-  }
-  if(!groups.size)return null;
-  const items=[...groups.values()],target=items.reduce((n,r)=>n+r.target,0),actual=items.reduce((n,r)=>n+r.actual,0);
+  const items=latestSob(entries.filter(v=>v.from===from&&v.to===to),from.slice(0,7),asOf);
+  if(!items.length)return null;
+  const target=items.reduce((n,r)=>n+r.target,0),actual=items.reduce((n,r)=>n+r.actual,0);
   return {target,actual,variance:actual-target,attainment:target?actual*100/target:null,groups:items.length};
 }
 export const columns={month:"Dispatch / provisional month",fy:"FY",cluster:"Origin",group:"Exclusive Group",subtype:"Subtype",trip:"Trip No",load:"Load No",vehicle:"Carrier No",vin:"VIN Number",dispatch:"Dispatch Date",invoice:"Invoice Date",status:"Dispatch status",confirmation:"Confirmation",actual:"Confirmed CBUs",cns:"CNS Number",created:"CNS Date(s)",cnsStatus:"CNS status",review:"Mismatch",dealer:"Dealer Name",city:"Destination City",billing:"Billing readiness",invoiceStatus:"Invoice status",engine:"Engine No",model:"Sales Model",production:"Production Model",consignee:"Consignee",consignor:"Consigner",remarks:"Remarks",freight:"TRIP FREIGHT",secondaryFreight:"SEC_TPT_FRET",delivery:"Delivery",exception:"Exception",edit:"Edit status",batch:"Batch",period:"Import period",file:"Source file",line:"Source row",version:"Version",createdBy:"Created by",updatedBy:"Updated by",createdAt:"Created at",updatedAt:"Updated at",organization:"Organization"};

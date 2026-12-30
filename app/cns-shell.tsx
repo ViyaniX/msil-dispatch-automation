@@ -14,6 +14,7 @@ const cnsPages=[
   {id:7,label:"CNS Email Reporting",Icon:Mail},
   {id:1,label:"CNS Data Import",Icon:FileUp},
   {id:6,label:"Dispatch Data",Icon:Table2},
+  {id:8,label:"Target vs Achievement",Icon:ChartNoAxesCombined},
 ];
 export type SessionProps={user:User;logout:()=>Promise<void>};
 export function CnsShell({user,logout,page,navigate,actions,children}:SessionProps&{page:number;navigate:(page:number)=>void;actions?:ReactNode;children:ReactNode}){

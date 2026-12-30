@@ -7,6 +7,7 @@ import type {Command,Rights} from "./cns-command.ts";
 import type {DispatchRecord} from "./types.ts";
 import {batchesOf,clusterOf,isMonthly,issuesOf,periodOf,sourceCode,validVin,type Meta} from "./monthly.ts";
 import {limits} from "./cns-limits.ts";
+import {monthPeriod,sameSob} from "./sob.ts";
 
 export class DispatchError extends Error{}
 function check(v:unknown,msg:string):asserts v{if(!v)throw new DispatchError(msg);}
@@ -245,11 +246,26 @@ export function dispatchCommand(s:State,cmd:Command,r:Rights,log:Log,now:number,
     b.rolledBack=at;log.updated=log.total=owned.length;
   }else if(action==="sob"){
     check(admin,"Access denied.");
-    const v=cmd.snapshot;
-    check(v&&["BID","TVPB"].includes(v.cluster)&&clean(v.group)&&clean(v.file)&&[v.from,v.to,v.asOf].every(dateValid)&&v.from<=v.asOf&&v.asOf<=v.to&&v.asOf<=istDay(now)&&Number.isFinite(v.target)&&v.target>=0&&Number.isSafeInteger(v.actual)&&v.actual>=0,"Check source, period, target and achieved CBUs.");
-    const token=uuid();
-    work[token]={kind:"sob",id:token,cluster:v.cluster,group:id(v.group),from:v.from,to:v.to,asOf:v.asOf,target:v.target,actual:v.actual,file:v.file,approved:true,actor,at,version};
-    log.inserted=log.total=1;
+    const items=cmd.snapshots??(cmd.snapshot?[cmd.snapshot]:[]);
+    check(Array.isArray(items)&&items.length>0&&items.length<=100,"Provide up to 100 SOB snapshots.");
+    const old=Object.values(work).filter(v=>v.kind==="sob"),seen=new Set<string>();
+    for(const v of items){
+      check(v&&["BID","TVPB"].includes(v.cluster)&&clean(v.group)&&clean(v.file)&&[v.from,v.to,v.asOf].every(dateValid)&&v.from<=v.asOf&&v.asOf<=v.to&&v.asOf<=istDay(now)&&Number.isFinite(v.target)&&v.target>=0&&Number.isSafeInteger(v.actual)&&v.actual>=0,"Check source, period, target and achieved CBUs.");
+      const period=monthPeriod(v.asOf);
+      check(period[0]===v.from&&period[1]===v.to,"Use the reporting calendar month.");
+      check(v.scope===undefined||v.scope==="group"||v.scope==="origin"&&v.group==="ALL"&&v.asOf===v.to,"Invalid snapshot scope.");
+      check(v.sobPercent===undefined||Number.isFinite(v.sobPercent)&&v.sobPercent>=0&&v.sobPercent<=100,"Invalid SOB percentage.");
+      check(v.invoiced===undefined||Number.isSafeInteger(v.invoiced)&&v.invoiced>=0,"Invalid invoiced quantity.");
+      check(v.reportedAttainment===undefined||Number.isFinite(v.reportedAttainment)&&v.reportedAttainment>=0,"Invalid attainment.");
+      if(v.route!==undefined)text(v.route);
+      const group=id(v.group),k=businessKey(v.cluster,group)+"|"+v.asOf+"|"+(v.scope||"group");
+      check(!seen.has(k),"Duplicate group and report date.");seen.add(k);log.total++;
+      if(old.some(o=>sameSob(o,{...v,group}))){log.duplicate++;continue;}
+      const token=uuid();
+      work[token]={kind:"sob",id:token,cluster:v.cluster,group,from:v.from,to:v.to,asOf:v.asOf,target:v.target,actual:v.actual,file:v.file,approved:true,actor,at,version,
+        ...(v.sobPercent!==undefined?{sobPercent:v.sobPercent}:{}),...(v.invoiced!==undefined?{invoiced:v.invoiced}:{}),...(v.route!==undefined?{route:v.route}:{}),...(v.scope?{scope:v.scope}:{}),...(v.reportedAttainment!==undefined?{reportedAttainment:v.reportedAttainment}:{})};
+      log.inserted++;
+    }
   }else throw new DispatchError("Unsupported dispatch action.");
   if(affected.size){
     const includes=(trip:string,origin:string)=>affected.has(businessKey(origin,trip));

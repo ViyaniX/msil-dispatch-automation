@@ -78,6 +78,21 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
         if(!response.ok)throw new Error("Workspace page failed.");
         return response.json();
       };
+      if(request.op==="sob"){
+        if(rights.role!=="Admin")throw new Invalid("Access denied.");
+        const meta=await readWorkspaceMeta(readPage);
+        if(!sameRights(meta.rights,rights)||request.version!==meta.version)throw new Invalid("Data changed. Refresh and preview again.");
+        const work:NonNullable<State["work"]>={};
+        for(let offset=0;offset<meta.counts.work;offset+=1000){
+          const page=await readPage({section:"work",page_offset:offset,expected_version:meta.version});
+          if(page.version!==meta.version||!page.data||Object.keys(page.data).length!==Math.min(1000,meta.counts.work-offset))throw new Invalid("Data changed. Refresh and preview again.");
+          for(const [k,v] of Object.entries(page.data))if((v as {kind?:string})?.kind==="sob")work[k]=v as NonNullable<State["work"]>[string];
+        }
+        const result=runCns({...initial(),organization,version:meta.version,work},request,rights,Date.now());
+        if(result.changes.some(c=>c.entity!=="dispatch"))throw new Error("Invalid SOB change.");
+        await rpc("cns_save",{rights,expected:meta.version,entry:result.log,changes:result.changes});
+        return reply({refresh:true,rights,log:result.log});
+      }
       if(request.op==="export"){
         // Auditing a download never reads or changes jobs, evidence or dispatch
         // work. Run the same validation and optimistic transaction on metadata.

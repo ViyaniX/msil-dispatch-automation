@@ -3,6 +3,7 @@ import {HistoryImport} from "./history-import";
 import {HistoricalDispatch} from "./historical-dispatch";
 import {hosted} from "./ui";
 
+import {SobDashboard} from "./sob-workspace";
 import {MonthlyWorkspace} from "./monthly-workspace";
 import {BatchList} from "./monthly-forms";
 
@@ -150,6 +151,7 @@ async function loadActivity():Promise<ActivitySnapshot>{
 }
 export default function CnsManagement(session:SessionProps){
   const [dispatchView,setDispatchView]=useState(8);
+  const [sobImport,setSobImport]=useState(false);
   const [staging,setStaging]=useState<"import"|"results"|null>(null);
   const [startup,setStartup]=useState<{jobs:Job[];month:string;queryMs:number;readyMs:number;activity?:ActivitySnapshot}>();
   const [needFull,setNeedFull]=useState(!hosted);
@@ -411,7 +413,7 @@ export default function CnsManagement(session:SessionProps){
   function navigate(i:number){
     if(i!==0&&!needFull)setNeedFull(true);
     if(i===0&&drill?.name.startsWith("CNS Created · ")){date(heads.indexOf("Dispatch Date"));setRange(undefined);}
-    setBulkOpen(false);setStaging(null);setDispatchView(8);setMovement("");
+    setSobImport(false);setBulkOpen(false);setStaging(null);setDispatchView(8);setMovement("");
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
     if(i===5){choose(exceptions?13:reportOptions[0]);scope("Filtered");}
   }
@@ -521,7 +523,7 @@ export default function CnsManagement(session:SessionProps){
     </div>}
     {notice&&!error&&<div className="prod-saved cn-popup" role="status">{notice}<button className="icon" aria-label="Dismiss notification" onClick={()=>notify("")}><X size={16}/></button></div>}
     {error&&<p role="alert" className="error">{error}</p>}
-    {tab===7?<section className="cn-stack">
+    {tab===8?<SobDashboard state={state} today={istDay(now)} goImport={()=>{navigate(1);setSobImport(true);}}/>:tab===7?<section className="cn-stack">
       <div className="panel cn-stack billing-reports"><h2>Billing reports</h2><p>Only newly created, ERP-matched CNS appear in the email. Both attachments include consolidated matched records and exclude freight amounts.</p>
       <div className="cn-tools"><strong>{list.filter(matchedForBilling).length} ERP-matched CNS</strong></div>
       <div className="cn-tools">{["Monthly","Financial Year"].map(period=><button key={period} className="outline" disabled={busy} onClick={async()=>{
@@ -540,7 +542,7 @@ export default function CnsManagement(session:SessionProps){
         <button className="outline" onClick={()=>setStaging("results")}>Reconcile staged files</button>
         <button className="outline" onClick={()=>setStaging("import")}>Add comparison files</button></>}
       <small>Comparison files stay separate until you preview and commit monthly rows.</small></div>}
-      {staging==="import"?<HistoryImport results={()=>setStaging("results")}/>:staging==="results"?<HistoricalDispatch state={state} imports={()=>setStaging("import")}/>:<><ImportCentre {...data} save={save} monthlyOnly/><BatchList {...data} save={save}/></>}</>:<MonthlyWorkspace {...data} tab={dispatchView} navigate={i=>i<6?navigate(i):setDispatchView(i)} save={save} today={istDay(now)}/>}</>:tab===1?<><ImportCentre {...data} save={save}/><SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details></>:<>
+      {staging==="import"?<HistoryImport results={()=>setStaging("results")}/>:staging==="results"?<HistoricalDispatch state={state} imports={()=>setStaging("import")}/>:<><ImportCentre {...data} save={save} monthlyOnly/><BatchList {...data} save={save}/></>}</>:<MonthlyWorkspace {...data} tab={dispatchView} navigate={i=>i<6?navigate(i):setDispatchView(i)} save={save} today={istDay(now)}/>}</>:tab===1?<><ImportCentre {...data} save={save} initialSob={sobImport}/><SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details></>:<>
       {update&&<div className="cn-movements" role="group" aria-label="CNS movement">
         {movements.map(({key,title,route})=><button key={key} aria-pressed={category===key}
           aria-label={title+" - "+route} className={category===key?"primary":"outline"}

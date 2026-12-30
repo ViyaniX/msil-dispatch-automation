@@ -228,7 +228,7 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
       if(error)throw new Error("Check your CNS permissions and database migration.");
       return data;
     }
-    if(process.env.NEXT_PUBLIC_CNS_BACKEND==="cloudflare" && input.op==="history"){
+    if(input.op==="sob"||process.env.NEXT_PUBLIC_CNS_BACKEND==="cloudflare" && input.op==="history"){
       const {data:{session:active}}=await connect().auth.getSession();
       if(!active)throw new Error("Session ended.");
       const response=await fetch("/api/cns",{
@@ -241,6 +241,7 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
         throw new Error("Cloudflare workspace unavailable. Check the Pages Function deployment.");
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||"Workspace request failed.");
+      if(result.refresh){try{return {...await loadState(),log:result.log};}catch{throw new Error("SOB changes saved. Refresh the workspace before importing again.");}}
       return result;
     }
     const {data,error}=await connect().functions.invoke("cns-workspace",{body:{organization,request:input}});

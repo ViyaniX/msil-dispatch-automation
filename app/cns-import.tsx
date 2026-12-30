@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {CloudUpload,FileSpreadsheet,FileUp,FolderOpen,RefreshCw,X} from "lucide-react";
+import {SobImport} from "./sob-workspace";
 import {SourceData} from "./cns-sources";
 import {recentImportQuality} from "../lib/cns-workflow-insights";
 import type {Snapshot} from "../lib/dispatch-history";
@@ -52,7 +53,8 @@ function Counts({log:l}:{log:Log}){
     {l.source==="IMP-06"&&<p>ERP reconciliation across saved CNS records · {l.matched} matched · {l.unmatched} unmatched</p>}
     {!!l.errors.length&&<details open><summary>{l.errors.length} issues</summary><div className="cn-issues">{l.errors.map((e,i)=><div key={i}>{e}</div>)}</div></details>}</div>;
 }
-export function ImportCentre({state,rights,save,monthlyOnly=false}:{state:State;rights:Rights;save:Save;monthlyOnly?:boolean}){
+export function ImportCentre({state,rights,save,monthlyOnly=false,initialSob=false}:{state:State;rights:Rights;save:Save;monthlyOnly?:boolean;initialSob?:boolean}){
+  const [sobMode,selectSob]=useState(initialSob);
   const [stagedRows,setStagedRows]=useState<{line:number;merged:string[]}[]>([]);
   const picker=useRef<HTMLInputElement>(null);
   const review=useRef<HTMLDivElement>(null);
@@ -149,9 +151,10 @@ export function ImportCentre({state,rights,save,monthlyOnly=false}:{state:State;
   return <>
     <section className="panel cn-stack"><div className="between cn-tools"><h3 className="cn-import-title"><FileUp/>Source reports</h3><small>First sheet · {limits.fileBytes/1048576} MB max</small></div>
       <fieldset disabled={!!busy} className="cn-stack">
-        <div className="cn-tools"><label>Import source<select value={source} onChange={e=>{reset();choose(e.target.value as Source);}}>
-          {Object.entries(sourceNames).filter(([k])=>k!=="BULK"&&(!monthlyOnly||k==="IMP-01"||k==="IMP-02")).map(([k,v])=><option value={k} key={k}>{k} · {v}{k==="IMP-01"?" (BID)":k==="IMP-02"?" (TVPB)":""}</option>)}</select></label>
+        <div className="cn-tools"><label>Import source<select value={sobMode?"SOB":source} onChange={e=>{reset();selectSob(e.target.value==="SOB");if(e.target.value!=="SOB")choose(e.target.value as Source);}}>
+          {Object.entries(sourceNames).filter(([k])=>k!=="BULK"&&(!monthlyOnly||k==="IMP-01"||k==="IMP-02")).map(([k,v])=><option value={k} key={k}>{k} · {v}{k==="IMP-01"?" (BID)":k==="IMP-02"?" (TVPB)":""}</option>)}<option value="SOB">SOB · Target vs Achievement</option></select></label>
         </div>
+        {sobMode?<SobImport state={state} save={save} admin={rights.role==="Admin"}/>:<>
         <div className="cn-import-quality" role="status"><strong>Source quality</strong><span>{quality.last?"Last saved import · "+new Date(quality.last.at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST · "+quality.last.status:"No saved import in recent history"}</span>{quality.last&&<small>{quality.last.rejected} invalid · {quality.last.conflicting} conflicts · {quality.last.duplicate} unchanged</small>}{quality.sameFile&&<small className="cn-quality-warning">Same filename appears in recent history. Verify this is the latest report; filename alone does not identify duplicate content.</small>}</div>
         {!enabled?<p>Import permission is required for this source. Contact an administrator.</p>:<>
           <input hidden aria-label="Select report" type="file" ref={picker} key={source} accept=".xls,.xlsx,.csv,.html,.htm"
@@ -214,11 +217,12 @@ export function ImportCentre({state,rights,save,monthlyOnly=false}:{state:State;
               wait("Committing…");try{await save({...preview.cmd,op:"commit"});reset();}catch(e){fail(message(e));}finally{wait("");}
             }}>Commit import</button></div></div>}
         </>}
+        </>}
       </fieldset>
       {busy&&<div role="status"><progress/> {busy}</div>}
       {error&&<p role="alert" className="error">{error}</p>}
     </section>
-    <SourceData key={source} state={state} save={save} source={source}/>
+    {!sobMode&&<SourceData key={source} state={state} save={save} source={source}/>}
   </>;
 }
 function Grants(){

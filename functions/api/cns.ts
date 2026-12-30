@@ -7,6 +7,6 @@ type Bindings={
 export function onRequest({request,env}:{request:Request;env:Bindings}){
   return workspaceRequest(request,{
     origin:env.TLI_ORIGIN,organization:env.NEXT_PUBLIC_TLI_ORG_ID,url:env.NEXT_PUBLIC_SUPABASE_URL,
-    publicKey:env.NEXT_PUBLIC_SUPABASE_ANON_KEY,secret:env.TLI_DB_SECRET
+    publicKey:env.NEXT_PUBLIC_SUPABASE_ANON_KEY,secret:env.TLI_DB_SECRET,paged:true
   });
 }

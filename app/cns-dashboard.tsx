@@ -154,10 +154,11 @@ function Activity({jobs,open,now,revision}:{jobs:Job[];open:OpenActivity;now:num
   const [table,setTable]=useState(false);
   const [period,setPeriod]=useState<ActivityPeriod>("Last 24h");
   const [remote,setRemote]=useState<{key:string;rows:ActivityRecord[];checked:number}>();
-  const [error,setError]=useState("");
+  const [failure,setFailure]=useState<{key:string;message:string}>();
   const [retry,setRetry]=useState(0);
   const {from,to}=activityWindow(period,now);
   const key=from+"|"+to;
+  const error=failure?.key===key?failure.message:"";
   useEffect(()=>{
     if(!hosted)return;
     let live=true,busy=false;
@@ -166,11 +167,10 @@ function Activity({jobs,open,now,revision}:{jobs:Job[];open:OpenActivity;now:num
       busy=true;
       try{
         const rows=await api<ActivityRecord[]>("workspace",{action:"cns",op:"creationActivity",from,to});
-        if(live){setRemote({key,rows,checked:Date.now()});setError("");}
-      }catch{if(live)setError("Activity could not be refreshed.");}
+        if(live){setRemote({key,rows,checked:Date.now()});setFailure(undefined);}
+      }catch{if(live)setFailure({key,message:"Activity could not be refreshed."});}
       finally{busy=false;}
     }
-    setError("");
     void refresh();
     const timer=setInterval(refresh,60000);
     window.addEventListener("focus",refresh);
@@ -199,7 +199,7 @@ function Activity({jobs,open,now,revision}:{jobs:Job[];open:OpenActivity;now:num
       </div>
     </div>
     <div className="activity-window"><span>{summary}</span><span>All dispatch dates</span></div>
-    {error&&<div className="activity-warning" role="status">{error} {rows&&"Showing last successful data. "}<button className="link" onClick={()=>setRetry(v=>v+1)}>Retry</button></div>}
+    {error&&<div className="activity-warning" role="status">{error} {rows&&"Showing last successful data. "}<button className="link" onClick={()=>{setFailure(undefined);setRetry(v=>v+1);}}>Retry</button></div>}
     {!rows?<div className="ci-empty" role="status"><Clock3 size={24}/><b>{error?"Creation activity unavailable":"Loading creation activity…"}</b></div>:<>
     <div className="activity-metrics">
       <div><small>Total created</small><strong>{number(primary+secondary)}</strong></div>

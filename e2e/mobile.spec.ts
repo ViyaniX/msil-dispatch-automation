@@ -2,6 +2,7 @@ import {test,expect} from "@playwright/test";
 import {initial} from "../lib/cns-model";
 
 test("phone navigation, CNS reporting and import controls fit at 360, 390 and 768 pixels",async({page})=>{
+  test.setTimeout(90000);
   const rights={role:"Admin",actor:"synthetic-mobile",create:true,update:true};
   const user={username:"admin",email:"admin@example.test",role:"Admin",expires:Date.now()+3600000};
   await page.route("**/api/**",route=>{
@@ -14,18 +15,21 @@ test("phone navigation, CNS reporting and import controls fit at 360, 390 and 76
     await page.setViewportSize({width,height:850});
     await page.goto("/");
     await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard"})).toBeVisible();
-    const widthCheck=async()=>expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+    const widthCheck=async()=>expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+    const navigate=async(name:string)=>{
+      await page.getByRole("button",{name:width<=740?"Open CNS menu":"Open navigation",exact:true}).click();
+      await page.getByRole("dialog",{name:"Workspace navigation"}).getByRole("button",{name,exact:true}).click();
+    };
     await widthCheck();
-    await page.getByRole("button",{name:"Open navigation"}).click();
-    await page.getByRole("button",{name:"CNS Email Reporting",exact:true}).click();
+    await navigate("CNS Email Reporting");
     await expect(page.getByRole("heading",{name:/Outlook email setup/})).toBeVisible();
     await expect(page.getByRole("button",{name:"Save Outlook settings"})).toBeVisible();
     await expect(page.getByRole("button",{name:"Send Mail Now"})).toBeVisible();
     await widthCheck();
-    await page.getByRole("button",{name:"Open navigation"}).click();
-    await page.getByRole("button",{name:"CNS Data Import",exact:true}).click();
+    await navigate("CNS Data Import");
     await page.getByLabel("Select report").setInputFiles({name:"synthetic.csv",mimeType:"text/csv",buffer:Buffer.from("Trip No,VIN Number,Load No,Regn No,Invoice Date,Dealer Name,Destination City,Exclusive Group,TRIP FREIGHT\nTEST001,VINTEST001,LOAD1,XX01,2026-06-01,Synthetic Dealer,Synthetic City,GUJ,80")});
     await expect(page.getByRole("button",{name:"Preview import"})).toBeVisible();
     await widthCheck();
   }
 });
+

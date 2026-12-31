@@ -675,3 +675,7 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 ## 31 December 2026 — CNS email signature
 
 - Added approved business signature to the shared CNS email HTML, preserving report tables, scope, attachments and recipient settings. Local Outlook and online Edge source use the same formatter. Tests assert signature presence once, valid contact links and continued freight exclusion. No message sent, database migration or automation change. Live Edge runtime must receive a signature-only release separately from the Pages frontend.
+
+### Restore original pre-truck-animation login — 31 Dec 2026
+- Restore login markup, styles, original static carrier image and shared motion implementation from production commit b8ab0ff; remove later truck scene assets. Authentication code unchanged. Retain current email signature removal, automation and business logic.
+- Restore responsive login regression with additional still-image assertions. Production release gated by verification.

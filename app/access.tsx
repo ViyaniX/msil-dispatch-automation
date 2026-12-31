@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ComponentType, type FormEvent } from "react";
 import { ArrowRight, CircleHelp, LoaderCircle, Eye, EyeOff, UserRound, KeyRound, LockKeyhole, Smartphone, ShieldCheck, Truck, UserPlus } from "lucide-react";
 import {CompanyLogo} from "./company-logo";
-import { LoginCarrierStatic } from "./login-carrier-static";
+import Image from "next/image";
+import carrier from "./carrier.png";
 import { normalizePhone, roles, type Account, type Session, type User } from "../lib/permissions";
 import { api, Dialog, hosted, message, ThemeButton, usePreference } from "./ui";
 import {useMotionRef,useMotionPress} from "./ui-motion";
@@ -81,8 +82,14 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
   if (user) return <Workspace key={user.email+"|"+user.role+"|"+user.expires} user={user} logout={logout}/>;
   if(hosted&&!session&&!error)return <div className="loading" role="status" aria-label="Checking access"><div/><div/></div>;
   return <div ref={entranceRef} className="shell entrance" data-theme={dark?"dark":"light"}>
-    <section className="welcome static-welcome" aria-label="TLI MSIL Digital">
-      <LoginCarrierStatic/>
+    <section className="welcome" aria-label="TLI MSIL Digital">
+      <Image className="carrier-scene" src={carrier} alt="Car carrier with the Transystem logo on the cab and Maruti Suzuki on the trailer" unoptimized loading="eager" fetchPriority="high"/>
+      <svg className="access-route" viewBox="0 0 480 340" fill="none" aria-hidden="true">
+        <path d="M38 0C38 119 345 26 345 155S174 247 174 340" stroke="currentColor" strokeDasharray="5 7"/>
+        {[[163,71],[345,155],[234,266]].map(([x,y])=><g key={x} transform={`translate(${x},${y})`}>
+          <circle r="13" fill="currentColor" opacity=".19"/><circle r="5" fill="currentColor"/>
+        </g>)}
+      </svg>
       <div className="welcome-copy" ref={welcomeRef}>
         <span className="access-kicker">CNS Management</span>
         <h1>TLI MSIL Digital</h1>
@@ -90,6 +97,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
       </div>
       <div className="welcome-footer">
         <Truck size={20}/> Transport code <strong>T335</strong>
+        <span className="road-mark" aria-hidden="true"><i/><i/><i/></span>
       </div>
     </section>
     <section className="login" aria-label="Account access">
@@ -311,5 +319,4 @@ export function Accounts({user}:{user:User}) {
     </div>
   </details>;
 }
-
 

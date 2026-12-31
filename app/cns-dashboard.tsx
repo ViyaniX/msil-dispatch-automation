@@ -6,6 +6,8 @@ import {
   Clock3, FileCheck2, Layers3, ListOrdered, ShieldCheck, Table2, TriangleAlert,
 } from "lucide-react";
 import "./productivity.css";
+import {ChartCanvas,type ChartFactory} from "./chart-canvas";
+import {countSeries,movementSeries} from "../lib/chart-model";
 import {api,hosted} from "./ui";
 import {displayDate,type Job} from "../lib/cns-model";
 import {groupBy} from "../lib/cns-engine";
@@ -35,6 +37,7 @@ const columns=[
 function Performance({counts,open}:{counts:Counts;open:OpenRecords}){
   const {jobs,created}=counts;
   const completion=percent(created.length,jobs.length);
+  const ring=useMemo<ChartFactory<"doughnut">>(()=>()=>({type:"doughnut",data:{labels:["Created","Remaining"],datasets:[{data:jobs.length?[created.length,jobs.length-created.length]:[0,1],backgroundColor:["#52e2c4","#ffffff30"],borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:"83%",events:[],plugins:{tooltip:{enabled:false}}}}),[jobs.length,created.length]);
   return <section className="productivity-stats" aria-label="CNS performance">
     <div className="ci-hero">
       <button className="ci-total" aria-label={"Total CNS Requirements "+number(jobs.length)}
@@ -45,11 +48,7 @@ function Performance({counts,open}:{counts:Counts;open:OpenRecords}){
       </button>
       <div className="cn-progress" role={jobs.length?"progressbar":undefined}
         aria-label={jobs.length?"CNS creation completion":undefined} aria-valuenow={jobs.length?completion:undefined}>
-        <svg viewBox="0 0 100 100" aria-hidden="true">
-          <circle cx="50" cy="50" r="45" stroke="#ffffff30"/>
-          {!!completion&&<circle cx="50" cy="50" r="45" pathLength={100} stroke="currentColor"
-            strokeDasharray={completion+" 100"} transform="rotate(-90 50 50)"/>}
-        </svg>
+        <ChartCanvas factory={ring} className="chartjs-ring" height={116} label="CNS completion ring" fallback={<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" stroke="#ffffff30"/>{!!completion&&<circle cx="50" cy="50" r="45" pathLength={100} stroke="currentColor" strokeDasharray={completion+" 100"} transform="rotate(-90 50 50)"/>}</svg>}/>
         <b>{rate(created.length,jobs.length)}</b><span>Completion</span>
       </div>
     </div>
@@ -72,6 +71,11 @@ function Performance({counts,open}:{counts:Counts;open:OpenRecords}){
 function MovementPerformance({groups,open}:{groups:Movements;open:OpenRecords}){
   const [movement,setMovement]=useState<typeof movements[number]>("All");
   const visible=groups.filter(g=>movement==="All"||(movement==="Secondary"?g.name==="Secondary":g.name!=="Secondary"));
+  const values=movementSeries(visible);
+  const factory:ChartFactory<"bar">=theme=>({type:"bar",data:{labels:visible.map(g=>g.name),datasets:[
+    {label:"Created",data:values.created,backgroundColor:theme.primary,borderRadius:3,maxBarThickness:22},
+    {label:"Pending",data:values.pending,backgroundColor:theme.pending,borderRadius:3,maxBarThickness:22}]},
+    options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{stacked:true,beginAtZero:true,grid:{color:theme.grid},ticks:{color:theme.muted,precision:0,maxTicksLimit:5}},y:{stacked:true,grid:{display:false},ticks:{color:theme.muted}}},onClick:(_e,items)=>{const hit=items[0];if(hit){const g=visible[hit.index],created=hit.datasetIndex===0,rows=created?g.created:g.pending;if(rows.length)open(g.name+" · "+(created?"CNS Created":"Pending CNS"),rows);}}}});
   return <section className="ci-pane ci-movements">
     <div className="ci-heading">
       <h2><Layers3 size={18}/> Movement performance</h2>
@@ -84,6 +88,7 @@ function MovementPerformance({groups,open}:{groups:Movements;open:OpenRecords}){
       <span><i className="ci-dot ci-pending"/>Pending</span>
       <span>Completion</span>
     </div>
+    <ChartCanvas factory={factory} label="CNS created and pending by movement" className="chartjs-movement" height={Math.max(110,visible.length*32+35)}/>
     <div className="ci-movement-rows">{visible.map(g=>
       <div className="ci-movement" key={g.name}>
         <button className="ci-movement-name" disabled={!g.jobs.length}
@@ -93,17 +98,9 @@ function MovementPerformance({groups,open}:{groups:Movements;open:OpenRecords}){
         </button>
         <div className="ci-movement-visual">
           <div className="ci-movement-count">
-            <span>{number(g.created.length)} created</span><span>{number(g.jobs.length)} total</span>
+            <span>{number(g.jobs.length)} total</span>
           </div>
-          <div className="ci-movement-track">
-            <div className="ci-movement-scale">
-              {([["CNS Created",g.created],["Pending CNS",g.pending]] as const).map(([label,items])=>
-                !!items.length&&<button key={label} className={label==="CNS Created"?"ci-created":"ci-pending"}
-                  style={{flex:items.length}} aria-label={g.name+" "+label+" "+items.length}
-                  title={g.name+" · "+label+" "+number(items.length)} onClick={()=>open(g.name+" · "+label,items)}/>
-              )}
-            </div>
-          </div>
+          <div className="chartjs-value-actions">{([["CNS Created",g.created],["Pending CNS",g.pending]] as const).map(([label,items])=><button key={label} disabled={!items.length} data-kind={label==="CNS Created"?"created":"pending"} aria-label={g.name+" "+label+" "+items.length} onClick={()=>open(g.name+" · "+label,items)}>{number(items.length)} {label==="CNS Created"?"created":"pending"}</button>)}</div>
         </div>
         <div className="ci-movement-percent">
           <b>{rate(g.created.length,g.jobs.length)}</b><small>{number(g.pending.length)} pending</small>
@@ -186,13 +183,17 @@ function Activity({jobs,open,now,revision,seed,onRecorded}:{jobs:Job[];open:Open
   const totals=buckets.map(b=>b.primary.length+b.secondary.length);
   const primary=buckets.reduce((sum,b)=>sum+b.primary.length,0);
   const secondary=buckets.reduce((sum,b)=>sum+b.secondary.length,0);
-  const peak=Math.max(1,...totals);
-  const steps=Math.min(4,peak);
-  const increment=Math.ceil(peak/steps);
+
   const labelRange=(b:typeof buckets[number])=>b.start!==undefined&&b.end!==undefined
     ?displayDate(b.date)+" "+activityClock(b.start)+" – "+displayDate(b.until)+" "+activityClock(b.end)
     :b.date===b.until?displayDate(b.date):displayDate(b.date)+" – "+displayDate(b.until);
   const openBucket=(b:typeof buckets[number])=>open("CNS Created · "+labelRange(b),[...b.primary,...b.secondary]);
+  const bucketName=(b:typeof buckets[number])=>b.start!==undefined?activityClock(b.start):period==="Monthly"?displayDate(b.date).slice(3,6):displayDate(b.date).slice(0,6);
+  const values=countSeries(buckets);
+  const factory:ChartFactory<"bar">=theme=>({type:"bar",data:{labels:buckets.map(bucketName),datasets:[
+    {label:"Primary",data:values.primary,backgroundColor:theme.primary,borderRadius:3,maxBarThickness:30},
+    {label:"Secondary",data:values.secondary,backgroundColor:theme.secondary,borderRadius:3,maxBarThickness:30}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},scales:{x:{stacked:true,grid:{display:false},ticks:{color:theme.muted,autoSkip:true,maxRotation:0}},y:{stacked:true,beginAtZero:true,grid:{color:theme.grid},ticks:{color:theme.muted,precision:0,maxTicksLimit:5}}},plugins:{tooltip:{callbacks:{title:items=>items.length?labelRange(buckets[items[0].dataIndex]):"",footer:items=>items.length?"Total: "+number(totals[items[0].dataIndex]):""}}},onClick:(_e,items)=>{const i=items[0]?.index;if(i!==undefined&&totals[i])openBucket(buckets[i]);}}});
   const summary=period==="Last 24h"?"Recorded in system · Last 24h · IST":displayDate(from)+" – "+displayDate(to)+" · IST";
   return <section className="ci-pane ci-activity ci-activity-live">
     <div className="ci-heading">
@@ -226,32 +227,9 @@ function Activity({jobs,open,now,revision,seed,onRecorded}:{jobs:Job[];open:Open
         </tr>)}</tbody>
       </table>
     </div>:<>
-      <div className="ci-activity-chart" role="group" aria-label="CNS creation activity chart" data-period={period}>
-        <div className="ci-axis" aria-hidden="true">
-          {Array.from({length:steps+1},(_,i)=><span key={i}>{number((steps-i)*increment)}</span>)}
-        </div>
-        <div className="ci-columns" style={{backgroundSize:"100% "+100/steps+"%"}}>
-          {buckets.map((b,i)=>{
-            const day=displayDate(b.date);
-            const label=b.start!==undefined?activityClock(b.start):period==="Monthly"?day.slice(3,6):day.slice(0,6);
-            const range=labelRange(b);
-            return <div className="ci-activity-col" key={b.id} data-latest={i===buckets.length-1}>
-              <button className="ci-activity-hit" disabled={!totals[i]}
-                aria-label={range+", "+totals[i]+" created, "+b.primary.length+" primary, "+b.secondary.length+" secondary"}
-                onClick={()=>openBucket(b)}>
-                <span className="ci-activity-stack" style={{height:totals[i]/(steps*increment)*100+"%"}}>
-                  <i className="ci-secondary" style={{flex:b.secondary.length}}/>
-                  <i className="ci-primary" style={{flex:b.primary.length}}/>
-                </span>
-                {!!totals[i]&&<span className="activity-bar-value" style={{bottom:totals[i]/(steps*increment)*100+"%"}}>{number(totals[i])}</span>}
-              </button>
-              <span className="ci-tooltip" aria-hidden="true"><b>{range}</b>
-                <span>Primary {number(b.primary.length)} · Secondary {number(b.secondary.length)}</span>
-              </span>
-              <small data-major={i===0||i===Math.floor(buckets.length/2)||i===buckets.length-1}>{label}</small>
-            </div>;
-          })}
-        </div>
+      <div role="group" aria-label="CNS creation activity chart" data-period={period}>
+        <ChartCanvas factory={factory} label="CNS creation activity stacked chart" className="chartjs-activity" height={224}/>
+        <div className="chartjs-activity-chips" aria-label="Select creation period">{buckets.map((b,i)=><button key={b.id} disabled={!totals[i]} aria-label={labelRange(b)+", "+totals[i]+" created, "+b.primary.length+" primary, "+b.secondary.length+" secondary"} onClick={()=>openBucket(b)}>{bucketName(b)} · {number(totals[i])}</button>)}</div>
       </div>
       {!primary&&!secondary&&<div className="activity-zero" role="status">{recorded?"No new CNS saved through ERP Query import or manual update in the last 24 hours.":"No CNS with recorded creation dates in this period."}</div>}
     </>}
@@ -262,13 +240,11 @@ function Activity({jobs,open,now,revision,seed,onRecorded}:{jobs:Job[];open:Open
 function Reconciliation({counts,open}:{counts:Counts;open:OpenRecords}){
   const total=counts.jobs.length;
   const statuses=dashboardErpVerdicts(counts);
+  const factory:ChartFactory<"doughnut">=theme=>({type:"doughnut",data:{labels:statuses.map(s=>s.label),datasets:[{data:statuses.map(s=>s.items.length),backgroundColor:statuses.map(s=>s.tone==="matched"?theme.secondary:s.tone==="exceptions"?theme.alert:theme.muted),borderWidth:2,borderColor:theme.panel}]},options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:"68%",onClick:(_e,items)=>{const i=items[0]?.index;if(i!==undefined&&statuses[i].items.length)open(statuses[i].label,statuses[i].items);}}});
   return <section className="ci-pane ci-reconciliation">
     <h2><ShieldCheck size={18}/> ERP reconciliation</h2>
     <div className="ci-recon-rate"><strong>{rate(counts.matched.length,total)}</strong> matched</div>
-    <div className="ci-recon-track" aria-hidden="true">
-      {statuses.map(s=><i key={s.label} data-key={s.tone} style={{flex:s.items.length}}
-        title={s.label+" · "+number(s.items.length)}/>)}
-    </div>
+    {total>0&&<ChartCanvas factory={factory} label="ERP reconciliation status distribution" className="chartjs-erp" height={132}/>}
     <div className="ci-recon-rows">{statuses.map(s=>
       <button key={s.label} data-key={s.tone} disabled={!s.items.length} onClick={()=>open(s.label,s.items)}>
         <i className="ci-dot"/><span>{s.label}</span><small>{rate(s.items.length,total)}</small><b>{number(s.items.length)}</b>
@@ -355,3 +331,4 @@ export default function Dashboard({jobs,activityJobs=jobs,open,openActivity,now,
     <Summary counts={counts} groups={groups} open={open}/>
   </div>;
 }
+

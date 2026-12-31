@@ -1,0 +1,33 @@
+.chartjs-wrap{display:grid;grid-template-columns:minmax(0,1fr);position:relative;min-width:0;max-width:100%;isolation:isolate}
+.chartjs-layer,.chartjs-fallback{grid-area:1/1;min-width:0}
+.chartjs-layer{position:relative;width:100%}
+.chartjs-layer canvas{display:block;max-width:100%}
+.chartjs-wrap:not([data-chart-state=ready]) .chartjs-layer{visibility:hidden;pointer-events:none}
+.chartjs-loading{display:grid;place-items:center;height:100%;min-height:75px;color:var(--muted);font-size:12px}
+.chartjs-wrap[data-chart-state=ready] .chartjs-fallback{display:none}
+.chartjs-ring{position:absolute;inset:0;pointer-events:none}
+.chartjs-ring .chartjs-layer{height:100%!important}
+.cn-progress .chartjs-ring .chartjs-layer canvas{width:100%!important;height:100%!important}
+.cn-progress>b,.cn-progress>span{z-index:1}
+@container cnsi (max-width:580px){.cn-progress .chartjs-ring{display:none}}
+.chartjs-movement{margin-top:1px}
+.chartjs-movement .chartjs-loading{min-height:90px}
+.chartjs-erp{width:100%;max-width:190px;justify-self:center;align-self:center}
+.chartjs-activity .chartjs-layer{height:224px!important}
+.chartjs-sob .chartjs-layer{height:270px!important}
+.chartjs-sob-movement .chartjs-layer{height:135px!important}
+.chartjs-activity-chips{display:flex;gap:5px;overflow:auto;scrollbar-width:thin;padding:1px 1px 4px}
+.chartjs-activity-chips button{flex:0 0 auto;min-width:40px;min-height:30px;border:1px solid var(--line);border-radius:5px;font-size:10px;padding:4px 6px;color:var(--muted)}
+.chartjs-activity-chips button:enabled:hover,.chartjs-activity-chips button:focus-visible{background:var(--tint);color:var(--ink)}
+.chartjs-sob-months{display:flex;gap:4px;overflow:auto;scrollbar-width:thin;padding:2px 1px}
+.chartjs-sob-months button{flex:1 0 auto;min-width:44px;min-height:32px;border:1px solid var(--line);border-radius:5px;font-size:11px;color:var(--muted);padding:4px 6px}
+.chartjs-sob-months button[aria-pressed=true]{background:var(--tint);color:var(--ink);border-color:color-mix(in srgb,var(--blue) 35%,var(--line))}
+.chartjs-sob-months button:focus-visible,.chartjs-sob-months button:hover{color:var(--ink);border-color:var(--blue)}
+.chartjs-sob-months button small{display:block;font-size:9px;font-variant-numeric:tabular-nums}
+.chartjs-value-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chartjs-value-actions button{font-size:11px;font-weight:630;padding:3px 6px;border:1px solid var(--line);border-radius:5px;min-height:26px}
+.chartjs-value-actions button:enabled:hover{background:var(--tint)}
+.chartjs-value-actions button[data-kind=created]{color:var(--good)}
+.chartjs-value-actions button[data-kind=pending]{color:var(--amber)}
+@media(max-width:640px){.chartjs-sob .chartjs-layer{height:220px!important}.chartjs-activity .chartjs-layer{height:195px!important}.chartjs-erp{max-width:150px}.chartjs-activity-chips button,.chartjs-sob-months button{min-height:40px}}
+@media print{.chartjs-activity-chips,.chartjs-sob-months{display:none}}

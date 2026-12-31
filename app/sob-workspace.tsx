@@ -8,8 +8,10 @@ import {istDay,type State} from "../lib/cns-model";
 import type {Save} from "./cns-import";
 import {message} from "./ui";
 import {buildSobView,performance,ratio,sobFiscalMonths,sobFiscalYear,sobQuarterNumber,type SobPeriod} from "../lib/sob-view";
-import {sobChartAxis,sobChartValues,chartPosition,type SobChartMode} from "../lib/sob-chart";
+import {sobChartAxis,type SobChartMode} from "../lib/sob-chart";
 import "./sob.css";
+import {ChartCanvas,type ChartFactory} from "./chart-canvas";
+import {sobChartSeries} from "../lib/chart-model";
 const fmt=(n:number)=>n.toLocaleString("en-IN",{maximumFractionDigits:3});
 const pct=(n:number|undefined)=>n===undefined?"—":fmt(n)+"%";
 const rate=(n:number|undefined)=>n===undefined?"—":n.toLocaleString("en-IN",{maximumFractionDigits:1})+"%";
@@ -75,8 +77,23 @@ function Trend({view,selectMonth,year}:{view:DashboardView;selectMonth:(m:string
   const axis=useMemo(()=>sobChartAxis(view.monthly,mode),[view.monthly,mode]);
   const focus=view.monthly.find(m=>m.m===hover)||view.selected.filter(m=>m.reports).at(-1)||view.monthly.filter(m=>m.reports).at(-1);
   const unit=mode==="attainment"?"%":"CBUs";
-  const zero=chartPosition(0,axis);
-  const targetMark=mode==="attainment"?chartPosition(100,axis):undefined;
+  const factory=useMemo<ChartFactory<"bar"|"line">>(()=>theme=>{
+    const series=sobChartSeries(view.monthly,mode);
+    const colors=view.monthly.map(m=>m.actual<m.target?theme.alert:theme.actual);
+    return {type:mode==="attainment"?"line":"bar",data:{labels:view.monthly.map(m=>monthShort(m.m)),datasets:mode==="volume"?[
+      {type:"bar",label:"Target",data:series.target,backgroundColor:theme.target,borderRadius:4,maxBarThickness:30},
+      {type:"bar",label:"Achievement",data:series.actual,backgroundColor:theme.actual,borderRadius:4,maxBarThickness:30}
+    ]:mode==="attainment"?[
+      {type:"line",label:"Achievement %",data:series.value,borderColor:theme.actual,pointBackgroundColor:colors,pointBorderColor:colors,pointRadius:4,tension:.2,spanGaps:false},
+      {type:"line",label:"100% target",data:series.reference,borderColor:theme.muted,borderDash:[5,4],pointRadius:0,borderWidth:1}
+    ]:[{type:"bar",label:"Variance",data:series.value,backgroundColor:colors,borderRadius:4,maxBarThickness:38}]},
+      options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},
+        scales:{x:{offset:true,grid:{display:false},ticks:{color:theme.muted,maxRotation:0,autoSkip:true}},y:{min:axis.min,max:axis.max,grid:{color:theme.grid},ticks:{color:theme.muted,callback:v=>chartValue(Number(v))+(mode==="attainment"?"%":"")}}},
+        plugins:{tooltip:{callbacks:{title:items=>items.length?monthText(view.monthly[items[0].dataIndex].m):"",label:item=>item.dataset.label+": "+(item.parsed.y===null?"Not imported":chartValue(item.parsed.y)+(mode==="attainment"?"%":" CBUs"))}}},
+        onHover:(_event,items)=>setHover(items.length?view.monthly[items[0].index].m:""),
+        onClick:(_event,items)=>{if(items.length)selectMonth(view.monthly[items[0].index].m);}},
+      plugins:[{id:"selectedPeriod",beforeDatasetsDraw(chart){const x=chart.scales.x,{top,bottom,left,right}=chart.chartArea;const width=(right-left)/view.monthly.length;chart.ctx.save();chart.ctx.fillStyle=theme.selection;view.monthly.forEach((m,i)=>{if(m.selected)chart.ctx.fillRect(x.getPixelForValue(i)-width/2,top,width,bottom-top);});chart.ctx.restore();}}]};
+  },[view.monthly,axis,mode,selectMonth]);
   return <section className="panel sob-panel sob-trend" aria-label="Monthly performance chart">
     <div className="sob-section-head"><div><h3>Monthly performance trend</h3><small>FY {fyName(year)} · latest approved cumulative MSIL snapshot per month</small></div>
       <div className="sob-segment sob-chart-mode" aria-label="Chart measure">{([["volume","Volume"],["attainment","Achievement %"],["variance","Variance"]] as const).map(([key,name])=><button type="button" key={key} aria-pressed={mode===key} onClick={()=>setMode(key)}>{name}</button>)}</div>
@@ -90,27 +107,9 @@ function Trend({view,selectMonth,year}:{view:DashboardView;selectMonth:(m:string
     <div className="sob-chart-heading"><span className="sob-axis-unit">{unit}</span>
       <div className="sob-legend">{mode==="volume"?<><span><i className="sob-target-dot"/>Target</span><span><i className="sob-actual-dot"/>Achievement</span></>:<><span><i className="sob-actual-dot"/>{mode==="variance"?"Excess / met":"Target met"}</span><span><i className="sob-short-dot"/>Below target</span>{mode==="attainment"&&<span><i className="sob-reference-dot"/>100% target</span>}</>}</div>
     </div>
-    {view.monthly.length===0?<div className="sob-empty">No reporting months are available before the selected cutoff.</div>:<div className="sob-chart-frame">
-      <div className="sob-chart-axis" aria-hidden="true">{axis.ticks.map(t=><span key={t} style={{bottom:chartPosition(t,axis)+"%"}}>{chartValue(t)}{mode==="attainment"?"%":""}</span>)}</div>
-      <div className="sob-chart-scroll"><div className="sob-chart" style={{gridTemplateColumns:"repeat("+view.monthly.length+",minmax(65px,1fr))"}}>
-        {view.monthly.map(m=>{
-          const values=sobChartValues(m,mode);
-          return <button type="button" key={m.m} className="sob-chart-month" aria-pressed={m.selected} aria-label={monthText(m.m)+": "+(m.reports?"target "+fmt(m.target)+", achievement "+fmt(m.actual):"no official SOB import")+". Select month"} title={monthText(m.m)+(m.reports?" · Target "+fmt(m.target)+" · Achievement "+fmt(m.actual)+" · "+rate(ratio(m.target,m.actual)):" · Not imported")}
-            onMouseEnter={()=>setHover(m.m)} onMouseLeave={()=>setHover("")} onFocus={()=>setHover(m.m)} onBlur={()=>setHover("")} onClick={()=>selectMonth(m.m)}>
-            <div className="sob-chart-bars" aria-hidden="true">
-              {axis.ticks.map(t=><i key={t} className={"sob-gridline"+(t===0?" sob-zero-line":"")} style={{bottom:chartPosition(t,axis)+"%"}}/>)}
-              {targetMark!==undefined&&<i className="sob-reference-line" style={{bottom:targetMark+"%"}}/>}
-              {values.length?values.map((v,i)=>{
-                const position=chartPosition(v,axis),height=Math.abs(position-zero);
-                const color=mode==="volume"?(i===0?"sob-target-bar":"sob-actual-bar"):m.actual<m.target?"sob-short-bar":"sob-actual-bar";
-                return <i key={i} className={"sob-bar "+color+(v<0?" sob-bar-negative":"")} style={{bottom:Math.min(position,zero)+"%",height:height+"%",left:mode==="volume"?(i===0?"20%":"52%"):"29%",width:mode==="volume"?"27%":"42%"}}/>;
-              }):<span className="sob-chart-missing">{m.reports?"N/A":"—"}</span>}
-            </div>
-            <span className="sob-chart-label">{monthShort(m.m)}</span>
-            <div className="sob-chart-values">{mode==="volume"?<><span>{m.reports?chartValue(m.target):"—"}</span><strong>{m.reports?chartValue(m.actual):"—"}</strong></>:<strong>{mode==="attainment"?(m.reports?rate(ratio(m.target,m.actual)):"—"):(m.reports?signed(m.actual-m.target):"—")}</strong>}</div>
-          </button>;
-        })}
-      </div></div>
+    {view.monthly.length===0?<div className="sob-empty">No reporting months are available before the selected cutoff.</div>:<div>
+      <ChartCanvas factory={factory} label="Monthly SOB performance chart" className="chartjs-sob" height={270}/>
+      <div className="chartjs-sob-months" aria-label="Select reporting month">{view.monthly.map(m=><button type="button" key={m.m} aria-pressed={m.selected} aria-label={monthText(m.m)+": "+(m.reports?"target "+fmt(m.target)+", achievement "+fmt(m.actual):"no official SOB import")+". Select month"} onMouseEnter={()=>setHover(m.m)} onMouseLeave={()=>setHover("")} onFocus={()=>setHover(m.m)} onBlur={()=>setHover("")} onClick={()=>selectMonth(m.m)}>{monthShort(m.m)}<small>{m.reports?mode==="attainment"?rate(ratio(m.target,m.actual)):mode==="variance"?signed(m.actual-m.target):fmt(m.actual):"—"}</small></button>)}</div>
     </div>}
     <div className="sob-note"><span>Hover or focus to inspect; select a month to drill down.</span><span>Highlighted months = selected period. Missing report ≠ zero.</span></div>
   </section>;
@@ -132,7 +131,10 @@ export function SobDashboard({snapshots:all,today,goImport}:{snapshots:Snapshot[
   const view=useMemo(()=>buildSobView(all,[],{month,period,origin,group,asOf}),[all,month,period,origin,group,asOf]);
   const total=view.totals,hasReports=total.reports>0,variance=total.actual-total.target,attainment=ratio(total.target,total.actual);
   const coverage=view.coverage;
-  const movementMax=Math.max(1,...view.origins.flatMap(r=>[r.target,r.actual]));
+  const movementChart=useMemo<ChartFactory<"bar">>(()=>theme=>({type:"bar",data:{labels:view.origins.map(r=>r.cluster),datasets:[
+    {label:"Target",data:view.origins.map(r=>r.reports?r.target:null),backgroundColor:theme.target,borderRadius:4,maxBarThickness:20},
+    {label:"Achievement",data:view.origins.map(r=>r.reports?r.actual:null),backgroundColor:theme.actual,borderRadius:4,maxBarThickness:20}]},
+    options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},scales:{x:{beginAtZero:true,grid:{color:theme.grid},ticks:{color:theme.muted,maxTicksLimit:5}},y:{grid:{display:false},ticks:{color:theme.muted}}}}}),[view.origins]);
   const periodName=period==="month"?monthText(month):period==="quarter"?"FY "+fyName(year)+" · Q"+sobQuarterNumber(month):"FY "+fyName(year)+" · through "+monthText(month);
   const detailRows=useMemo(()=>{
     const term=detailSearch.trim().toLowerCase();
@@ -187,9 +189,9 @@ export function SobDashboard({snapshots:all,today,goImport}:{snapshots:Snapshot[
     <div className="sob-overview-grid">
       <Trend view={view} selectMonth={selectMonth} year={year}/>
       <section className="panel sob-panel"><div className="sob-section-head"><div><h3>Movement comparison</h3><small>Selected period · official MSIL performance · shared scale</small></div></div>
-        {view.origins.length===0?<div className="sob-empty">No movement matches these filters.</div>:<div className="sob-movement-list">{view.origins.map(r=><div className="sob-movement-card" key={r.cluster}><div className="sob-movement-head"><strong>{originName(r.cluster)}</strong><Coverage covered={r.covered} expected={r.expected}/></div>
+        {view.origins.length===0?<div className="sob-empty">No movement matches these filters.</div>:<div className="sob-movement-list"><ChartCanvas label="SOB target and achievement by movement" factory={movementChart} className="chartjs-sob-movement" height={135}/>{view.origins.map(r=><div className="sob-movement-card" key={r.cluster}><div className="sob-movement-head"><strong>{originName(r.cluster)}</strong><Coverage covered={r.covered} expected={r.expected}/></div>
           <div className="sob-movement-values"><div><small>Target</small><b>{r.reports?fmt(r.target):"—"}</b></div><div><small>Achievement</small><b>{r.reports?fmt(r.actual):"—"}</b></div><div><small>Attainment</small>{r.reports?<Performance target={r.target} actual={r.actual}/>:"—"}</div></div>
-          <div className="sob-movement-scale" aria-hidden="true"><div className="sob-mini-track"><i className="sob-target-bar" style={{width:(r.reports?r.target/movementMax*100:0)+"%"}}/></div><div className="sob-mini-track"><i className="sob-actual-bar" style={{width:(r.reports?r.actual/movementMax*100:0)+"%"}}/></div></div>
+
           </div>)}</div>}
       </section>
     </div>

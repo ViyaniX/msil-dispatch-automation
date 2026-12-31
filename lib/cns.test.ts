@@ -80,7 +80,7 @@ it("sends new CNS once and attaches freight-free monthly and fiscal reports",asy
       for(const name of book.SheetNames.slice(1)){
         const [header]=XLSX.utils.sheet_to_json<string[]>(book.Sheets[name],{header:1});
         expect(header.slice(3,6)).toEqual(["Consignor Name","Consignee Name","Consignee Address"]);
-        expect(header.join(" ")).not.toMatch(/TCS/i);
+        expect(header).toContain("TCS No");
         if(name!=="1069")expect(header.join(" ")).not.toMatch(/SEC_TPT|Secondary transporter evidence/);
         if(name==="1069")expect(header).toEqual(expect.arrayContaining(["SEC_TPT_CODE","SEC_TPTR_NAME"]));
       }
@@ -467,7 +467,7 @@ it.each(["TVPB","TVPN"])("BID to %s keeps 1070 and 1069 Primary without POD",yar
   expect(pick(17,active(a),a.settings)).toEqual([]);
   expect(sheets(19,active(a),a).slice(-2).map(x=>x.rows.length)).toEqual([1,0]);
   const own=submit(p,report,[{...f,onward:"T335"}]).state;
-  expect(active(own)).toHaveLength(1);expect(first(own).leg).toMatch(/business review/);
+  expect(active(own)).toHaveLength(2);expect(active(own)[1]).toMatchObject({code:"1069",kind:"TLI second leg",vehicle:"BB",load:"A"});
   expect(active(submit(p,report,[{...f,secondVehicle:""}]).state)[1].status).toBe("Awaiting Second Leg");
 });
 it("TVPB joins secondary freight and flags missing, ambiguous and unapproved TPT",()=>{
@@ -510,7 +510,7 @@ it("previews, fills and reconciles all four movements in one ERP import without 
   st=submit(st,"IMP-02",[{...direct,trip:"03",vin:"v3"}]).state;
   st=submit(st,"IMP-05",[{trip:"03",trans:"Partner",secondDate:direct.invoice,secondaryGrossFreight:"10"}]).state;
   const rows=active(st).map((j,i)=>({...erp,trip:j.trip,code:j.code,consignee:j.consignee,address:j.address,consignor:j.secondaryInfo?.erpCustomer||j.customer,
-    vehicle:j.code==="1069"?"YY45":erp.vehicle,cns:"000"+(i+1),created:"02-Jun-2026 14:00"}));
+    invoice:j.code==="1069"?"2026-06-02":erp.invoice,vehicle:j.code==="1069"?"YY45":erp.vehicle,cns:"000"+(i+1),created:"02-Jun-2026 14:00"}));
   first(st).remarks="Keep this";
   const preview=submit(st,"IMP-06",rows,now,"preview");
   expect(preview.log).toMatchObject({filled:4,held:0,inserted:4,updated:0,matched:4});
@@ -747,7 +747,7 @@ it("saves all four categories atomically, preserves them on refresh and reimport
   st=submit(st,"IMP-02",[{...direct,trip:"03",vin:"V3"}]).state;
   st=submit(st,"IMP-05",[{trip:"03",trans:"Other",dealer:"Short",secondaryGrossFreight:"1",cons:"T335"}]).state;
   expect(active(st).map(j=>j.code)).toEqual(["1068","1070","1069","0009"]);
-  const rows=active(st).map((j,i)=>({...erp,trip:j.trip,code:j.code,consignee:j.consignee,address:j.address,consignor:j.customer,cns:"000"+i,vehicle:j.code==="1069"?"AB":erp.vehicle}));
+  const rows=active(st).map((j,i)=>({...erp,trip:j.trip,code:j.code,consignee:j.consignee,address:j.address,consignor:j.customer,cns:"000"+i,invoice:j.code==="1069"?"2026-06-02":erp.invoice,vehicle:j.code==="1069"?"AB":erp.vehicle}));
   const now=t+48*hour;
   expect(()=>submit(st,"BULK",[rows[0],{...rows[1],cns:""}],now,"manual")).toThrow();
   expect(active(st).every(j=>!j.cns)).toBe(true);
@@ -1005,7 +1005,7 @@ it.each(["TVPB","TVPN"])("uses only the %s second-leg challan load and carrier f
   expect(canRecordCns(unassigned)).toBe(false);
   expect(sheets(5,[unassigned],missing)[0].rows[0][15]).toBe("");
   const now=t+48*hour;
-  const entry={...erp,code:"1069",consignor:"MARUTI SUZUKI INDIA LIMITED (KB BF)"};
+  const entry={...erp,code:"1069",invoice:"2026-06-02",consignor:"MARUTI SUZUKI INDIA LIMITED (KB BF)"};
   onward.vehicle=direct.vehicle; // Stored prior to the carrier correction.
   const manual=submit(prepared,"BULK",[entry],now,"manual").state;
   const mismatched=submit(manual,"IMP-06",[entry],now).state;
@@ -1103,3 +1103,4 @@ it("requires real corrections for carrier differences and preserves source evide
   const changed=submit(replay,"IMP-01",[{...direct,vehicle:"XX03"}],now).state;
   expect(first(changed)).toMatchObject({erp:"Mismatch Found",vehicle:"XX03"});
 });
+

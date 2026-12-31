@@ -1,0 +1,12 @@
+# MSIL roadmap release acceptance
+Base: deployment/cloud-staging and development/unified-dispatch-register at b1b60fc7d1f8ebefab59c257df986425f36c3834 (repository heads observed on 31 December 2026). Do not overwrite the older development/business-logic branch or assume that a matching UI proves the production deployment SHA.
+
+## Release gates
+1. Confirm the currently deployed Cloudflare build SHA in its deployment dashboard. Build the proposed SHA with CF_PAGES_COMMIT_SHA (or NEXT_PUBLIC_BUILD_COMMIT). Verify the displayed SHA in the account menu.
+2. Test on an isolated staging project/database with sanitized monthly, primary TVPFret and ERP samples. Review 1069 second-leg carrier/load, TLI-to-TLI, invoice date = CNS date, one 1070 and one 1069 per trip where supported by evidence. Weekly bill evidence still requires business confirmation; do not invent the onward transporter.
+3. Back up production and check current migrations before release. Apply the additive mail migration and deploy the matching Edge function together, then deploy the frontend. Do not delete or reset outbox records, settings, existing CNS or claims.
+4. Review then explicitly run the existing freight reprocessing action (Non Eligible CNS) if appropriate. It preserves existing manual CNS and adds only missing TLI second-leg requirements supported by complete primary evidence. Reconcile and review remaining discrepancies rather than bulk-approving them. Export before and after for comparison.
+5. Verify dashboard/workspace cold and warm latency and exports with representative real record counts. Target one-second initial dashboard where practical; synthetic request counts are not proof of production latency.
+6. Existing approved official Outlook sender and OneDrive flow remain unchanged. After staging tests update its IST release condition to both 09:00–09:30 and 17:30–18:00, retain existing permanent claim/receipt safeguards, and confirm receipt timestamps and duplicate prevention with an authorized test recipient. Do not enable new schedules until verified.
+7. Confirm completeness of approved end-of-month BID and TVPB SOB history. Forecast assumptions are session-local and exported; a 9000-CBU management plan and quarterly multipliers are planning estimates, not official future allocations.
+8. Run desktop and phone acceptance at 360, 390, 768 and desktop widths, including login, sidebar, import, dispatch register, reporting, forecast and mail monitoring. Confirm CI checks before merging/deploying.

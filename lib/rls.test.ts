@@ -108,7 +108,16 @@ it("enforces CNS-only database access, scoped links, grants and atomic revisions
     expect((await db.query("select cns_load('"+other+"')->'work' data")).rows).toEqual([{data:{}}]);
     expect((await db.query("select cns_load('"+org+"')->'work'->'"+org+"'->>'hash' h")).rows).toEqual([{h:"same"}]);
     expect((await db.query("select cns_load('"+org+"')->'jobs'->'03'->>'cns' cns")).rows).toEqual([{cns:"CNS001"}]);
+    await db.exec("reset role");
+    await db.exec(migration("20261227010000_cns_online_mail.sql"));
+    await db.exec(migration("20261231100000_roadmap_mail_observability.sql"));
+    const mailRead=JSON.stringify({op:"read",actor:reader});
+    const mail=(await db.query<{value:Record<string,unknown>}>("select cns_online_mail($1,$2) value",[org,mailRead])).rows[0].value;
+    expect(mail).toMatchObject({pending:false,queuedItems:0,lastSentAt:null,scheduleWindows:["09:00–09:30 IST","17:30–18:00 IST"]});
+    await db.exec("set role authenticated");
+    await denied("select cns_online_mail('"+org+"','"+mailRead+"')");
     await db.exec("reset role;update memberships set active=false;set role authenticated");
     await denied(lookup);
   } finally {await db.close();}
 },120000);
+

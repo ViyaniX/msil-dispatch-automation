@@ -189,6 +189,10 @@ export type Job={
   eligible:string;deadline:string;cns:string;created:string;time:string;updated:string;by:string;remarks:string;bill:string;
   workflow?:number;fromUnmapped?:boolean;differences?:Difference[];leg:string;provisional:boolean;issues:string[];status:string;erp:string;erpError:string;active:boolean;secondLoad:string;secondVehicle:string;
 };
+// For 1069 the ERP challan invoice date is the CNS date, never the original BID date.
+export function cnsInvoice(j:Pick<Job,"code"|"invoice"|"created">,proposedDate=""){
+  return j.code==="1069"?(j.created||proposedDate||j.invoice):j.invoice;
+}
 // Bulk approvals retain the same identity and equivalence safeguards as individual reviews.
 export const bulkApprovalLimit=5000;
 export function canApproveMismatchField(j:Job,d:Difference){
@@ -250,4 +254,5 @@ export function billing(j:Job,s:Settings){
   if(!j.bill)return "ERP Billing Pending";
   return billFlagStatus(j.bill,s)||"Unmapped flag · "+j.bill;
 }
+
 

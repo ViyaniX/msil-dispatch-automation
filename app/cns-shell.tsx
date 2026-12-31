@@ -204,6 +204,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     {profile && <Dialog title="My account" close={() => setProfile(false)}>
       <div className="profile-identity"><span aria-hidden="true">{identity.slice(0,2).toUpperCase()}</span>
         <div><strong>{identity}</strong><small>{user.role} · T335</small></div></div>
+      <small>Build: {process.env.NEXT_PUBLIC_BUILD_COMMIT || "unverified"}</small>
       <small>Session expires {new Date(user.expires).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"})} IST</small>
       <div className="portal-density"><div><strong>Compact tables</strong><small>Show more rows on larger screens</small></div>
         <button type="button" role="switch" aria-label="Compact tables" aria-checked={dense} onClick={toggleDensity}><span/></button></div>
@@ -214,4 +215,5 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     </Dialog>}
   </div>;
 }
+
 

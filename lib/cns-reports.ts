@@ -1,5 +1,5 @@
-import {billing,businessKey,challanMovement,displayDate,istTimestamp,customerName,expectedConsignor,mismatch,id,norm,type Job,type State,type Settings,type Evidence} from "./cns-model.ts";
-import {cnsDateDefaults,groupBy,primaryPodDates,isCnsEligible} from "./cns-engine.ts";
+import {cnsInvoice,billing,businessKey,challanMovement,displayDate,istTimestamp,customerName,expectedConsignor,mismatch,id,norm,type Job,type State,type Settings,type Evidence} from "./cns-model.ts";
+import {cnsDateDefaults,groupBy,primaryPodDates,isCnsEligible,eligibilityIssues} from "./cns-engine.ts";
 export const keyOf=(j:Job)=>businessKey(j.trip,j.code);
 export const heads=["Sl.No","Month","Year","Invoice Date","Dispatch Date","CNS Concern","Dispatched From","Movement Category","ERP Customer Code","Customer Name","Consignor Name","Consignee Name","Consignee Address","Load No","Trip No","Carrier No","CBU Quantity","Dealer Name","Destination City","Exclusive Group","Primary TPT","Second Leg Origin","Secondary TPT","Freight Amount","CNS Eligibility Date & Time","CNS Status","CNS Number","CNS Date","CNS Update Date & Time","Bill Status","Remarks","CNS Time","POD Status","Dependencies","ERP Reconciliation","Updated By","TVP","Second Load","Second Vehicle","Dispatch Confirmation","Financial Year","Freight Source","ERP Bill Flag"];
 export const podHeads=heads.map(h=>h==="Dispatch Date"?"POD Date":h);
@@ -86,9 +86,9 @@ export function values(j:Job,s:Settings,i=0,podDate?:ReturnType<typeof primaryPo
   // Existing Secondary jobs already store TRANS_NAME in primary, even before code assignment.
   const {load,vehicle}=challanMovement(j);
   const customer=customerName(j);
-  return [i+1,j.invoice.slice(0,7),j.invoice.slice(0,4),j.invoice,podDate&&j.code==="1069"?podDate(j):j.dispatch,j.concern,j.origin,j.kind,j.code,customer,j.consignor,j.consignee,j.address,load,j.trip,vehicle,j.quantity,j.dealer,j.city,j.group,j.primary,j.code==="1069"?j.tvp:"",j.secondary,j.amount===null?"":j.amount/100,istTimestamp(j.eligible),
+  return [i+1,cnsInvoice(j).slice(0,7),cnsInvoice(j).slice(0,4),cnsInvoice(j),podDate&&j.code==="1069"?podDate(j):j.dispatch,j.concern,j.origin,j.kind,j.code,customer,j.consignor,j.consignee,j.address,load,j.trip,vehicle,j.quantity,j.dealer,j.city,j.group,j.primary,j.code==="1069"?j.tvp:"",j.secondary,j.amount===null?"":j.amount/100,istTimestamp(j.eligible),
     j.status,j.cns,j.created,istTimestamp(j.updated),billing(j,s),j.remarks,j.time,j.pod,
-    [...j.issues,j.leg==="Other TPT"?"":j.leg,j.erpError].filter(Boolean).join(" · "),j.erp||(j.cns?"Verification Pending":"Manual Update Pending"),j.by,j.tvp,j.secondLoad,j.secondVehicle,j.provisional?"Provisional":j.dispatch?"Recorded":"Pending",fy(j.invoice),fields[j.freightSource],j.bill];
+    [...j.issues,j.leg==="Other TPT"?"":j.leg,j.erpError].filter(Boolean).join(" · "),j.erp||(j.cns?"Verification Pending":"Manual Update Pending"),j.by,j.tvp,j.secondLoad,j.secondVehicle,j.provisional?"Provisional":j.dispatch?"Recorded":"Pending",fy(cnsInvoice(j)),fields[j.freightSource],j.bill];
 }
 export type Sheet={name:string;header:string[];rows:Cell[][];raw?:boolean};
 export const mismatchHeaders=["Trip No","CNS Number","CNS Concern","Customer Code","Mismatch Field","System Value","ERP Value","Mismatch Status","Remarks"];
@@ -171,7 +171,7 @@ const excludedReportFields=new Set([
 const secondaryExclusions=new Set([...excludedReportFields,"ERP Reconciliation","Dealer Code","POD Date","Secondary Load Date","SEC_CONS","CONS_NAME"]);
 const preparationHeader=["CNS Date","Customer Name","CBU Quantity","Branch Code","Consignee Name","Consignee Address","Invoice Date","Trip No","Freight Amt"];
 function preparationRow(j:Job,branch:string,date:string):Cell[]{
-  return [date,customerName(j),j.quantity,branch,j.consignee,j.address,j.invoice,j.trip,j.amount===null?"":j.amount/100];
+  return [date,customerName(j),j.quantity,branch,j.consignee,j.address,j.code==="1069"?j.created||date:cnsInvoice(j),j.trip,j.amount===null?"":j.amount/100];
 }
 export const matchedForBilling=(j:Job)=>j.active&&!!j.cns&&!!j.created&&j.erp==="Matched"&&
   (j.origin==="TVPB"||["1068","1070","1069"].includes(j.code));
@@ -216,7 +216,7 @@ type ReportEvidence=ReturnType<typeof reportEvidence>;
 const noEvidence:ReportEvidence=j=>({tcsNo:"",tcsStatus:"Missing",secTptCode:"",secTptName:"",secStatus:j.code==="1069"?"Missing":""});
 const onwardHeaders=["SEC_TPT_CODE","SEC_TPTR_NAME","Secondary transporter evidence"];
 export function exportSheets(report:number,jobs:Job[],state:State,allEvidence=false):Sheet[]{
-  if(report===20)return [{name:reportNames[20],header:["Trip No","ERP Customer Code","CNS Concern","Dispatch Date","CNS Number","CNS Date","CNS Status","Freight Amount","Freight Source","Non Eligibility Reason"],rows:jobs.filter(j=>!isCnsEligible(j)).map(j=>[j.trip,j.code,j.concern,j.dispatch,j.cns,j.created,j.status,j.amount===null?"":j.amount/100,values(j,state.settings)[41],j.issues.join(" · ")||"Eligibility not recorded"])}];
+  if(report===20)return [{name:reportNames[20],header:["Trip No","ERP Customer Code","CNS Concern","Dispatch Date","CNS Number","CNS Date","CNS Status","Freight Amount","Freight Source","Non Eligibility Reason"],rows:jobs.filter(j=>!isCnsEligible(j)).map(j=>[j.trip,j.code,j.concern,j.dispatch,j.cns,j.created,j.status,j.amount===null?"":j.amount/100,values(j,state.settings)[41],eligibilityIssues(j).join(" · ")||(j.amount===null?"Freight pending":"Eligibility not recorded")])}];
   if(report===7){
     const suggest=cnsDateDefaults(state);
     const pending=jobs.filter(j=>j.active&&!(j.cns&&j.created));
@@ -244,16 +244,17 @@ export function exportSheets(report:number,jobs:Job[],state:State,allEvidence=fa
 /** Explicit allowlist: no financial values or unrestricted remarks in shared reports. */
 export function sharedCnsSheets(jobs:Job[],evidence:ReportEvidence=noEvidence):Sheet[]{
   const items=jobs.filter(matchedForBilling).sort((a,b)=>a.created.localeCompare(b.created)||a.trip.localeCompare(b.trip));
-  const header=["Movement","Trip No","ERP Customer Code","Consignor Name","Consignee Name","Consignee Address","CNS Number","CNS Date","Invoice Date","Dispatch Date","Carrier No","CBU Quantity","ERP Reconciliation"];
+  const header=["Movement","Trip No","ERP Customer Code","Consignor Name","Consignee Name","Consignee Address","CNS Number","CNS Date","Invoice Date","Dispatch Date","Carrier No","CBU Quantity","ERP Reconciliation","TCS No"];
   const detail=(name:string,list:Job[]):Sheet=>{
     const onward=name==="1069";
     return {name,header:onward?[...header,...onwardHeaders]:header,rows:list.map(j=>{
-      const row:Cell[]=[j.concern,j.trip,j.code,expectedConsignor(j),j.consignee,j.address,j.cns,j.created,j.invoice,j.dispatch,challanMovement(j).vehicle,j.quantity,"Matched"];
-      if(!onward)return row;
       const info=evidence(j);
+      const row:Cell[]=[j.concern,j.trip,j.code,expectedConsignor(j),j.consignee,j.address,j.cns,j.created,cnsInvoice(j),j.dispatch,challanMovement(j).vehicle,j.quantity,"Matched",info.tcsNo];
+      if(!onward)return row;
       return [...row,info.secTptCode,info.secTptName,info.secStatus];
     })};
   };
   return [{name:"Customer Summary",header:["ERP Customer Code","Consignor Name","Movement","Total CNS"],rows:[...groupBy(items,j=>JSON.stringify([j.code,expectedConsignor(j),j.concern])).values()].map(list=>[list[0].code,expectedConsignor(list[0]),list[0].concern,list.length])},
     detail("Consolidated Data",items),...["1068","1070","1069","Secondary"].map(code=>detail(code,items.filter(j=>code==="Secondary"?j.origin==="TVPB":j.origin==="BID"&&j.code===code)))];
 }
+

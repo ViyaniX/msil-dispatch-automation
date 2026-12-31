@@ -1,6 +1,6 @@
 import {Buffer} from "node:buffer";
-import {type Job} from "../../../lib/cns-model.ts";
-import {matchedForBilling,sharedCnsSheets} from "../../../lib/cns-reports.ts";
+import {type Job,type Evidence} from "../../../lib/cns-model.ts";
+import {matchedForBilling,sharedCnsSheets,reportEvidence} from "../../../lib/cns-reports.ts";
 import {workbook} from "../../../lib/cns-export.ts";
 import {mailSubject,reportHtml,reportScopes,reportSubject} from "../../../lib/cns-mail-format.ts";
 
@@ -51,9 +51,10 @@ Deno.serve(async req=>{
       if(!jobs.every(matchedForBilling)||!all.every(matchedForBilling)||typeof s.today!=="string")throw Error("Invalid report snapshot");
       const batch=crypto.randomUUID(),receipt=crypto.randomUUID(),keys=jobs.map(j=>[j.trip,j.code,j.cns]);
       const attachments:{Name:string;ContentBytes:string}[]=[];
+      const evidence=reportEvidence(Array.isArray(s.evidence)?s.evidence as Evidence[]:[],typeof s.branch==="string"?s.branch:"");
       // Sequential generation limits peak memory. No freight fields.
       for(const {name,items} of reportScopes(all,jobs,s.today)){
-        const file=await (await workbook(sharedCnsSheets(items),Date.now(),true)).xlsx.writeBuffer();
+        const file=await (await workbook(sharedCnsSheets(items,evidence),Date.now(),true)).xlsx.writeBuffer();
         attachments.push({Name:name,ContentBytes:Buffer.from(file).toString("base64")});
       }
       const payload={batchId:batch,receipt,enabled:!s.manual,manual:!!s.manual,dueDate:s.today,itemKeys:keys.map(k=>JSON.stringify(k)),
@@ -99,3 +100,4 @@ Deno.serve(async req=>{
     return reply({error:"Mail bridge request failed. Check flow and settings before retrying."},503);
   }
 });
+

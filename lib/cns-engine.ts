@@ -37,11 +37,13 @@ export function cnsDateDefaults(state:State){
 // Primary stockyard and second-leg freight is informational, not an eligibility gate.
 export const optionalFreight=(j:Pick<Job,"origin"|"code">)=>j.origin==="BID"&&["1070","1069"].includes(j.code);
 export const freightEligibilityIssue=(issue:string)=>/^(Freight pending|Conflict · (tripFreight|primaryFreight|primaryGrossFreight|secondFreight|secondaryGrossFreight))$/i.test(issue);
-export const isCnsEligible=(j:Job)=>!!j.eligible||(optionalFreight(j)&&j.issues.every(freightEligibilityIssue));
+export const eligibilityIssues=(j:Job)=>j.issues.filter(issue=>!optionalFreight(j)||!freightEligibilityIssue(issue));
+export const isCnsEligible=(j:Job)=>j.active&&eligibilityIssues(j).length===0&&
+  (optionalFreight(j)||j.amount!==null&&!!j.eligible);
 // Recording an existing ERP consignment is independent of eligibility.
 export function canRecordCns(j:Job){
   if(!j.active||j.cns||j.created)return false;
-  if(j.eligible&&!j.issues.length)return true;
+  if(isCnsEligible(j))return true;
   // Stockyard addresses and freight gate preparation, not recording a CNS already issued in ERP.
   if(j.origin==="BID"&&j.code==="1070"&&["TVPB","TVPN"].includes(j.tvp)&&j.issues.length)
     return j.issues.every(issue=>["TVP address","Freight pending","Invoice date"].includes(issue));
@@ -67,11 +69,12 @@ export function status(j:Job){
   if(j.origin==="TVPB"&&j.secondaryInfo&&j.issues.length){
     return j.issues.find(issue=>!secondaryPending.has(issue))||j.issues.find(issue=>issue!==reason.mapping)||reason.mapping;
   }
-  if(j.issues.some(s=>/Conflict|Mismatch|Duplicate|review/i.test(s)))return "Validation Pending";
+  const blockers=eligibilityIssues(j);
+  if(blockers.some(s=>/Conflict|Mismatch|Duplicate|review/i.test(s)))return "Validation Pending";
   if(j.issues.includes("Primary transporter mapping"))return "Customer Mapping Pending";
   if(j.issues.includes("Second leg details"))return "Awaiting Second Leg";
   if(j.amount===null&&j.code&&!optionalFreight(j))return "Freight Pending";
-  return j.issues.length?"Validation Pending":"Ready for CNS Creation";
+  return blockers.length?"Validation Pending":"Ready for CNS Creation";
 }
 // Previously imported Primary reports projected only the net amount for 1070.
 // Re-read the two leg amounts from retained cells without changing source evidence.
@@ -224,9 +227,10 @@ export function prepare(s:State,at:string,history:DispatchRecord[]=[],directOnly
     if(verifiedCode&&explicitTpt&&isTli(verifiedCode)!==isTli(explicitTpt))onwardIssues.push("Conflict · onward transporter");
     const onward=primary&&tvp?(verifiedCode||explicitTpt):"";
     const secondLoad=one(match,"secondLoad",onwardIssues),secondVehicle=one(match,"secondVehicle",onwardIssues);
-    if(primary&&tvp&&isTli(onward))onwardIssues.push("TLI to TLI · business review");
     const codes=[primaryCode];
-    if(primary&&tvp&&onward&&!isTli(onward)&&!isTli(explicitTpt))codes.push("1069");
+    // An explicitly identified TLI handoff is also a 1069 requirement. The
+    // same second-leg evidence and conflict checks apply; never infer a handoff.
+    if(primary&&tvp&&onward)codes.push("1069");
     // A TVPB CNS may have been entered while the transporter code was pending.
     // Promote only the same movement, retaining its manual details and audit link.
     const provisional=!primary&&prior.find(j=>j.active&&(j.cns||j.eligible||j.remarks));
@@ -303,7 +307,7 @@ export function prepare(s:State,at:string,history:DispatchRecord[]=[],directOnly
       // IMP-05 supplies the customer name independently of the ERP code master.
       const customer=primary?primaryErpName(code):tpt;
       const pendingLeg=yardJob&&!onward?"Awaiting Second Leg":"";
-      const j:Job={workflow:2,fromUnmapped:previous?.fromUnmapped,erpIssued:previous?.erpIssued,trip,code,concern,origin,kind:extra?"Other TPT second leg":yardJob?"Stockyard":dest==="DEALER"?"Dealer":"Review",
+      const j:Job={workflow:2,fromUnmapped:previous?.fromUnmapped,erpIssued:previous?.erpIssued,trip,code,concern,origin,kind:extra?(isTli(onward)?"TLI second leg":"Other TPT second leg"):yardJob?"Stockyard":dest==="DEALER"?"Dealer":"Review",
         ...(linkedSecondary?{secondaryInfo:{matched:linkedSecondary.matched,sourceDate,podDate:one(match,"pod"),
           dealerCode,carrierCode:cons,carrierName:consName,
           erpCustomer:mapped?.customer||"",sourceLines:linkedSecondary.related.map(e=>e.line),
@@ -315,7 +319,7 @@ export function prepare(s:State,at:string,history:DispatchRecord[]=[],directOnly
         cns:previous?.cns||"",created:previous?.created||"",time:previous?.time||"",updated:previous?.updated||"",
         by:previous?.by||"",remarks:previous?.remarks||(code==="1068"?prior.find(j=>!j.code)?.remarks:"")||"",bill:previous?.bill||"",issues:unique(issues),status:"",
         differences:previous?.differences||[],erp:previous?.erp||"Manual Update Pending",erpError:previous?.erpError||"",active:true,secondLoad,secondVehicle,
-        leg:yardJob?onwardIssues.join(", ")||pendingLeg||(onward?"Other TPT":""):"",provisional:reviewed?!!dispatch&&!records.every(e=>e.meta?.confirmed||!e.meta&&!!e.fields.dispatch):primary&&!manual&&!dates.length};
+        leg:yardJob?onwardIssues.join(", ")||pendingLeg||(onward?(isTli(onward)?"TLI":"Other TPT"):""):"",provisional:reviewed?!!dispatch&&!records.every(e=>e.meta?.confirmed||!e.meta&&!!e.fields.dispatch):primary&&!manual&&!dates.length};
       if(previous?.reviews)j.reviews=previous.reviews;
       // Keep a verified local correction only while its underlying source is unchanged.
       if(previous?.corrections){
@@ -350,5 +354,6 @@ export function primaryPodDates(state:State){
     return dates.length===1?dates[0]:"";
   };
 }
+
 
 

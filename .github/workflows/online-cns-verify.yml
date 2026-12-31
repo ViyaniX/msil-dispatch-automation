@@ -1,7 +1,7 @@
 name: Online CNS cutover verification
 on:
   push:
-    branches: [development/online-cns-cutover]
+    branches: [development/online-cns-cutover, development/roadmap-implementation]
 permissions:
   contents: read
 jobs:
@@ -21,4 +21,5 @@ jobs:
       - run: npm test -- --no-file-parallelism --testTimeout=30000
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: PW_CHANNEL=chromium npm run test:e2e -- e2e/mobile.spec.ts
+      - run: PW_CHANNEL=chromium npm run test:e2e -- e2e/mobile.spec.ts e2e/responsive-cns.spec.ts e2e/monthly-register.spec.ts
+

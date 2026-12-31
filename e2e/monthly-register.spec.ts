@@ -22,9 +22,9 @@ test("monthly dispatch report shows original fields, fills historical blanks and
   await page.getByRole("button",{name:"Dispatch Data",exact:true}).click({timeout:15000});
   const table=page.getByRole("table",{name:"Monthly trip dispatch data"});
   await expect(table).toContainText("0001");await expect(table).toContainText("0002");await expect(table).not.toContainText("0004");await expect(table).not.toContainText("PRIVATE-CNS");
-  await page.getByLabel("April–November 2026").check();await expect(table).not.toContainText("0003");
+  await expect(page.getByLabel("April–November 2026")).toHaveCount(0);await expect(page.getByLabel("December 2026 onwards")).toHaveCount(0);await expect(table).toContainText("0003");
   await page.getByRole("button",{name:"Primary · BID",exact:true}).click();await expect(table).not.toContainText("0002");
-  await table.getByRole("button",{name:"Update fields"}).click();
+  await table.getByRole("row").filter({hasText:"0001"}).getByRole("button",{name:"Update fields"}).click();
   const dialog=page.getByRole("dialog",{name:"Complete missing dispatch fields"});
   await dialog.getByLabel("DUIC NO",{exact:true}).fill("00009");await dialog.getByLabel("Source / review note").fill("Verified synthetic report");
   await dialog.getByRole("button",{name:"Save 1 missing fields"}).click();
@@ -35,6 +35,6 @@ test("monthly dispatch report shows original fields, fills historical blanks and
   const book=XLSX.read(readFileSync(await (await downloaded).path()),{type:"buffer"});
   expect(book.SheetNames).toEqual(["Primary","Secondary"]);
   const primary=XLSX.utils.sheet_to_json<string[]>(book.Sheets.Primary,{header:1,defval:""});
-  expect(primary[0]).toContain("DUIC NO");expect(primary[0]).toContain("Extra");expect(primary[0]).not.toContain("CNS Number");expect(primary[1][15]).toBe("00009");expect(primary).toHaveLength(2);
+  expect(primary[0]).toContain("DUIC NO");expect(primary[0]).toContain("Extra");expect(primary[0]).not.toContain("CNS Number");expect(primary[1][15]).toBe("00009");expect(primary).toHaveLength(3);
   await page.setViewportSize({width:390,height:850});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);expect(errors).toEqual([]);
 });

@@ -1,0 +1,24 @@
+/* Login welcome panel only. Static scene; the account access styles are untouched. */
+.static-welcome { background:#0c203b; }
+.static-welcome::before { display:none; }
+.login-static-scene { position:absolute; inset:0; overflow:hidden; z-index:-1; pointer-events:none; }
+.static-landscape { position:absolute; inset:0; background:var(--highway-photo) center / cover no-repeat; }
+.static-truck-frame { position:absolute; width:94%; aspect-ratio:945 / 470; left:3%; bottom:12%; }
+.static-truck-art { position:absolute; width:176.93%; height:auto; max-width:none; aspect-ratio:1672 / 941; left:-3.704%; top:-75.532%; object-fit:fill; clip-path:polygon(2.09% 77.05%, 2.87% 58.66%, 3.47% 54.09%, 5.62% 53.56%, 6.34% 52.07%, 6.52% 49.84%, 7.78% 47.50%, 9.93% 45.91%, 11.66% 45.80%, 13.64% 46.65%, 15.97% 48.46%, 16.15% 47.08%, 17.40% 44.53%, 19.50% 42.72%, 20.75% 42.30%, 23.15% 42.83%, 24.88% 44.42%, 26.56% 46.55%, 26.91% 43.68%, 28.35% 40.60%, 30.38% 38.79%, 32.95% 37.73%, 34.87% 37.94%, 36.66% 39.00%, 38.34% 40.28%, 41.99% 41.23%, 43.06% 42.30%, 43.66% 44.31%, 43.66% 48.35%, 45.81% 48.99%, 47.25% 48.78%, 48.44% 48.88%, 48.56% 46.76%, 48.74% 48.78%, 50.48% 48.99%, 52.75% 49.73%, 54.67% 50.80%, 55.92% 52.50%, 56.88% 54.09%, 57.48% 57.60%, 57.78% 62.81%, 58.01% 67.80%, 58.37% 74.28%, 58.55% 79.70%, 58.37% 81.72%, 55.26% 83.74%, 53.71% 85.33%, 50.06% 85.76%, 47.85% 85.02%, 46.89% 86.61%, 45.39% 87.57%, 42.58% 87.46%, 40.91% 85.87%, 40.13% 83.95%, 39.11% 82.78%, 32.30% 82.68%, 28.89% 81.72%, 24.88% 81.40%, 20.45% 81.40%, 12.92% 80.55%, 11.18% 81.83%, 8.79% 81.83%, 8.31% 80.98%, 7.12% 81.40%, 5.98% 80.45%, 5.38% 78.64%, 5.02% 77.90%, 2.09% 77.47%); }
+.static-contact-shadow { position:absolute; left:5%; right:3%; bottom:-2%; height:8%; border-radius:50%; background:#030713b5; filter:blur(7px); transform:skewX(-14deg); }
+.static-vignette { position:absolute; inset:0; background:linear-gradient(180deg,#06172ff2 0%,#0a22409c 24%,transparent 48%,transparent 80%,#061329d9 100%); }
+.static-welcome .welcome-copy,.static-welcome .welcome-footer { position:relative; }
+@media(min-width:881px) and (min-aspect-ratio:2/1) {
+  .static-truck-frame { width:min(94%,132svh); left:50%; margin-left:calc(min(94%,132svh) / -2); }
+}
+@media(max-width:880px) {
+  .static-truck-frame { width:min(75%,48svh); left:auto; right:5%; bottom:15%; }
+  .static-vignette { background:linear-gradient(180deg,#06172fe6,transparent 54%,#06132990); }
+}
+@media(max-width:880px) and (min-aspect-ratio:3/4) {
+  .static-landscape { background-size:100% 100%; }
+}
+@media(max-width:880px) and (max-height:650px) {
+  .static-truck-frame { bottom:12%; width:min(55%,38svh); }
+  .static-vignette { background:linear-gradient(90deg,#06172fe6,transparent 72%); }
+}

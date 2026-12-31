@@ -1,6 +1,6 @@
 import {expect,test} from "@playwright/test";
 
-test("login Motion, password feedback, mobile layout and reduced motion preserve sign-in",async({page})=>{
+test("Static branded carrier, password feedback, mobile layout and reduced motion preserve sign-in",async({page})=>{
   test.setTimeout(90000);
   await page.emulateMedia({reducedMotion:"no-preference"});
   const errors:string[]=[];
@@ -27,21 +27,15 @@ test("login Motion, password feedback, mobile layout and reduced motion preserve
   await page.setViewportSize({width:1440,height:900});
   await page.goto("/");
   await expect(page.getByRole("heading",{name:"Welcome back",exact:true})).toBeVisible();
-  const welcome=page.getByRole("region",{name:"TLI MSIL Digital"});
-  const truck=page.locator(".carrier-vehicle");
-  await expect(welcome).toHaveAttribute("data-carrier-motion","running");
-  await expect.poll(()=>truck.evaluate(el=>el.getAnimations().length)).toBeGreaterThan(0);
-  await expect.poll(()=>page.locator(".carrier-photo").evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const scene=page.locator(".login-static-scene");
+  const truck=scene.locator(".static-truck-art");
+  await expect(truck).toHaveJSProperty("naturalWidth",1672);
+  await expect(scene).toBeVisible();
+  await expect(page.getByRole("button",{name:/truck animation/i})).toHaveCount(0);
+  await expect.poll(()=>scene.evaluate(el=>el.getAnimations({subtree:true}).length)).toBe(0);
   const position=await truck.evaluate(el=>getComputedStyle(el).transform);
-  await expect.poll(()=>truck.evaluate(el=>getComputedStyle(el).transform)).not.toBe(position);
-  await expect.poll(()=>page.locator(".carrier-wheel i").evaluateAll(els=>els.every(el=>el.getAnimations().length>0))).toBe(true);
-  await expect.poll(()=>page.locator(".carrier-lane span").evaluate(el=>el.getAnimations().length)).toBeGreaterThan(0);
-  await page.getByRole("button",{name:"Pause truck animation"}).click();
-  await expect(welcome).not.toHaveAttribute("data-carrier-motion","running");
-  await expect.poll(()=>truck.evaluate(el=>el.getAnimations().length)).toBe(0);
-  await expect.poll(()=>page.locator(".carrier-wheel i").evaluateAll(els=>els.every(el=>el.getAnimations().length===0))).toBe(true);
-  await page.getByRole("button",{name:"Play truck animation"}).click();
-  await expect(welcome).toHaveAttribute("data-carrier-motion","running");
+  await page.waitForTimeout(250);
+  expect(await truck.evaluate(el=>getComputedStyle(el).transform)).toBe(position);
   const password=page.getByLabel("Password",{exact:true});
   await expect(password).toHaveAttribute("type","password");
   await page.getByRole("button",{name:"Show password"}).click();
@@ -67,12 +61,12 @@ test("login Motion, password feedback, mobile layout and reduced motion preserve
     await page.setViewportSize({width,height:850});
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
     await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeEnabled();
+    await expect(truck).toBeVisible();
+    expect(await scene.evaluate(el=>el.getAnimations({subtree:true}).length)).toBe(0);
   }
   await page.emulateMedia({reducedMotion:"reduce"});
-  await expect(welcome).not.toHaveAttribute("data-carrier-motion","running");
-  await expect(page.getByRole("button",{name:"Pause truck animation"})).toBeHidden();
-  await expect.poll(()=>truck.evaluate(el=>el.getAnimations().length)).toBe(0);
-  await expect.poll(()=>page.locator(".carrier-wheel i").evaluateAll(els=>els.every(el=>el.getAnimations().length===0))).toBe(true);
+  await expect(page.getByRole("button",{name:/truck animation/i})).toHaveCount(0);
+  await expect.poll(()=>scene.evaluate(el=>el.getAnimations({subtree:true}).length)).toBe(0);
   await expect(page.locator("[data-motion-cue]")).toHaveCount(0);
   const before=(await cues()).length;
   await page.getByRole("button",{name:"Sign-in help"}).click();

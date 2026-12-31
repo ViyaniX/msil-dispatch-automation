@@ -1,5 +1,9 @@
 # TLI MSIL Digital
 
+## 31 December 2026 — Static branded login and signature removal
+
+- User requested a still branded carrier scene with all truck motion, wheel overlays and playback controls removed, and removal of the CNS email signature only. Preserve live sign-in, shared mail formatter, sender, schedules, recipients, attachments, CNS business rules and database. Added regression checks for static photo and absence of signature. Preview and Edge delivery release require verification before production.
+
 ## 30 December 2026 — Hosted integration of dbe76ae
 
 Preserve the hosted password roles, paged workspace, existing online mail configuration and separate service migration history while integrating the tested local CNS-only workspace and field-wise bulk approval. The production service accepts the new Admin-only operation and rejects the retired bulkReview. The existing hosted mail interface is retained separately; local-only Bcc controls are not exposed until the hosted mail service supports them. No live data migration or mail configuration change is included.

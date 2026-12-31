@@ -1,4 +1,4 @@
-import {dispatchColumns,dispatchValues,historicalPeriod,monthlyPeriod} from "./monthly-register.ts";
+import {dispatchColumns,dispatchValues} from "./monthly-register.ts";
 import {dispatchCommand,DispatchError,monthlyRequest} from "./monthly-command.ts";
 import {archiveKey,cnsIndex,jobKey,sameCns,valuesOf,type CnsChange,type CnsDecision} from "./dispatch-cns.ts";
 import type {ArchiveRow} from "./dispatch-data.ts";
@@ -288,7 +288,7 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
     const input=cmd.dispatchFill;
     requireValid(input&&typeof input.key==="string"&&Object.hasOwn(s.rows,input.key),"Select an existing monthly record.");
     const e=s.rows[input.key];
-    requireValid((e.source==="IMP-01"||e.source==="IMP-02")&&!e.error&&!e.meta?.removed&&historicalPeriod(monthlyPeriod(e).month),"Select a current April–November 2026 monthly record.");
+    requireValid((e.source==="IMP-01"||e.source==="IMP-02")&&!e.error&&!e.meta?.removed,"Select a current monthly record.");
     requireValid(Array.isArray(input.values)&&input.values.length>0&&input.values.length<=128&&log.reason.length>=4,"Provide missing values and a review note.");
     const schema=new Set(dispatchColumns(s).map(c=>c.key)),current=dispatchValues(e),seen=new Set<string>();
     const updates:NonNullable<typeof e.dispatchSupplement>=[];

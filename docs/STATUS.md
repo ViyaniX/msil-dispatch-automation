@@ -667,3 +667,7 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 
 - Use the exact existing carrier photograph with a CSS silhouette, independent vehicle motion, projected spinning wheel hubs, landscape parallax and scrolling lane markings. No generated replacement logos or vehicle artwork. Keeps pause/play, reduced-motion and hidden-tab cleanup.
 - Browser acceptance checks the photo loads, vehicle transform changes, wheels and road animate, and stopping disables animations. Production release gated on CI and hosted preview inspection. No database/authentication/mail changes.
+
+## 31 December 2026 — CNS email signature
+
+- Added approved business signature to the shared CNS email HTML, preserving report tables, scope, attachments and recipient settings. Local Outlook and online Edge source use the same formatter. Tests assert signature presence once, valid contact links and continued freight exclusion. No message sent, database migration or automation change. Live Edge runtime must receive a signature-only release separately from the Pages frontend.

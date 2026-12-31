@@ -12,6 +12,7 @@ import {sobChartAxis,type SobChartMode} from "../lib/sob-chart";
 import "./sob.css";
 import {ChartCanvas,type ChartFactory} from "./chart-canvas";
 import {sobChartSeries} from "../lib/chart-model";
+import {useMotionRef} from "./ui-motion";
 const fmt=(n:number)=>n.toLocaleString("en-IN",{maximumFractionDigits:3});
 const pct=(n:number|undefined)=>n===undefined?"—":fmt(n)+"%";
 const rate=(n:number|undefined)=>n===undefined?"—":n.toLocaleString("en-IN",{maximumFractionDigits:1})+"%";
@@ -63,7 +64,8 @@ const tone=(n:number)=>n<0?"negative":"positive";
 type DashboardView=ReturnType<typeof buildSobView>;
 const originName=(c:string)=>c==="BID"?"Primary · BID":"Secondary · TVPB";
 function Metric({name,value,caption,kind,icon}:{name:string;value:string;caption:string;kind?:string;icon:ReactNode}){
-  return <div className="sob-metric" data-kind={kind||"neutral"}><div className="sob-metric-top"><span>{name}</span><span className="sob-metric-icon">{icon}</span></div><strong>{value}</strong><small>{caption}</small></div>;
+  const valueRef=useMotionRef<HTMLElement>(value,"metric");
+  return <div className="sob-metric" data-kind={kind||"neutral"}><div className="sob-metric-top"><span>{name}</span><span className="sob-metric-icon">{icon}</span></div><strong ref={valueRef}>{value}</strong><small>{caption}</small></div>;
 }
 function Coverage({covered,expected}:{covered:number;expected:number}){
   return <span className="sob-coverage" data-status={covered===0?"none":covered===expected?"complete":"partial"}><i/>{covered===0?"Not imported":covered===expected?"Complete":"Partial"}{expected>0&&" · "+covered+"/"+expected}</span>;
@@ -108,7 +110,7 @@ function Trend({view,selectMonth,year}:{view:DashboardView;selectMonth:(m:string
       <div className="sob-legend">{mode==="volume"?<><span><i className="sob-target-dot"/>Target</span><span><i className="sob-actual-dot"/>Achievement</span></>:<><span><i className="sob-actual-dot"/>{mode==="variance"?"Excess / met":"Target met"}</span><span><i className="sob-short-dot"/>Below target</span>{mode==="attainment"&&<span><i className="sob-reference-dot"/>100% target</span>}</>}</div>
     </div>
     {view.monthly.length===0?<div className="sob-empty">No reporting months are available before the selected cutoff.</div>:<div>
-      <ChartCanvas factory={factory} label="Monthly SOB performance chart" className="chartjs-sob" height={306} labels={mode==="attainment"?"percent":mode==="variance"?"variance":"value"}/>
+      <ChartCanvas factory={factory} label="Monthly SOB performance chart" className="chartjs-sob" height={306} motionKey={mode} labels={mode==="attainment"?"percent":mode==="variance"?"variance":"value"}/>
       <div className="chartjs-sob-months" aria-label="Select reporting month">{view.monthly.map(m=><button type="button" key={m.m} aria-pressed={m.selected} aria-label={monthText(m.m)+": "+(m.reports?"target "+fmt(m.target)+", achievement "+fmt(m.actual):"no official SOB import")+". Select month"} onMouseEnter={()=>setHover(m.m)} onMouseLeave={()=>setHover("")} onFocus={()=>setHover(m.m)} onBlur={()=>setHover("")} onClick={()=>selectMonth(m.m)}>{monthShort(m.m)}<small>{m.reports?mode==="attainment"?rate(ratio(m.target,m.actual)):mode==="variance"?signed(m.actual-m.target):fmt(m.actual):"—"}</small>{mode==="volume"&&<small className="chartjs-month-target">{m.reports?"T "+fmt(m.target):"—"}</small>}</button>)}</div>
     </div>}
     <div className="sob-note"><span>Hover or focus to inspect; select a month to drill down.</span><span>Highlighted months = selected period. Missing report ≠ zero.</span></div>

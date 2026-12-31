@@ -3,6 +3,7 @@ import {ChevronRight,FileDown,FileUp,FolderKanban,LayoutDashboard,ClipboardCheck
 
 import {CompanyLogo} from "./company-logo";
 import {Dialog,ThemeButton,usePreference} from "./ui";
+import {useMotionCue,useMotionRef,useMotionPress} from "./ui-motion";
 import {Accounts,PasswordSettings} from "./access";
 import type {User} from "../lib/permissions";
 
@@ -31,6 +32,12 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   const [drawer, toggle] = useState(false);
   const drawerRef=useRef<HTMLElement>(null);
   const drawerTrigger=useRef<HTMLElement|null>(null);
+  const shellRef=useRef<HTMLDivElement>(null);
+  const mainRef=useMotionRef<HTMLElement>(page,"page");
+  const headingRef=useMotionRef<HTMLDivElement>(page,"heading");
+  const scrimRef=useMotionRef<HTMLButtonElement>(drawer,"scrim",drawer);
+  useMotionCue(drawerRef,drawer,"drawer",drawer);
+  useMotionPress(shellRef);
   function openDrawer(){
     drawerTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
     toggle(true);
@@ -89,9 +96,9 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     window.scrollTo(0,0);
   }
 
-  return <div className={"shell" + (compact ? " compact" : "") + (drawer ? " drawer" : "")} data-page={page} data-density={dense?"compact":"comfortable"} data-theme={dark ? "dark" : "light"}>
+  return <div ref={shellRef} className={"shell" + (compact ? " compact" : "") + (drawer ? " drawer" : "")} data-page={page} data-density={dense?"compact":"comfortable"} data-theme={dark ? "dark" : "light"}>
     <a className="portal-skip" href="#portal-content" tabIndex={drawer?-1:0}>Skip to workspace</a>
-    {drawer && <button aria-label="Close menu" className="scrim" tabIndex={-1} onClick={() => toggle(false)}/>}
+    {drawer && <button ref={scrimRef} aria-label="Close menu" className="scrim" tabIndex={-1} onClick={() => toggle(false)}/>}
     <nav className="module-rail" aria-label="Module shortcuts">
       {[
         {id:0,label:"Home",Icon:LayoutDashboard},
@@ -145,7 +152,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           <button className="icon mobile" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={drawer} onClick={openDrawer}><Menu size={21}/></button>
           <span className="divider"/>
           <span className="suite-section">CNS Management</span>
-          <div className="portal-heading" aria-live="polite">
+          <div ref={headingRef} className="portal-heading" aria-live="polite">
             <small>CNS Management</small>
             <h1>{cnsPages.find(p=>p.id===page)?.label}</h1>
           </div>
@@ -156,7 +163,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           <button className="avatar" title="My account" aria-label="My account" aria-haspopup="dialog" onClick={() => setProfile(true)}>{identity.slice(0,2).toUpperCase()}</button>
         </div>
       </header>
-      <main id="portal-content" tabIndex={-1} className="cns-main">
+      <main ref={mainRef} id="portal-content" tabIndex={-1} className="cns-main">
         <div className="suite-heading" aria-live="polite">
           <h1>{cnsPages.find(p=>p.id===page)?.label}</h1>
         </div>
@@ -207,3 +214,4 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     </Dialog>}
   </div>;
 }
+

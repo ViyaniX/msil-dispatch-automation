@@ -8,6 +8,7 @@ import {
 import "./productivity.css";
 import {ChartCanvas,type ChartFactory} from "./chart-canvas";
 import {countSeries,movementSeries} from "../lib/chart-model";
+import {useMotionRef} from "./ui-motion";
 import {api,hosted} from "./ui";
 import {displayDate,type Job} from "../lib/cns-model";
 import {groupBy} from "../lib/cns-engine";
@@ -37,13 +38,14 @@ const columns=[
 function Performance({counts,open}:{counts:Counts;open:OpenRecords}){
   const {jobs,created}=counts;
   const completion=percent(created.length,jobs.length);
+  const totalRef=useMotionRef<HTMLElement>(jobs.length,"metric");
   const ring=useMemo<ChartFactory<"doughnut">>(()=>()=>({type:"doughnut",data:{labels:["Created","Remaining"],datasets:[{data:jobs.length?[created.length,jobs.length-created.length]:[0,1],backgroundColor:["#52e2c4","#ffffff30"],borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:"83%",events:[],plugins:{tooltip:{enabled:false}}}}),[jobs.length,created.length]);
   return <section className="productivity-stats" aria-label="CNS performance">
     <div className="ci-hero">
       <button className="ci-total" aria-label={"Total CNS Requirements "+number(jobs.length)}
         disabled={!jobs.length} onClick={()=>open("Total CNS Requirements",jobs)}>
         <span>Total CNS Requirements</span>
-        <strong>{number(jobs.length)}</strong>
+        <strong ref={totalRef}>{number(jobs.length)}</strong>
         {!!jobs.length&&<span>View records <ArrowRight size={15}/></span>}
       </button>
       <div className="cn-progress" role={jobs.length?"progressbar":undefined}
@@ -88,7 +90,7 @@ function MovementPerformance({groups,open}:{groups:Movements;open:OpenRecords}){
       <span><i className="ci-dot ci-pending"/>Pending</span>
       <span>Labels: total requirements</span>
     </div>
-    <ChartCanvas factory={factory} label="CNS created and pending by movement" className="chartjs-movement" height={Math.max(130,visible.length*38+40)} labels="stack-total"/>
+    <ChartCanvas factory={factory} label="CNS created and pending by movement" className="chartjs-movement" height={Math.max(130,visible.length*38+40)} motionKey={movement} labels="stack-total"/>
     <div className="ci-movement-rows">{visible.map(g=>
       <div className="ci-movement" key={g.name}>
         <button className="ci-movement-name" disabled={!g.jobs.length}
@@ -228,7 +230,7 @@ function Activity({jobs,open,now,revision,seed,onRecorded}:{jobs:Job[];open:Open
       </table>
     </div>:<>
       <div role="group" aria-label="CNS creation activity chart" data-period={period}>
-        <ChartCanvas factory={factory} label="CNS creation activity stacked chart" className="chartjs-activity" height={250} labels="stack-total"/>
+        <ChartCanvas factory={factory} label="CNS creation activity stacked chart" className="chartjs-activity" height={250} motionKey={period} labels="stack-total"/>
         <div className="chartjs-activity-chips" aria-label="Select creation period">{buckets.map((b,i)=><button key={b.id} disabled={!totals[i]} aria-label={labelRange(b)+", "+totals[i]+" created, "+b.primary.length+" primary, "+b.secondary.length+" secondary"} onClick={()=>openBucket(b)}>{bucketName(b)} · {number(totals[i])}</button>)}</div>
       </div>
       {!primary&&!secondary&&<div className="activity-zero" role="status">{recorded?"No new CNS saved through ERP Query import or manual update in the last 24 hours.":"No CNS with recorded creation dates in this period."}</div>}

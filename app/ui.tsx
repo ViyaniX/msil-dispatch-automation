@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Moon, Sun, X } from "lucide-react";
+import {useMotionCue} from "./ui-motion";
 
 export const hosted = process.env.NEXT_PUBLIC_AUTH_MODE === "supabase";
 export async function api<T>(url: string, body?: FormData | object): Promise<T> {
@@ -56,6 +57,7 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
     dialog.showModal();
     return () => dialog.close();
   }, []);
+  useMotionCue(ref,title,"dialog");
   return <dialog ref={ref} aria-label={title} onCancel={close} onClick={e => {
     if (e.target === e.currentTarget) close();
   }}>
@@ -68,3 +70,4 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;
 }
+

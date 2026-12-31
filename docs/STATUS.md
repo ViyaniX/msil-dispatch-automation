@@ -675,3 +675,7 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 ## 31 December 2026 — CNS email signature
 
 - Added approved business signature to the shared CNS email HTML, preserving report tables, scope, attachments and recipient settings. Local Outlook and online Edge source use the same formatter. Tests assert signature presence once, valid contact links and continued freight exclusion. No message sent, database migration or automation change. Live Edge runtime must receive a signature-only release separately from the Pages frontend.
+
+### Enterprise login redesign — 31 Dec 2026
+- Form-first responsive layout, borderless sign-in, revised corporate typography and colour, static branded carrier retained. Authentication and email logic unchanged.
+- Desktop/mobile layout assertions added to existing synthetic Playwright regression. Preview release only; production promotion pending user review.

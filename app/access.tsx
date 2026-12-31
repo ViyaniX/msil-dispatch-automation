@@ -80,31 +80,31 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
   }
   if (user) return <Workspace key={user.email+"|"+user.role+"|"+user.expires} user={user} logout={logout}/>;
   if(hosted&&!session&&!error)return <div className="loading" role="status" aria-label="Checking access"><div/><div/></div>;
-  return <div ref={entranceRef} className="shell entrance" data-theme={dark?"dark":"light"}>
-    <section className="welcome static-welcome" aria-label="TLI MSIL Digital">
-      <LoginCarrierStatic/>
-      <div className="welcome-copy" ref={welcomeRef}>
-        <span className="access-kicker">CNS Management</span>
-        <h1>TLI MSIL Digital</h1>
-        <p>Manage dispatches, track CNS records and review reports.</p>
-      </div>
-      <div className="welcome-footer">
-        <Truck size={20}/> Transport code <strong>T335</strong>
-      </div>
-    </section>
+  return <div ref={entranceRef} className="shell entrance enterprise-access" data-theme={dark?"dark":"light"}>
     <section className="login" aria-label="Account access">
-      <div className="login-tools">
-        <button className="access-help" onClick={()=>showHelp(true)}><CircleHelp size={17}/>Sign-in help</button>
-        <ThemeButton dark={dark} toggle={toggleTheme}/>
-      </div>
-      <div className="login-body" ref={loginRef}>
+      <header className="enterprise-header">
         <div className="login-brand"><CompanyLogo/><span>Transystem Logistics<br/>International Pvt. Ltd.</span></div>
+        <div className="login-tools">
+          <button className="access-help" onClick={()=>showHelp(true)}><CircleHelp size={18}/><span>Sign-in help</span></button>
+          <ThemeButton dark={dark} toggle={toggleTheme}/>
+        </div>
+      </header>
+      <div className="login-body" ref={loginRef}>
+        <div className="enterprise-app-name">MSIL Dispatch Automation</div>
         {error && <div ref={accessErrorRef} role="alert" className="error">{error} {!session&&<button className="link" onClick={()=>fail("")}>Retry</button>}</div>}
         {!session ? !error && <p className="access-progress" role="status"><LoaderCircle size={19}/>Checking access…</p> :
           (hosted || session.localLogin) ? <LocalLogin setup={session.setup} onLogin={accept}/> :
           <Login key={String(session.setup)} ready={session.smsReady !== false} onLogin={accept}/>}
       </div>
       <small className="login-footer"><ShieldCheck size={16}/>Authorized access only</small>
+    </section>
+    <section className="welcome static-welcome" aria-label="TLI MSIL Digital">
+      <LoginCarrierStatic/>
+      <div className="welcome-copy" ref={welcomeRef}>
+        <h1>Dispatch operations.<br/>Simplified.</h1>
+        <p>Manage dispatches, CNS records and reports in one place.</p>
+      </div>
+      <div className="welcome-footer"><Truck size={19}/> Transport code <strong>T335</strong></div>
     </section>
     {help&&<Dialog title="Sign-in help" close={()=>showHelp(false)}>
       {!session?<p>Check your connection, then retry. Contact your administrator if the sign-in service remains unavailable.</p>:

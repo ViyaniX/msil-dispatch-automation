@@ -8,6 +8,7 @@ import "./portal.css";
 import "./workspace.css";
 import "./suite.css";
 import "./login-carrier-static.css";
+import "./enterprise-access.css";
 
 
 export const metadata: Metadata = {

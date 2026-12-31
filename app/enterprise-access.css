@@ -1,0 +1,85 @@
+/* Enterprise sign-in only. Workspace and authentication styles remain isolated. */
+.shell.entrance.enterprise-access {
+  display:grid; grid-template-columns:minmax(405px,.92fr) minmax(0,1.15fr);
+  padding:0; min-height:100svh; background:var(--panel);
+}
+.enterprise-access .login {
+  display:grid; grid-template-rows:auto 1fr auto; min-width:0;
+  padding:clamp(24px,3vw,48px); margin:0; border-radius:0;
+  gap:28px; background:var(--panel);
+}
+.enterprise-access .enterprise-header {
+  display:flex; align-items:center; justify-content:space-between; gap:14px; min-width:0;
+}
+.enterprise-access .login-brand { gap:10px; margin:0; }
+.enterprise-access .login-brand .company-logo { width:68px; border:0; padding:3px; border-radius:5px; }
+.enterprise-access .login-brand span { padding-left:10px; font-size:11px; font-weight:650; line-height:1.45; }
+.enterprise-access .login-tools { width:auto; gap:10px; flex-shrink:0; }
+.enterprise-access .login-tools .theme-button { width:43px; height:43px; border-radius:9px; }
+.enterprise-access .access-help { min-height:44px; font-size:12px; }
+.enterprise-access .login-body {
+  width:min(100%,410px); padding:0; border:0; border-radius:0; box-shadow:none;
+  background:none; align-self:center; justify-self:center;
+}
+.enterprise-access[data-theme=dark] .login-body { box-shadow:none; }
+.enterprise-access .enterprise-app-name {
+  display:flex; gap:10px; align-items:center; margin-bottom:21px;
+  color:var(--muted); font-size:13px; font-weight:650; letter-spacing:.015em;
+}
+.enterprise-access .enterprise-app-name::before {
+  content:""; width:28px; height:4px; flex:none; border-radius:2px;
+  background:linear-gradient(90deg,#129ec8 0 68%,#addc32 68%);
+}
+.enterprise-access .login h2 { font-size:clamp(34px,3.1vw,47px); letter-spacing:-.045em; margin-bottom:10px; font-weight:700; }
+.enterprise-access .login p { font-size:14px; }
+.enterprise-access .login-body .stack { gap:32px; }
+.enterprise-access .login-body form { gap:20px; }
+.enterprise-access .login label,.enterprise-access .access-password { gap:9px; font-size:13px; font-weight:650; }
+.enterprise-access .login .primary,.enterprise-access .login input:not([type=checkbox]) { height:54px; border-radius:8px; }
+.enterprise-access .login-field input:not([type=checkbox]) { background:var(--bg); border-color:var(--line); font-size:15px; }
+.enterprise-access .login-submit { background:#103d61; border-color:#103d61; box-shadow:none; margin-top:4px; }
+.enterprise-access .login-submit:not(:disabled):hover { background:#092c48; box-shadow:none; }
+.enterprise-access[data-theme=dark] .login-submit { background:#19729d; border-color:#19729d; }
+.enterprise-access[data-theme=dark] .login-submit:not(:disabled):hover { background:#125d84; }
+.enterprise-access .login-footer { justify-content:flex-start; border-top:1px solid var(--line); padding-top:17px; }
+.enterprise-access .welcome {
+  border-radius:0; min-height:100%; padding:clamp(50px,9vh,100px) clamp(36px,4.5vw,80px) clamp(28px,4vw,60px);
+  background:#0b2036; isolation:isolate;
+}
+.enterprise-access .welcome-copy { max-width:610px; }
+.enterprise-access .welcome h1 {
+  margin:0 0 16px; font-size:clamp(42px,4.5vw,76px); font-weight:650; line-height:1.08; letter-spacing:-.045em;
+}
+.enterprise-access .welcome-copy p { color:#e4edf5; font-size:clamp(15px,1.2vw,18px); max-width:380px; line-height:1.6; }
+.enterprise-access .static-vignette { background:linear-gradient(180deg,#07192de8 0%,#0c253dc4 27%,transparent 57%,transparent 81%,#07192de6 100%); }
+.enterprise-access .welcome-footer { padding-top:17px; border-top:1px solid #ffffff48; }
+@media(min-width:881px) and (max-width:1080px) {
+  .enterprise-access .access-help span { display:none; }
+  .enterprise-access .access-help { width:43px; }
+  .enterprise-access .login { padding:26px; }
+}
+@media(max-width:880px) {
+  .shell.entrance.enterprise-access { display:flex; flex-direction:column; }
+  .enterprise-access .login { min-height:min(690px,100svh); padding:22px clamp(20px,6vw,48px); gap:30px; flex:none; }
+  .enterprise-access .login-body { padding-block:18px; }
+  .enterprise-access .login h2 { font-size:36px; }
+  .enterprise-access .login-body .stack { gap:26px; }
+  .enterprise-access .login input:not([type=checkbox]) { font-size:16px; }
+  .enterprise-access .welcome { min-height:350px; padding:26px clamp(20px,6vw,48px); }
+  .enterprise-access .welcome h1 { font-size:32px; }
+  .enterprise-access .welcome-copy p { display:block; font-size:13px; max-width:260px; }
+  .enterprise-access .welcome-footer { display:flex; font-size:11px; padding-top:12px; }
+  .enterprise-access .static-truck-frame { width:min(84%,370px); right:7%; bottom:14%; }
+  .enterprise-access .static-vignette { background:linear-gradient(180deg,#07192deb,transparent 60%,#07192da8); }
+}
+@media(max-width:520px) {
+  .enterprise-access .access-help span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .enterprise-access .access-help { width:43px; }
+  .enterprise-access .login-tools { gap:4px; }
+  .enterprise-access .login-brand .company-logo { width:55px; }
+  .enterprise-access .login-brand span { font-size:10px; padding-left:8px; }
+  .enterprise-access .enterprise-header { gap:8px; }
+}
+@media(min-width:881px) and (max-width:1080px) {
+  .enterprise-access .access-help span { display:block; position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+}

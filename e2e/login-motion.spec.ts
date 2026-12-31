@@ -27,6 +27,9 @@ test("Static branded carrier, password feedback, mobile layout and reduced motio
   await page.setViewportSize({width:1440,height:900});
   await page.goto("/");
   await expect(page.getByRole("heading",{name:"Welcome back",exact:true})).toBeVisible();
+  const login=page.locator(".enterprise-access .login");
+  const welcome=page.locator(".enterprise-access .welcome");
+  expect((await login.boundingBox())!.x).toBeLessThan((await welcome.boundingBox())!.x);
   const scene=page.locator(".login-static-scene");
   const truck=scene.locator(".static-truck-art");
   await expect(truck).toHaveJSProperty("naturalWidth",1672);
@@ -62,6 +65,7 @@ test("Static branded carrier, password feedback, mobile layout and reduced motio
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
     await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeEnabled();
     await expect(truck).toBeVisible();
+    if(width<=880) expect((await login.boundingBox())!.y).toBeLessThan((await welcome.boundingBox())!.y);
     expect(await scene.evaluate(el=>el.getAnimations({subtree:true}).length)).toBe(0);
   }
   await page.emulateMedia({reducedMotion:"reduce"});

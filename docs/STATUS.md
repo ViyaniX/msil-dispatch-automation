@@ -1,5 +1,9 @@
 # TLI MSIL Digital
 
+## 31 December 2026 — Isolated login highway redesign
+
+- Applied only the login scene to deployed revision f16c565; existing sign-in and authentication code, data, email signature and automation retained. Uses the existing branded vehicle photograph, new dusk highway, native Web Animations API, independent wheel and landscape/road motion, pause/resume and reduced-motion handling. Existing login Motion regression test adapted; production deployment gated on preview verification.
+
 ## 30 December 2026 — Hosted integration of dbe76ae
 
 Preserve the hosted password roles, paged workspace, existing online mail configuration and separate service migration history while integrating the tested local CNS-only workspace and field-wise bulk approval. The production service accepts the new Admin-only operation and rejects the retired bulkReview. The existing hosted mail interface is retained separately; local-only Bcc controls are not exposed until the hosted mail service supports them. No live data migration or mail configuration change is included.

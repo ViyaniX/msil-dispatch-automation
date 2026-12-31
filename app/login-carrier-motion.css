@@ -1,0 +1,38 @@
+/* Login welcome panel only. All account access styles remain unchanged. */
+.motion-welcome { background:#0c203b; }
+.motion-welcome::before { display:none; }
+.login-motion-scene { position:absolute; inset:0; overflow:hidden; z-index:-1; pointer-events:none; }
+.motion-land-track,.motion-road-track { position:absolute; inset:0 auto 0 0; width:400%; display:flex; }
+.motion-land-track i,.motion-road-track i { flex:0 0 25%; background-image:var(--highway-photo); background-size:auto 100%; background-position:center; background-repeat:no-repeat; background-color:#152c45; }
+.motion-land-track i:nth-child(even),.motion-road-track i:nth-child(even) { transform:scaleX(-1); }
+.motion-road { position:absolute; inset:0; clip-path:inset(79.8% 0 0); }
+.motion-truck-frame { position:absolute; width:94%; aspect-ratio:945 / 470; left:3%; bottom:12%; }
+.motion-truck-art { position:absolute; width:176.93%; aspect-ratio:1672 / 941; left:-3.704%; top:-75.532%; background:var(--carrier-photo) center / 100% 100% no-repeat; clip-path:polygon(2.09% 77.05%, 2.87% 58.66%, 3.47% 54.09%, 5.62% 53.56%, 6.34% 52.07%, 6.52% 49.84%, 7.78% 47.50%, 9.93% 45.91%, 11.66% 45.80%, 13.64% 46.65%, 15.97% 48.46%, 16.15% 47.08%, 17.40% 44.53%, 19.50% 42.72%, 20.75% 42.30%, 23.15% 42.83%, 24.88% 44.42%, 26.56% 46.55%, 26.91% 43.68%, 28.35% 40.60%, 30.38% 38.79%, 32.95% 37.73%, 34.87% 37.94%, 36.66% 39.00%, 38.34% 40.28%, 41.99% 41.23%, 43.06% 42.30%, 43.66% 44.31%, 43.66% 48.35%, 45.81% 48.99%, 47.25% 48.78%, 48.44% 48.88%, 48.56% 46.76%, 48.74% 48.78%, 50.48% 48.99%, 52.75% 49.73%, 54.67% 50.80%, 55.92% 52.50%, 56.88% 54.09%, 57.48% 57.60%, 57.78% 62.81%, 58.01% 67.80%, 58.37% 74.28%, 58.55% 79.70%, 58.37% 81.72%, 55.26% 83.74%, 53.71% 85.33%, 50.06% 85.76%, 47.85% 85.02%, 46.89% 86.61%, 45.39% 87.57%, 42.58% 87.46%, 40.91% 85.87%, 40.13% 83.95%, 39.11% 82.78%, 32.30% 82.68%, 28.89% 81.72%, 24.88% 81.40%, 20.45% 81.40%, 12.92% 80.55%, 11.18% 81.83%, 8.79% 81.83%, 8.31% 80.98%, 7.12% 81.40%, 5.98% 80.45%, 5.38% 78.64%, 5.02% 77.90%, 2.09% 77.47%); }
+.motion-contact-shadow { position:absolute; left:5%; right:3%; bottom:-2%; height:8%; border-radius:50%; background:#030713b5; filter:blur(7px); transform:skewX(-14deg); }
+.motion-wheel { position:absolute; transform:translate(-50%,-50%); overflow:hidden; border-radius:50%; }
+.motion-wheel-rotor { position:absolute; width:var(--rotor-size); aspect-ratio:1; left:50%; top:50%; margin-left:calc(var(--rotor-size) / -2); margin-top:0; translate:0 -50%; border-radius:50%; background-image:var(--carrier-photo); background-size:var(--rotor-bg-size); background-position:var(--rotor-bg-position); }
+.motion-reflection { position:absolute; right:0; top:64%; width:27%; height:38%; background:radial-gradient(ellipse at 60% 48%,#ffcc75a8,transparent 64%); mix-blend-mode:screen; opacity:.07; }
+.motion-vignette { position:absolute; inset:0; background:linear-gradient(180deg,#06172ff2 0%,#0a22409c 24%,transparent 48%,transparent 80%,#061329d9 100%); }
+.motion-welcome .welcome-copy,.motion-welcome .welcome-footer { position:relative; }
+.login-motion-toggle { position:absolute; z-index:1; right:var(--inset); bottom:clamp(22px,4.2svh,60px); display:grid; place-items:center; width:40px; height:40px; border-radius:50%; border:1px solid #e3efff77; background:#081c32b8; color:#fff; }
+.login-motion-toggle:hover { background:#183c63; }
+.login-motion-toggle:focus-visible { outline:3px solid #71d7ff; outline-offset:3px; }
+@media(min-width:881px) and (min-aspect-ratio:2/1) {
+  .motion-truck-frame { width:min(94%,132svh); left:50%; margin-left:calc(min(94%,132svh) / -2); }
+}
+@media(max-width:880px) {
+  .motion-land-track i,.motion-road-track i { background-size:auto 100%; background-position:center; }
+  .motion-truck-frame { width:min(75%,48svh); left:auto; right:5%; bottom:15%; }
+  .motion-vignette { background:linear-gradient(180deg,#06172fe6,transparent 54%,#06132990); }
+  .login-motion-toggle { right:10px; bottom:25px; width:36px; height:36px; }
+}
+@media(max-width:880px) and (min-aspect-ratio:3/4) {
+  .motion-land-track i,.motion-road-track i { background-size:100% 100%; }
+}
+@media(max-width:880px) and (max-height:650px) {
+  .motion-truck-frame { bottom:12%; width:min(55%,38svh); }
+  .motion-vignette { background:linear-gradient(90deg,#06172fe6,transparent 72%); }
+}
+@media(prefers-reduced-motion:reduce) {
+  .login-motion-toggle { display:none; }
+}

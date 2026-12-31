@@ -89,10 +89,11 @@ export function useCarrierMotion(ref:RefObject<HTMLElement|null>,enabled:boolean
   useEffect(()=>{
     const root=ref.current;
     if(!root||!enabled)return;
-    const photo=root.querySelector<HTMLElement>(".carrier-scene");
-    const truck=root.querySelector<HTMLElement>(".carrier-drive-truck");
-    const road=root.querySelector<HTMLElement>(".carrier-drive-road");
-    if(!photo||!truck||!road)return;
+    const landscape=root.querySelector<HTMLElement>(".carrier-landscape");
+    const truck=root.querySelector<HTMLElement>(".carrier-vehicle");
+    const road=root.querySelector<HTMLElement>(".carrier-lane span");
+    const wheels=Array.from(root.querySelectorAll<HTMLElement>(".carrier-wheel i"));
+    if(!landscape||!truck||!road||wheels.length!==3)return;
     const media=window.matchMedia("(prefers-reduced-motion: reduce)");
     let generation=0;
     let controls:Playback[]=[];
@@ -109,9 +110,15 @@ export function useCarrierMotion(ref:RefObject<HTMLElement|null>,enabled:boolean
       const start=(api:Runtime)=>{
         if(current!==generation||media.matches||document.hidden||!root.isConnected)return;
         try{
-          controls.push(api.animate(photo,{transform:["scale(1.045) translateX(-1%)","scale(1.075) translateX(1%)"]},{duration:8,ease:"easeInOut",repeat:Infinity,repeatType:"reverse"}));
-          controls.push(api.animate(truck,{transform:["translateX(0px)","translateX(92px)"],opacity:[0,1,1,0]},{duration:3.8,ease:"linear",repeat:Infinity}));
-          controls.push(api.animate(road,{transform:["translateX(0px)","translateX(-24px)"]},{duration:.65,ease:"linear",repeat:Infinity}));
+          controls.push(api.animate(landscape,{transform:["translate3d(2%,0,0)","translate3d(-2%,0,0)"]},{duration:10,ease:"linear",repeat:Infinity,repeatType:"reverse"}));
+          controls.push(api.animate(truck,{transform:["translate3d(-1%,0,0)","translate3d(3%,-.35%,0)","translate3d(5%,0,0)"]},{duration:6,ease:"easeInOut",repeat:Infinity,repeatType:"reverse"}));
+          controls.push(api.animate(road,{transform:["translateX(0px)","translateX(-160px)"]},{duration:.6,ease:"linear",repeat:Infinity}));
+          for(const [index,wheel] of wheels.entries()){
+            // Rotate the original elliptical hub in its own projected plane.
+            const ratio=[66/78,25/51,28/52][index];
+            const rotation=(angle:number)=>`scaleX(${ratio}) rotate(${angle}deg) scaleX(${1/ratio})`;
+            controls.push(api.animate(wheel,{transform:[rotation(0),rotation(360)]},{duration:.48,ease:"linear",repeat:Infinity}));
+          }
           root.dataset.carrierMotion="running";
         }catch{stop();}
       };

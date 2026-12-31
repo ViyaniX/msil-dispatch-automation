@@ -28,12 +28,18 @@ test("login Motion, password feedback, mobile layout and reduced motion preserve
   await page.goto("/");
   await expect(page.getByRole("heading",{name:"Welcome back",exact:true})).toBeVisible();
   const welcome=page.getByRole("region",{name:"TLI MSIL Digital"});
-  const truck=page.locator(".carrier-drive-truck");
+  const truck=page.locator(".carrier-vehicle");
   await expect(welcome).toHaveAttribute("data-carrier-motion","running");
   await expect.poll(()=>truck.evaluate(el=>el.getAnimations().length)).toBeGreaterThan(0);
+  await expect.poll(()=>page.locator(".carrier-photo").evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const position=await truck.evaluate(el=>getComputedStyle(el).transform);
+  await expect.poll(()=>truck.evaluate(el=>getComputedStyle(el).transform)).not.toBe(position);
+  await expect.poll(()=>page.locator(".carrier-wheel i").evaluateAll(els=>els.every(el=>el.getAnimations().length>0))).toBe(true);
+  await expect.poll(()=>page.locator(".carrier-lane span").evaluate(el=>el.getAnimations().length)).toBeGreaterThan(0);
   await page.getByRole("button",{name:"Pause truck animation"}).click();
   await expect(welcome).not.toHaveAttribute("data-carrier-motion","running");
   await expect.poll(()=>truck.evaluate(el=>el.getAnimations().length)).toBe(0);
+  await expect.poll(()=>page.locator(".carrier-wheel i").evaluateAll(els=>els.every(el=>el.getAnimations().length===0))).toBe(true);
   await page.getByRole("button",{name:"Play truck animation"}).click();
   await expect(welcome).toHaveAttribute("data-carrier-motion","running");
   const password=page.getByLabel("Password",{exact:true});
@@ -66,6 +72,7 @@ test("login Motion, password feedback, mobile layout and reduced motion preserve
   await expect(welcome).not.toHaveAttribute("data-carrier-motion","running");
   await expect(page.getByRole("button",{name:"Pause truck animation"})).toBeHidden();
   await expect.poll(()=>truck.evaluate(el=>el.getAnimations().length)).toBe(0);
+  await expect.poll(()=>page.locator(".carrier-wheel i").evaluateAll(els=>els.every(el=>el.getAnimations().length===0))).toBe(true);
   await expect(page.locator("[data-motion-cue]")).toHaveCount(0);
   const before=(await cues()).length;
   await page.getByRole("button",{name:"Sign-in help"}).click();

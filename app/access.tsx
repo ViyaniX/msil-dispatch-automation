@@ -86,7 +86,19 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
   if(hosted&&!session&&!error)return <div className="loading" role="status" aria-label="Checking access"><div/><div/></div>;
   return <div ref={entranceRef} className="shell entrance" data-theme={dark?"dark":"light"}>
     <section ref={carrierRef} className="welcome" aria-label="TLI MSIL Digital">
-      <Image className="carrier-scene" src={carrier} alt="Car carrier with the Transystem logo on the cab and Maruti Suzuki on the trailer" unoptimized loading="eager" fetchPriority="high"/>
+      <div className="carrier-scene" style={{"--carrier-art":`url("${carrier.src}")`} as React.CSSProperties}>
+        <div className="carrier-landscape" aria-hidden="true"/>
+        <div className="carrier-lane" aria-hidden="true"><span/></div>
+        <div className="carrier-stage">
+          <div className="carrier-vehicle">
+            <div className="carrier-shadow" aria-hidden="true"/>
+            <Image className="carrier-photo" src={carrier} alt="Car carrier with the Transystem logo on the cab and Maruti Suzuki on the trailer" unoptimized loading="eager" fetchPriority="high"/>
+            <span className="carrier-wheel wheel-front" aria-hidden="true"><i/></span>
+            <span className="carrier-wheel wheel-rear-one" aria-hidden="true"><i/></span>
+            <span className="carrier-wheel wheel-rear-two" aria-hidden="true"><i/></span>
+          </div>
+        </div>
+      </div>
       <svg className="access-route" viewBox="0 0 480 340" fill="none" aria-hidden="true">
         <path d="M38 0C38 119 345 26 345 155S174 247 174 340" stroke="currentColor" strokeDasharray="5 7"/>
         {[[163,71],[345,155],[234,266]].map(([x,y])=><g key={x} transform={`translate(${x},${y})`}>
@@ -102,10 +114,6 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
         <Truck size={20}/> Transport code <strong>T335</strong>
       </div>
       <div className="carrier-drive">
-        <div className="carrier-drive-track" aria-hidden="true">
-          <span className="carrier-drive-road"/>
-          <span className="carrier-drive-truck"><Truck size={23} strokeWidth={2.3}/></span>
-        </div>
         <button type="button" className="carrier-drive-control" onClick={()=>setTruckPaused(value=>!value)}
           aria-label={truckPaused?"Play truck animation":"Pause truck animation"} title={truckPaused?"Play truck animation":"Pause truck animation"}>
           {truckPaused?<Play size={15}/>:<Pause size={15}/>}

@@ -662,3 +662,8 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 
 - Reused the existing Motion mini runtime and carrier artwork; added native transform-based camera movement, a running truck/road detail and a pause/play control. Respects reduced motion and hidden tabs; animation is cleaned up on sign-in. No login, database, or mail settings changed.
 - Local lint, typecheck, 159 unit tests and static build passed. Local Chromium executable is incomplete; login browser acceptance is included in the branch CI before release.
+
+## 31 December 2026 — Full-size photo carrier drive animation
+
+- Use the exact existing carrier photograph with a CSS silhouette, independent vehicle motion, projected spinning wheel hubs, landscape parallax and scrolling lane markings. No generated replacement logos or vehicle artwork. Keeps pause/play, reduced-motion and hidden-tab cleanup.
+- Browser acceptance checks the photo loads, vehicle transform changes, wheels and road animate, and stopping disables animations. Production release gated on CI and hosted preview inspection. No database/authentication/mail changes.

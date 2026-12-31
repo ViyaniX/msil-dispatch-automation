@@ -73,8 +73,8 @@ function MovementPerformance({groups,open}:{groups:Movements;open:OpenRecords}){
   const visible=groups.filter(g=>movement==="All"||(movement==="Secondary"?g.name==="Secondary":g.name!=="Secondary"));
   const values=movementSeries(visible);
   const factory:ChartFactory<"bar">=theme=>({type:"bar",data:{labels:visible.map(g=>g.name),datasets:[
-    {label:"Created",data:values.created,backgroundColor:theme.primary,borderRadius:3,maxBarThickness:22},
-    {label:"Pending",data:values.pending,backgroundColor:theme.pending,borderRadius:3,maxBarThickness:22}]},
+    {label:"Created",data:values.created,backgroundColor:theme.primary,borderRadius:5,maxBarThickness:24},
+    {label:"Pending",data:values.pending,backgroundColor:theme.pending,borderRadius:5,maxBarThickness:24}]},
     options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{stacked:true,beginAtZero:true,grid:{color:theme.grid},ticks:{color:theme.muted,precision:0,maxTicksLimit:5}},y:{stacked:true,grid:{display:false},ticks:{color:theme.muted}}},onClick:(_e,items)=>{const hit=items[0];if(hit){const g=visible[hit.index],created=hit.datasetIndex===0,rows=created?g.created:g.pending;if(rows.length)open(g.name+" · "+(created?"CNS Created":"Pending CNS"),rows);}}}});
   return <section className="ci-pane ci-movements">
     <div className="ci-heading">
@@ -86,9 +86,9 @@ function MovementPerformance({groups,open}:{groups:Movements;open:OpenRecords}){
     <div className="ci-chart-legend">
       <span><i className="ci-dot ci-created"/>Created</span>
       <span><i className="ci-dot ci-pending"/>Pending</span>
-      <span>Completion</span>
+      <span>Labels: total requirements</span>
     </div>
-    <ChartCanvas factory={factory} label="CNS created and pending by movement" className="chartjs-movement" height={Math.max(110,visible.length*32+35)}/>
+    <ChartCanvas factory={factory} label="CNS created and pending by movement" className="chartjs-movement" height={Math.max(130,visible.length*38+40)} labels="stack-total"/>
     <div className="ci-movement-rows">{visible.map(g=>
       <div className="ci-movement" key={g.name}>
         <button className="ci-movement-name" disabled={!g.jobs.length}
@@ -191,8 +191,8 @@ function Activity({jobs,open,now,revision,seed,onRecorded}:{jobs:Job[];open:Open
   const bucketName=(b:typeof buckets[number])=>b.start!==undefined?activityClock(b.start):period==="Monthly"?displayDate(b.date).slice(3,6):displayDate(b.date).slice(0,6);
   const values=countSeries(buckets);
   const factory:ChartFactory<"bar">=theme=>({type:"bar",data:{labels:buckets.map(bucketName),datasets:[
-    {label:"Primary",data:values.primary,backgroundColor:theme.primary,borderRadius:3,maxBarThickness:30},
-    {label:"Secondary",data:values.secondary,backgroundColor:theme.secondary,borderRadius:3,maxBarThickness:30}]},
+    {label:"Primary",data:values.primary,backgroundColor:theme.primary,borderRadius:5,maxBarThickness:32},
+    {label:"Secondary",data:values.secondary,backgroundColor:theme.secondary,borderRadius:5,maxBarThickness:32}]},
     options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},scales:{x:{stacked:true,grid:{display:false},ticks:{color:theme.muted,autoSkip:true,maxRotation:0}},y:{stacked:true,beginAtZero:true,grid:{color:theme.grid},ticks:{color:theme.muted,precision:0,maxTicksLimit:5}}},plugins:{tooltip:{callbacks:{title:items=>items.length?labelRange(buckets[items[0].dataIndex]):"",footer:items=>items.length?"Total: "+number(totals[items[0].dataIndex]):""}}},onClick:(_e,items)=>{const i=items[0]?.index;if(i!==undefined&&totals[i])openBucket(buckets[i]);}}});
   const summary=period==="Last 24h"?"Recorded in system · Last 24h · IST":displayDate(from)+" – "+displayDate(to)+" · IST";
   return <section className="ci-pane ci-activity ci-activity-live">
@@ -228,7 +228,7 @@ function Activity({jobs,open,now,revision,seed,onRecorded}:{jobs:Job[];open:Open
       </table>
     </div>:<>
       <div role="group" aria-label="CNS creation activity chart" data-period={period}>
-        <ChartCanvas factory={factory} label="CNS creation activity stacked chart" className="chartjs-activity" height={224}/>
+        <ChartCanvas factory={factory} label="CNS creation activity stacked chart" className="chartjs-activity" height={250} labels="stack-total"/>
         <div className="chartjs-activity-chips" aria-label="Select creation period">{buckets.map((b,i)=><button key={b.id} disabled={!totals[i]} aria-label={labelRange(b)+", "+totals[i]+" created, "+b.primary.length+" primary, "+b.secondary.length+" secondary"} onClick={()=>openBucket(b)}>{bucketName(b)} · {number(totals[i])}</button>)}</div>
       </div>
       {!primary&&!secondary&&<div className="activity-zero" role="status">{recorded?"No new CNS saved through ERP Query import or manual update in the last 24 hours.":"No CNS with recorded creation dates in this period."}</div>}
@@ -240,11 +240,11 @@ function Activity({jobs,open,now,revision,seed,onRecorded}:{jobs:Job[];open:Open
 function Reconciliation({counts,open}:{counts:Counts;open:OpenRecords}){
   const total=counts.jobs.length;
   const statuses=dashboardErpVerdicts(counts);
-  const factory:ChartFactory<"doughnut">=theme=>({type:"doughnut",data:{labels:statuses.map(s=>s.label),datasets:[{data:statuses.map(s=>s.items.length),backgroundColor:statuses.map(s=>s.tone==="matched"?theme.secondary:s.tone==="exceptions"?theme.alert:theme.muted),borderWidth:2,borderColor:theme.panel}]},options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:"68%",onClick:(_e,items)=>{const i=items[0]?.index;if(i!==undefined&&statuses[i].items.length)open(statuses[i].label,statuses[i].items);}}});
+  const factory:ChartFactory<"doughnut">=theme=>({type:"doughnut",data:{labels:statuses.map(s=>s.label),datasets:[{data:statuses.map(s=>s.items.length),backgroundColor:statuses.map(s=>s.tone==="matched"?theme.secondary:s.tone==="exceptions"?theme.alert:theme.muted),borderWidth:2,borderColor:theme.panel,hoverOffset:4}]},options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:"72%",plugins:{tooltip:{callbacks:{label:context=>{const value=Number(context.raw);return context.label+": "+number(value)+" ("+rate(value,total)+")";}}}},onClick:(_e,items)=>{const i=items[0]?.index;if(i!==undefined&&statuses[i].items.length)open(statuses[i].label,statuses[i].items);}}});
   return <section className="ci-pane ci-reconciliation">
     <h2><ShieldCheck size={18}/> ERP reconciliation</h2>
     <div className="ci-recon-rate"><strong>{rate(counts.matched.length,total)}</strong> matched</div>
-    {total>0&&<ChartCanvas factory={factory} label="ERP reconciliation status distribution" className="chartjs-erp" height={132}/>}
+    {total>0&&<ChartCanvas factory={factory} label="ERP reconciliation status distribution" className="chartjs-erp" height={156} labels="center"/>}
     <div className="ci-recon-rows">{statuses.map(s=>
       <button key={s.label} data-key={s.tone} disabled={!s.items.length} onClick={()=>open(s.label,s.items)}>
         <i className="ci-dot"/><span>{s.label}</span><small>{rate(s.items.length,total)}</small><b>{number(s.items.length)}</b>

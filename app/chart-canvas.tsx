@@ -2,6 +2,8 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import type {Chart,ChartConfiguration,ChartType} from "chart.js";
 import "./chart-canvas.css";
+import {presentChart} from "./chart-presentation";
+import type {LabelMode} from "../lib/chart-labels";
 
 export type ChartPalette={ink:string;muted:string;grid:string;panel:string;primary:string;secondary:string;pending:string;alert:string;target:string;actual:string;selection:string};
 function palette(canvas:HTMLCanvasElement):ChartPalette{
@@ -19,7 +21,7 @@ function runtime(){
   return moduleFlight??=import("./chart-runtime").catch(error=>{moduleFlight=undefined;throw error;});
 }
 export type ChartFactory<T extends ChartType>= (theme:ChartPalette)=>ChartConfiguration<T,(number|null)[],string>;
-export function ChartCanvas<T extends ChartType>({factory,label,className="",fallback,height=238}:{factory:ChartFactory<T>;label:string;className?:string;fallback?:ReactNode;height?:number}){
+export function ChartCanvas<T extends ChartType>({factory,label,className="",fallback,height=238,labels}:{factory:ChartFactory<T>;label:string;className?:string;fallback?:ReactNode;height?:number;labels?:LabelMode}){
   const ref=useRef<HTMLCanvasElement>(null);
   const [state,setState]=useState<"loading"|"ready"|"error">("loading");
   useEffect(()=>{
@@ -33,7 +35,8 @@ export function ChartCanvas<T extends ChartType>({factory,label,className="",fal
           if(!live)return;
           try{
             chart?.destroy();
-            chart=new Chart(canvas,factory(palette(canvas)));
+            const theme=palette(canvas);
+            chart=new Chart(canvas,presentChart(factory(theme),theme,labels));
             setState("ready");
           }catch{chart?.destroy();setState("error");}
         };
@@ -44,7 +47,7 @@ export function ChartCanvas<T extends ChartType>({factory,label,className="",fal
     }
     void start();
     return ()=>{live=false;observer?.disconnect();chart?.destroy();};
-  },[factory]);
+  },[factory,labels]);
   return <div className={"chartjs-wrap "+className} data-chart-state={state}>
     <div className="chartjs-layer" style={{height}}><canvas ref={ref} role="img" aria-label={label}/></div>
     {state!=="ready"&&<div className="chartjs-fallback">{fallback??<div className="chartjs-loading" role="status">{state==="error"?"Chart unavailable. Use the data table.":"Loading chart…"}</div>}</div>}

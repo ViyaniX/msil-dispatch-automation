@@ -31,3 +31,23 @@
 .chartjs-value-actions button[data-kind=pending]{color:var(--amber)}
 @media(max-width:640px){.chartjs-sob .chartjs-layer{height:220px!important}.chartjs-activity .chartjs-layer{height:195px!important}.chartjs-erp{max-width:150px}.chartjs-activity-chips button,.chartjs-sob-months button{min-height:40px}}
 @media print{.chartjs-activity-chips,.chartjs-sob-months{display:none}}
+
+/* Chart labels, tooltips and plot spacing remain readable at compact widths. */
+.chartjs-sob .chartjs-layer{height:306px!important}
+.chartjs-activity .chartjs-layer{height:250px!important}
+.chartjs-sob-movement .chartjs-layer{height:165px!important}
+.chartjs-erp{max-width:216px}
+.chartjs-sob-months{gap:5px;padding-block:5px}
+.chartjs-sob-months button{font-weight:600;min-width:46px;padding:7px 5px;border-radius:7px;line-height:1.3}
+.chartjs-sob-months button small{font-size:10px;font-weight:650;color:var(--ink)}
+.chartjs-sob-months button .chartjs-month-target{font-size:9px;font-weight:500;color:var(--muted)}
+.chartjs-sob-months button[aria-pressed=true]{box-shadow:inset 0 -2px 0 var(--blue)}
+.chartjs-activity-chips button{border-radius:7px;font-variant-numeric:tabular-nums}
+.chartjs-activity-chips button:disabled{opacity:.65}
+@media(max-width:640px){
+  .chartjs-sob .chartjs-layer{height:250px!important}
+  .chartjs-activity .chartjs-layer{height:220px!important}
+  .chartjs-sob-movement .chartjs-layer{height:150px!important}
+  .chartjs-erp{max-width:175px}
+  .chartjs-sob-months button{min-width:48px}
+}

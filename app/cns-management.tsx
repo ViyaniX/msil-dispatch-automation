@@ -148,6 +148,7 @@ async function printReports(list:Sheet[],at:number){
 async function loadActivity():Promise<ActivitySnapshot>{
   const {from,to}=activityWindow("Last 24h",Date.now());
   const rows=await request<ActivityRecord[]>({op:"recordedActivity",from,to});
+  if(!Array.isArray(rows))throw new Error("Invalid activity response.");
   return {key:"recorded|"+from+"|"+to,rows,checked:Date.now()};
 }
 export default function CnsManagement(session:SessionProps){

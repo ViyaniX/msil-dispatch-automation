@@ -48,9 +48,16 @@ export function monthlyPeriod(e:Evidence){
 }
 export const historicalPeriod=(month:string)=>month>="2026-04"&&month<="2026-11";
 export function monthlyRegister(state:Pick<State,"rows">,columns=dispatchColumns(state)):DispatchEntry[]{
+  const seen=new Set<string>();
   return Object.entries(state.rows).flatMap(([key,e])=>{
     if(!isMonthly(e.source)||e.meta?.removed||e.error)return [];
     const values=dispatchValues(e),{month,dispatch}=monthlyPeriod(e);
+    // Preserve historical rows; deduplicate only current monthly import evidence with complete identities.
+    if(month>="2026-12"&&values.TRIPNO?.trim()&&values.VINNUMBER?.trim()){
+      const identity=JSON.stringify([e.source,values.TRIPNO.trim(),values.VINNUMBER.trim().toUpperCase()]);
+      if(seen.has(identity))return [];
+      seen.add(identity);
+    }
     return [{key,source:e.source as DispatchEntry["source"],month,dispatch,file:e.file,line:e.line,values,
       missing:columns.filter(c=>c.key!=="SNO"&&!values[c.key]?.trim()).map(c=>c.key),supplement:e.dispatchSupplement||[]}];
   });

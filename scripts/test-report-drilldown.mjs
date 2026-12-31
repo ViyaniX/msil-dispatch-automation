@@ -81,6 +81,7 @@ assert.equal(matchedEvidence.rows.length,1);
 assert.ok(!query.header.some(h=>/TCS/i.test(h)));
 for(const sheet of shared.slice(1)){
   assert.deepEqual(sheet.header.slice(3,6),["Consignor Name","Consignee Name","Consignee Address"]);
-  assert.ok(!sheet.header.some(h=>/TCS/i.test(h)));
-  assert.ok(sheet.rows.every(r=>!r.includes("000090")));
+  assert.ok(sheet.header.includes("TCS No"));
+  assert.ok(sheet.rows.every(r=>r[sheet.header.indexOf("TCS No")]==="000090"));
 }
+

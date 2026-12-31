@@ -44,7 +44,7 @@ const cols=[0,3,4,14,13,15,8,9,11,12,16,23,cnsDate,cnsNumber,cnsStatus];
 const movements=[
   {key:"1068",title:"1068 · Primary",route:"Plant → Dealer"},
   {key:"1070",title:"1070 · Primary",route:"Plant → TVPB / TVPN"},
-  {key:"1069",title:"1069 · Primary",route:"Second leg by another LSP"},
+  {key:"1069",title:"1069 · Primary",route:"Second leg by TLI / other LSP"},
   {key:"Secondary",title:"Secondary",route:"TVPB → Dealer"}
 ];
 const pending=(j:Job)=>!j.cns||!j.created;
@@ -148,6 +148,7 @@ async function printReports(list:Sheet[],at:number){
 async function loadActivity():Promise<ActivitySnapshot>{
   const {from,to}=activityWindow("Last 24h",Date.now());
   const rows=await request<ActivityRecord[]>({op:"recordedActivity",from,to});
+  if(!Array.isArray(rows))throw new Error("Invalid activity response.");
   return {key:"recorded|"+from+"|"+to,rows,checked:Date.now()};
 }
 export default function CnsManagement(session:SessionProps){
@@ -237,7 +238,7 @@ export default function CnsManagement(session:SessionProps){
     return ()=>{live=false;};
   },[refresh,monthStart,needFull,data,sobActive]);
   // Warm the authorized requirements projection after the fast dashboard paints.
-  // This is read-only: the ordinary full-load path still owns any business updates.
+  // All ordinary workspace reads are read-only; classification requires explicit approval.
   useEffect(()=>{
     if(!hosted||!startup||needFull||data||sobActive)return;
     const initialActivity=startup.activity;
@@ -292,13 +293,6 @@ export default function CnsManagement(session:SessionProps){
       }
       catch(e){if(live){fail(message(e));setRefreshing(false);}return;}
       if(!live)return;
-      const {state,rights}=v;
-      if((rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&pendingDirectTrips(state).size){
-        try{
-          v=await request<Workspace>({op:"directDealers",version:state.version});
-          if(live)notify(v.state.logs[0].updated+" direct dealer trips assigned to MSIL 1068.");
-        }catch(e){if(live)fail(message(e));}
-      }
       if(live){set(v);setActivitySnapshot(activity);clock(Date.now());setRefreshing(false);}
     }
     void load();
@@ -599,7 +593,7 @@ export default function CnsManagement(session:SessionProps){
         <button className="outline" onClick={()=>setStaging("results")}>Reconcile staged files</button>
         <button className="outline" onClick={()=>setStaging("import")}>Add comparison files</button></>}
       <small>Comparison files stay separate until you preview and commit monthly rows.</small></div>}
-      {staging==="import"?<HistoryImport results={()=>setStaging("results")}/>:staging==="results"?<HistoricalDispatch state={state} imports={()=>setStaging("import")}/>:<><ImportCentre {...data} save={save} monthlyOnly/><BatchList {...data} save={save}/></>}</>:<DispatchRegister {...data} save={save} imports={()=>setDispatchView(7)}/>}</>:tab===1?legacyDispatch!==undefined?<><div className="cn-tools"><button className="link" onClick={()=>setLegacyDispatch(undefined)}>Back to CNS Data Import</button><strong>Historical operational reconciliation</strong></div><MonthlyWorkspace {...data} tab={legacyDispatch} navigate={i=>i===7?setLegacyDispatch(undefined):setLegacyDispatch(i)} save={save} today={istDay(now)}/></>:<><ImportCentre {...data} save={save} initialSob={sobImport}/><SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details><button className="outline" onClick={()=>setLegacyDispatch(8)}>Historical operational reconciliation</button></>:<>
+      {staging==="import"?<HistoryImport results={()=>setStaging("results")}/>:staging==="results"?<HistoricalDispatch state={state} imports={()=>setStaging("import")}/>:<><ImportCentre {...data} save={save} monthlyOnly/><BatchList {...data} save={save}/></>}</>:<DispatchRegister {...data} save={save} imports={()=>setDispatchView(7)}/>}</>:tab===1?legacyDispatch!==undefined?<><div className="cn-tools"><button className="link" onClick={()=>setLegacyDispatch(undefined)}>Back to CNS Data Import</button><strong>Historical operational reconciliation</strong></div><MonthlyWorkspace {...data} tab={legacyDispatch} navigate={i=>i===7?setLegacyDispatch(undefined):setLegacyDispatch(i)} save={save} today={istDay(now)}/></>:<><ImportCentre {...data} save={save} initialSob={sobImport}/>{(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&pendingDirectTrips(state).size>0&&<div className="panel cn-stack"><strong>Direct dealer classification review</strong><p>{pendingDirectTrips(state).size} unassigned BID trips have direct-dealer evidence. Review source reports before assigning 1068.</p><button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Assign qualifying unassigned direct-dealer trips to 1068? Existing CNS entries will be retained."))return;wait(true);try{await save({op:"directDealers"});}catch(e){fail(message(e));}finally{wait(false);}}}>Classify eligible direct-dealer trips</button></div>}<SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details><button className="outline" onClick={()=>setLegacyDispatch(8)}>Historical operational reconciliation</button></>:<>
       {update&&<div className="cn-movements" role="group" aria-label="CNS movement">
         {movements.map(({key,title,route})=><button key={key} aria-pressed={category===key}
           aria-label={title+" - "+route} className={category===key?"primary":"outline"}
@@ -692,6 +686,7 @@ export default function CnsManagement(session:SessionProps){
     {opened&&<Trip j={opened.job} quickUpdate={opened.quickUpdate} suggested={suggest(opened.job)} draft={drafts[keyOf(opened.job)]} close={()=>setOpened(undefined)} save={save} workspace={data} now={now}/>}
   </div></CnsShell>;
 }
+
 
 
 

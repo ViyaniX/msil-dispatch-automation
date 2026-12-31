@@ -24,8 +24,11 @@ const nextConfig: NextConfig = {
       ] }];
     },
   } : { output: "export", pageExtensions: ["tsx"] }),
+  env: { NEXT_PUBLIC_BUILD_COMMIT: /^[a-f0-9]{7,40}$/i.test(process.env.CF_PAGES_COMMIT_SHA || process.env.NEXT_PUBLIC_BUILD_COMMIT || "")
+    ? (process.env.CF_PAGES_COMMIT_SHA || process.env.NEXT_PUBLIC_BUILD_COMMIT)! : "unverified" },
   poweredByHeader: false,
   devIndicators: false,
 };
 
 export default nextConfig;
+

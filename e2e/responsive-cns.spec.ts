@@ -30,7 +30,9 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+k");
     const finder=page.getByLabel("Search pages");
-    await expect(page.getByRole("listbox",{name:"Pages"}).getByRole("option")).toHaveCount(7);
+    await expect(page.getByRole("listbox",{name:"Pages"}).getByRole("option")).toHaveCount(8);
+    await expect(page.getByRole("option",{name:"Dispatch Data"})).toBeVisible();
+    await expect(page.getByRole("option",{name:"Target vs Achievement"})).toBeVisible();
     await finder.fill("fleet");
     await expect(page.getByRole("listbox",{name:"Pages"}).getByRole("option")).toHaveCount(0);
     await finder.fill("CNS");
@@ -93,3 +95,4 @@ test("password access fits phones and desktops without sending credentials",asyn
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
   }
 });
+

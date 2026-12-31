@@ -427,9 +427,18 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
       j.status=status(j);
       if(JSON.stringify(j)!==before)log.updated++;
     }
+    // Add the newly recognized TLI second-leg requirement only when retained
+    // primary/second-leg evidence is complete; never replace existing CNS.
+    const issuedSecondary=new Set(Object.values(s.jobs).filter(v=>v.origin==="TVPB"&&v.active&&!!v.cns).map(v=>v.trip));
+    for(const [key,j] of Object.entries(calculated.jobs)){
+      if(s.jobs[key]||!j.active||j.origin!=="BID"||j.code!=="1069"||j.kind!=="TLI second leg"||j.issues.length)continue;
+      const stockyard=s.jobs[businessKey(j.trip,"1070")];
+      if(!stockyard?.active||stockyard.origin!=="BID"||issuedSecondary.has(j.trip))continue;
+      s.jobs[key]=j;log.inserted++;
+    }
     if(Object.values(s.rows).some(e=>e.source==="IMP-06"))verify(s,j=>!!j.cns&&!!j.created);
     log.source="Freight reprocessing";
-    log.reason="Recalculated existing requirements from retained freight evidence without changing CNS entries or trip keys.";
+    log.reason="Recalculated existing requirements from retained freight evidence without changing existing CNS entries or trip keys; complete TLI second-leg evidence can add a missing 1069 requirement.";
   }else if(cmd.op==="directDealers"){
     requireValid(r.role==="Admin"||r.role==="Operations"&&r.update,"Access denied.");
     const trips=pendingDirectTrips(s);
@@ -529,5 +538,6 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
   s.logs.unshift(log);
   return {state:s,log,changes,proposals};
 }
+
 
 

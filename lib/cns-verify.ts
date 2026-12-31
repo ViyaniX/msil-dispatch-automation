@@ -1,4 +1,4 @@
-import {billFlagStatus,expectedConsignor,id,businessKey,challanMovement,norm,type Difference,type Fields,type Input,type Job,type State} from "./cns-model.ts";
+import {cnsInvoice,billFlagStatus,expectedConsignor,id,businessKey,challanMovement,norm,type Difference,type Fields,type Input,type Job,type State} from "./cns-model.ts";
 import {groupBy,status} from "./cns-engine.ts";
 import type {DispatchRecord} from "./types.ts";
 
@@ -18,7 +18,7 @@ function movementDifferences(j:Job,f:Fields,groupQuantity?:number){
     compare("Consignor Name",consignor,f.consignor,!!norm(consignor)&&norm(consignor)===norm(f.consignor));
   compare("Consignee Name",j.consignee,f.consignee,!!norm(j.consignee)&&norm(j.consignee)===norm(f.consignee));
   compare("Consignee Address",j.address,f.address,!!norm(j.address)&&norm(j.address)===norm(f.address));
-  compare("Invoice Date",j.invoice,f.invoice);
+  compare("Invoice Date",cnsInvoice(j),f.invoice);
   return differences;
 }
 
@@ -144,3 +144,4 @@ export function verify(s:State,include?:(job:Job)=>boolean){
     j.erpError=j.differences.map(e=>e.field).join(", ");
   }
 }
+

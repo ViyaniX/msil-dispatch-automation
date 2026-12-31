@@ -6,6 +6,11 @@ import type {Sheet} from "./cns-reports.ts";
 export type DispatchField={key:string;label:string};
 export type DispatchSupplement={key:string;value:string;actor:string;at:string;reason:string};
 export type DispatchEntry={key:string;source:"IMP-01"|"IMP-02";month:string;dispatch:string;file:string;line:number;values:Record<string,string>;missing:string[];supplement:DispatchSupplement[]};
+export const requiredDispatchFields=["TRIPNO","VINNUMBER","REGNNO","LOADNO","INVOICEDATE","DEALERNAME","DESTINATIONCITY"] as const;
+export function dispatchMissingQuality(row:Pick<DispatchEntry,"missing">){
+  const critical=row.missing.filter(key=>requiredDispatchFields.some(required=>required===key));
+  return {critical,optional:row.missing.filter(key=>!critical.includes(key))};
+}
 const standard=monthlyHeaders.map(label=>({key:norm(label),label}));
 const blocked=(header:string)=>/CNS|CONSIGNMENTNOTE|ERP|BILLING|BILLSTATUS|ELIGIB|RECONCIL|CNSSTATUS/.test(norm(header));
 const aliases:Record<string,string>={SLNO:"SNO",VIN:"VINNUMBER",VINNO:"VINNUMBER",TRIPNUMBER:"TRIPNO",CARRIERNO:"REGNNO",CARRIERNUMBER:"REGNNO",VEHICLENO:"REGNNO",INVOICEDTAE:"INVOICEDATE",INVOICENUMBER:"INVOICENO"};
@@ -66,3 +71,4 @@ export function monthlyDispatchSheets(rows:DispatchEntry[],columns:DispatchField
   return (["IMP-01","IMP-02"] as const).map(source=>({name:source==="IMP-01"?"Primary":"Secondary",raw:true,
     header:columns.map(c=>c.label),rows:rows.filter(r=>r.source===source).map((r,i)=>columns.map(c=>c.key==="SNO"?r.values[c.key]||String(i+1):r.values[c.key]||""))}));
 }
+

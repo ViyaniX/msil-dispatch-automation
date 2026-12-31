@@ -169,6 +169,7 @@ function Activity({jobs,open,now,revision,seed,onRecorded}:{jobs:Job[];open:Open
       busy=true;
       try{
         const rows=await api<ActivityRecord[]>("workspace",{action:"cns",op:recorded?"recordedActivity":"creationActivity",from,to});
+        if(!Array.isArray(rows))throw new Error("Invalid activity response.");
         if(live){const snapshot={key,rows,checked:Date.now()};setRemote(snapshot);if(recorded)onRecorded(snapshot);setFailure(undefined); }
       }catch{if(live)setFailure({key,message:"Activity could not be refreshed."});}
       finally{busy=false;}
@@ -333,4 +334,5 @@ export default function Dashboard({jobs,activityJobs=jobs,open,openActivity,now,
     <Summary counts={counts} groups={groups} open={open}/>
   </div>;
 }
+
 

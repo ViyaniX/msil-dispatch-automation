@@ -13,6 +13,7 @@ import "./sob.css";
 import {ChartCanvas,type ChartFactory} from "./chart-canvas";
 import {sobChartSeries} from "../lib/chart-model";
 import {useMotionRef} from "./ui-motion";
+import {SobForecast} from "./sob-forecast";
 const fmt=(n:number)=>n.toLocaleString("en-IN",{maximumFractionDigits:3});
 const pct=(n:number|undefined)=>n===undefined?"—":fmt(n)+"%";
 const rate=(n:number|undefined)=>n===undefined?"—":n.toLocaleString("en-IN",{maximumFractionDigits:1})+"%";
@@ -211,6 +212,8 @@ export function SobDashboard({snapshots:all,today,goImport}:{snapshots:Snapshot[
       <SnapshotArchive key={[month,period,origin,group,asOf].join("|")} history={view.history}/>
       <small>Observed dates do not imply an official effective date. Earlier records remain available by changing the reporting period or cutoff.</small>
     </section>
+    <SobForecast snapshots={all} today={today}/>
   </div>;
 }
+
 

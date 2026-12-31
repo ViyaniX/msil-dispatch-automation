@@ -173,7 +173,7 @@ export function correctionKey(field:string,code:string){
 }
 type CorrectionKey=NonNullable<ReturnType<typeof correctionKey>>;
 type Raw={headers:string[];values:string[]};
-export type Evidence=Input&{meta?:import("./monthly.ts").Meta;source:Source;file:string;at:string;error?:string;raw?:Raw};
+export type Evidence=Input&{dispatchSupplement?:import("./monthly-register.ts").DispatchSupplement[];meta?:import("./monthly.ts").Meta;source:Source;file:string;at:string;error?:string;raw?:Raw};
 type SecondaryInfo={
   matched:boolean;sourceDate:string;podDate:string;dealerCode:string;
   carrierCode:string;carrierName:string;erpCustomer:string;sourceLines:number[];previousCodes?:string[];
@@ -250,3 +250,4 @@ export function billing(j:Job,s:Settings){
   if(!j.bill)return "ERP Billing Pending";
   return billFlagStatus(j.bill,s)||"Unmapped flag · "+j.bill;
 }
+

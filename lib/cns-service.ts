@@ -10,7 +10,7 @@ type ServiceConfig={
   origin?:string; organization?:string; url?:string; publicKey?:string; secret?:string; paged?:boolean;
 };
 const uuid=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
-const operations=new Set(["dispatchCns","dispatchEdit","dispatchReview","dispatchRollback","sob","sobRead","read","history","preview","commit","manual","correct","review","approveMismatchField","note","config","export","verify","mapPrimaryTpt","reprocessSecondary","repairSecondaryDates","reprocessFreight","directDealers"]);
+const operations=new Set(["dispatchFill","dispatchCns","dispatchEdit","dispatchReview","dispatchRollback","sob","sobRead","read","history","preview","commit","manual","correct","review","approveMismatchField","note","config","export","verify","mapPrimaryTpt","reprocessSecondary","repairSecondaryDates","reprocessFreight","directDealers"]);
 
 export async function workspaceRequest(req:Request,config:ServiceConfig,send:typeof fetch=fetch){
   const {origin,organization,url,publicKey}=config;
@@ -170,7 +170,7 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
       const loaded=await readHostedWorkspace(organization,readPage);
       state=loaded.state;
       if(!sameRights(loaded.rights,rights))throw new Invalid("Access denied.");
-      links=request.op==="read"?[]:await rpc("cns_command_links",{expected_version:state.version});
+      links=["read","dispatchFill"].includes(request.op)?[]:await rpc("cns_command_links",{expected_version:state.version});
       if(!Array.isArray(links))throw new Error("Invalid dispatch links.");
     }else{
       const loaded:State&{links:DispatchRecord[]}=await rpc("cns_load",{});

@@ -118,6 +118,16 @@ it("previews, commits and updates a synthetic import through paginated server co
   expect(writes).toBe(2);
   const stale=await request("manual",{version:0,rows:[{line:1,fields:{trip:job.trip,code:job.code,cns:"TESTCNS002",created:"2026-06-01"}}]});
   expect(stale.status).toBe(400);expect(writes).toBe(2);
+  const beforeJobs=structuredClone(state.jobs),key=Object.keys(state.rows)[0],before=structuredClone(state.rows[key]);
+  const calls=send.mock.calls.length;
+  const fill=await request("dispatchFill",{reason:"Verified source report",dispatchFill:{key,values:[{key:"DUICNO",value:"000009"}]}});
+  expect(fill.status).toBe(200);expect(writes).toBe(3);
+  expect(state.rows[key].dispatchSupplement?.[0].value).toBe("000009");
+  expect(state.rows[key].raw).toEqual(before.raw);expect(state.rows[key].fields).toEqual(before.fields);
+  expect(state.jobs).toEqual(beforeJobs);
+  expect(send.mock.calls.slice(calls).some(([endpoint])=>String(endpoint).endsWith("cns_command_links"))).toBe(false);
+  expect((await request("dispatchFill",{reason:"Duplicate submission",dispatchFill:{key,values:[{key:"DUICNO",value:"999"}]}})).status).toBe(400);
+  expect(writes).toBe(3);
   expect(send.mock.calls.some(([endpoint])=>String(endpoint).endsWith("cns_load"))).toBe(false);
 });
 

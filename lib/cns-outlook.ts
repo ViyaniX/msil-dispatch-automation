@@ -67,7 +67,7 @@ export async function afterCnsCommit(result:{status:number;body:Record<string,un
     catch{result.body.mailNotice="Check Outlook status before retrying.";}
     delete result.body.manualMail;return;
   }
-  if(cloudReady(credentials()?.folder)&&!["preview","export","history","links","team","dispatchArchive"].includes(cmd.op||"")){
+  if(cloudReady(credentials()?.folder)&&!["preview","export","history","links","team","dispatchArchive","dispatchFill"].includes(cmd.op||"")){
     try{
       await prepareSerial(databasePath());
       if(cmd.op==="outlookRead"||cmd.op==="outlookSave"){
@@ -307,4 +307,5 @@ function reportHtml(jobs:Job[],today:string){
   const metrics=[["New CNS",jobs.length,"#102D40","#FFFFFF","#02B1F6"],["Primary",primary.length,"#EAF6FC","#007DAF","#02B1F6"],["Secondary",secondary.length,"#F2F7E5","#4D6714","#B2DC23"]].map(([label,count,bg,fg,accent])=>'<td width="33%" bgcolor="'+bg+'" style="background-color:'+bg+';padding:14px;color:'+fg+';font-size:13px;border:4px solid #FFFFFF">'+label+'<br><b style="font-size:30px;color:'+fg+'">'+String(count).padStart(2,"0")+'</b><table width="30" cellspacing="0" cellpadding="0"><tr><td height="3" bgcolor="'+accent+'" style="font-size:0;line-height:3px">&nbsp;</td></tr></table></td>').join("");
   return '<div style="font-family:Segoe UI,Arial,sans-serif;color:#202020;font-size:14px;width:100%"><table width="100%" cellspacing="0" cellpadding="0" style="background-color:#102D40"><tr><td style="padding:18px;color:#FFFFFF;font-size:22px;font-weight:bold">CNS Creation Report</td><td align="right" style="padding:18px;color:#D5E4EE;font-size:12px">'+esc(displayDate(today))+'</td></tr></table><table width="100%" cellspacing="0" cellpadding="0"><tr><td width="75%" height="4" bgcolor="#02B1F6" style="font-size:0;line-height:4px">&nbsp;</td><td width="25%" height="4" bgcolor="#B2DC23" style="font-size:0;line-height:4px">&nbsp;</td></tr></table><p>Dear Team,</p><p>Please find the newly created and ERP-matched CNS details for billing processing.</p>'+grid("<tr>"+metrics+"</tr>")+table(primary,false)+table(secondary,true)+'<p>Please refer to the attached monthly and FY consolidated reports for complete CNS details.</p><table width="100%" cellspacing="0" cellpadding="0"><tr><td width="65%" height="4" bgcolor="#102D40" style="font-size:0;line-height:4px">&nbsp;</td><td width="25%" height="4" bgcolor="#02B1F6" style="font-size:0;line-height:4px">&nbsp;</td><td width="10%" height="4" bgcolor="#B2DC23" style="font-size:0;line-height:4px">&nbsp;</td></tr></table></div>';
 }
+
 

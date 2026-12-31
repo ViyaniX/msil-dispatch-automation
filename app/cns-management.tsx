@@ -4,6 +4,7 @@ import {HistoricalDispatch} from "./historical-dispatch";
 import {hosted} from "./ui";
 
 import {SobDashboard} from "./sob-workspace";
+import {DispatchRegister} from "./dispatch-register";
 import {MonthlyWorkspace} from "./monthly-workspace";
 import {BatchList} from "./monthly-forms";
 
@@ -151,6 +152,7 @@ async function loadActivity():Promise<ActivitySnapshot>{
 }
 export default function CnsManagement(session:SessionProps){
   const [dispatchView,setDispatchView]=useState(8);
+  const [legacyDispatch,setLegacyDispatch]=useState<number>();
   const [sobImport,setSobImport]=useState(false);
   const [staging,setStaging]=useState<"import"|"results"|null>(null);
   const [startup,setStartup]=useState<{jobs:Job[];month:string;queryMs:number;readyMs:number;activity?:ActivitySnapshot}>();
@@ -468,7 +470,7 @@ export default function CnsManagement(session:SessionProps){
   function navigate(i:number){
     if(i!==0&&i!==8&&!needFull)setNeedFull(true);
     if(i===0&&drill?.name.startsWith("CNS Created · ")){date(heads.indexOf("Dispatch Date"));setRange(undefined);}
-    setSobImport(false);setBulkOpen(false);setStaging(null);setDispatchView(8);setMovement("");
+    setSobImport(false);setBulkOpen(false);setStaging(null);setDispatchView(8);setLegacyDispatch(undefined);setMovement("");
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
     if(i===5){choose(exceptions?13:reportOptions[0]);scope("Filtered");}
   }
@@ -597,7 +599,7 @@ export default function CnsManagement(session:SessionProps){
         <button className="outline" onClick={()=>setStaging("results")}>Reconcile staged files</button>
         <button className="outline" onClick={()=>setStaging("import")}>Add comparison files</button></>}
       <small>Comparison files stay separate until you preview and commit monthly rows.</small></div>}
-      {staging==="import"?<HistoryImport results={()=>setStaging("results")}/>:staging==="results"?<HistoricalDispatch state={state} imports={()=>setStaging("import")}/>:<><ImportCentre {...data} save={save} monthlyOnly/><BatchList {...data} save={save}/></>}</>:<MonthlyWorkspace {...data} tab={dispatchView} navigate={i=>i<6?navigate(i):setDispatchView(i)} save={save} today={istDay(now)}/>}</>:tab===1?<><ImportCentre {...data} save={save} initialSob={sobImport}/><SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details></>:<>
+      {staging==="import"?<HistoryImport results={()=>setStaging("results")}/>:staging==="results"?<HistoricalDispatch state={state} imports={()=>setStaging("import")}/>:<><ImportCentre {...data} save={save} monthlyOnly/><BatchList {...data} save={save}/></>}</>:<DispatchRegister {...data} save={save} imports={()=>setDispatchView(7)}/>}</>:tab===1?legacyDispatch!==undefined?<><div className="cn-tools"><button className="link" onClick={()=>setLegacyDispatch(undefined)}>Back to CNS Data Import</button><strong>Historical operational reconciliation</strong></div><MonthlyWorkspace {...data} tab={legacyDispatch} navigate={i=>i===7?setLegacyDispatch(undefined):setLegacyDispatch(i)} save={save} today={istDay(now)}/></>:<><ImportCentre {...data} save={save} initialSob={sobImport}/><SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details><button className="outline" onClick={()=>setLegacyDispatch(8)}>Historical operational reconciliation</button></>:<>
       {update&&<div className="cn-movements" role="group" aria-label="CNS movement">
         {movements.map(({key,title,route})=><button key={key} aria-pressed={category===key}
           aria-label={title+" - "+route} className={category===key?"primary":"outline"}

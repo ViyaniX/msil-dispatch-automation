@@ -1,3 +1,4 @@
+import {dispatchColumns,dispatchValues,historicalPeriod,monthlyPeriod} from "./monthly-register.ts";
 import {dispatchCommand,DispatchError,monthlyRequest} from "./monthly-command.ts";
 import {archiveKey,cnsIndex,jobKey,sameCns,valuesOf,type CnsChange,type CnsDecision} from "./dispatch-cns.ts";
 import type {ArchiveRow} from "./dispatch-data.ts";
@@ -13,7 +14,7 @@ export type Rights={role:string;actor:string;create:boolean;update:boolean};
 export type Change={entity:string;key:string;before:unknown;after:unknown};
 export type ReviewAction={field:string;action:"Approve"|"Reject"|"Update";value?:string};
 export type FieldApprovalItem={trip:string;code:string;cns:string;system:string;erp:string};
-export type Command=Action&{op:string;fieldApproval?:{field:string;items:FieldApprovalItem[]};dispatchCns?:CnsChange&{action:"Submit"|"Approve"|"Reject"};review?:{trip:string;code:string;actions:ReviewAction[]};headers?:string[];source?:Source;rows?:Input[];version?:number;file?:string;reason?:string;settings?:Settings;mapping?:Settings["customers"][number]};
+export type Command=Action&{op:string; dispatchFill?:{key:string;values:{key:string;value:string}[]};fieldApproval?:{field:string;items:FieldApprovalItem[]};dispatchCns?:CnsChange&{action:"Submit"|"Approve"|"Reject"};review?:{trip:string;code:string;actions:ReviewAction[]};headers?:string[];source?:Source;rows?:Input[];version?:number;file?:string;reason?:string;settings?:Settings;mapping?:Settings["customers"][number]};
 export const allowed=(r:Rights)=>["Admin","Operations","Management","Billing","Accounting"].includes(r.role);
 export function canImport(r:Rights,source:Source){
   return r.role==="Admin"||r.role==="Operations"&&(r.create||r.update)||
@@ -282,7 +283,25 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
   let proposals:ErpProposal[]|undefined;
   const log:Log={source:correction?"Admin correction":manual?"Individual":cmd.op==="export"||cmd.op==="config"?cmd.op:source||cmd.op,file:clean(cmd.file||""),actor:r.actor,at,status:"Completed",
     total:0,inserted:0,duplicate:0,updated:0,ignored:0,rejected:0,unmatched:0,conflicting:0,matched:0,errors:[],reason:clean(cmd.reason||"")};
-  if(cmd.op==="dispatchCns"){
+  if(cmd.op==="dispatchFill"){
+    requireValid(r.role==="Admin"||r.role==="Operations"&&r.update,"Access denied.");
+    const input=cmd.dispatchFill;
+    requireValid(input&&typeof input.key==="string"&&Object.hasOwn(s.rows,input.key),"Select an existing monthly record.");
+    const e=s.rows[input.key];
+    requireValid((e.source==="IMP-01"||e.source==="IMP-02")&&!e.error&&!e.meta?.removed&&historicalPeriod(monthlyPeriod(e).month),"Select a current April–November 2026 monthly record.");
+    requireValid(Array.isArray(input.values)&&input.values.length>0&&input.values.length<=128&&log.reason.length>=4,"Provide missing values and a review note.");
+    const schema=new Set(dispatchColumns(s).map(c=>c.key)),current=dispatchValues(e),seen=new Set<string>();
+    const updates:NonNullable<typeof e.dispatchSupplement>=[];
+    for(const item of input.values){
+      requireValid(item&&typeof item.key==="string"&&schema.has(item.key)&&item.key!=="SNO"&&!seen.has(item.key)&&!current[item.key]?.trim(),"Only missing monthly report fields may be filled. Refresh first.");
+      requireValid(typeof item.value==="string"&&item.value.trim().length>0&&item.value.length<=512&&!item.value.includes("\0"),"Enter a valid field value.");
+      seen.add(item.key);
+      updates.push({key:item.key,value:item.value.trim(),actor:r.actor,at,reason:log.reason});
+    }
+    e.dispatchSupplement=[...(e.dispatchSupplement||[]),...updates];
+    log.total=log.updated=updates.length;
+    log.source="Dispatch field completion";
+  }else if(cmd.op==="dispatchCns"){
     reviewDispatchCns(s,cmd,r,log,now,history,archive);
   }else if(["dispatchEdit","dispatchReview","dispatchRollback","sob"].includes(cmd.op)||monthlyRequest(cmd)&&(hash!==undefined||cmd.period!==undefined||!!s.work)){
     try{dispatchCommand(s,cmd,r,log,now,history,hash||"",archive);}
@@ -510,4 +529,5 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
   s.logs.unshift(log);
   return {state:s,log,changes,proposals};
 }
+
 

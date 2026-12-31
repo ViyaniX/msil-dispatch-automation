@@ -166,7 +166,7 @@ export function cnsAction(db:DatabaseSync,user:User,input:Record<string,unknown>
     const cmd=input as Command;
     const hash=monthlyRequest(cmd)?createHash("sha256").update(hashInput(cmd)).digest("hex"):"";
     const archive=cmd.op==="dispatchCns"||monthlyRequest(cmd)?dispatchArchive(db,root,s.settings):[];
-    const result=runCns(s,cmd,rights,now,input.op==="export"?[]:history(db,root,python),hash,archive);
+    const result=runCns(s,cmd,rights,now,["export","dispatchFill"].includes(String(input.op))?[]:history(db,root,python),hash,archive);
     const {changes,log,state}=result;
     if(input.op==="preview")return {status:200,body:{log,changes:changes.slice(0,100),total:changes.length,proposals:result.proposals}};
     if(monthlyRequest(cmd)&&!changes.length)return {status:409,body:{error:"Already imported. No new records."}};
@@ -193,3 +193,4 @@ export function cnsAction(db:DatabaseSync,user:User,input:Record<string,unknown>
     throw e;
   }
 }
+

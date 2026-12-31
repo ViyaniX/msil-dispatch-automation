@@ -32,7 +32,7 @@ test("monthly import, field resolution, dispatch confirmation and FY export",asy
     await load("Original");await expect(page.getByRole("button",{name:"Commit import"})).toBeDisabled();
     await load("Revised");await click("Commit import");
     await expect(page.getByText("Review before committing")).toHaveCount(0);
-    await click("Dispatch Data");
+    await click("CNS Data Import");await click("Historical operational reconciliation");
     await page.getByLabel("Financial year").selectOption("2025");
     await page.getByText("Dispatch tools",{exact:true}).click();await click("Review changes (1)");
     await click("Review and update");
@@ -43,7 +43,7 @@ test("monthly import, field resolution, dispatch confirmation and FY export",asy
     await page.getByLabel("Reviewer note").fill("Confirmed");
     await click("Resolve mismatch");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await click("Back to Dispatch Data");
+    await click("Back to CNS Data Import");await click("Historical operational reconciliation");
     await page.getByLabel("Financial year").selectOption("2025");
     await expect(page.getByRole("table",{name:"Monthly dispatch records"})).toContainText("Revised");
     await expect(page.getByRole("table",{name:"Monthly dispatch records"}).getByRole("checkbox")).toHaveCount(0);
@@ -153,7 +153,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
       {source:"BID",group:"TVPB",line:2,month:"April",dispatch:"2026-04-02",invoice:"2026-04-01",trip:"001",vin:"V01",load:"01",vehicle:"AA",merged:{},errors:[],formula:[]}
     ]}));
     await expect(page.getByText(/Internal dispatch/)).toHaveCount(0);
-    await click("Dispatch Data");
+    await click("CNS Data Import");await click("Historical operational reconciliation");
     await page.getByLabel("Financial year").selectOption("2026");
     await page.getByLabel("Reporting month").selectOption("2026-04");
     await page.getByLabel("Cluster / origin").selectOption("BID");
@@ -173,7 +173,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await expect(reviewDialog).toHaveCount(0);
     await page.getByLabel("CNS approval").selectOption("Approved");
     await expect(dispatchTable).toContainText("001234");
-    await page.getByText("Dispatch tools",{exact:true}).click();await click("Source files");await click("Reconcile staged files");
+    await click("Dispatch Data");await click("Import monthly report");await click("Reconcile staged files");
     await expect(page.getByText("Waiting \u00b7 1")).toBeVisible();
     await click("Upload reports");
     await page.getByLabel("Import source").selectOption("IMP-01");
@@ -189,7 +189,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     expect(monthBook.SheetNames).toEqual(["April Primary","April Secondary","Review","1068","1070","1069","TVPB to Dealer","Load quantities"]);
     expect(monthBook.Sheets["April Primary"].F2.v).toBe("001");
     await click("CNS Productivity Dashboard");
-    await click("Dispatch Data");await page.getByText("Dispatch tools",{exact:true}).click();await click("Source files");await click("Reconcile staged files");
+    await click("Dispatch Data");await click("Import monthly report");await click("Reconcile staged files");
     await expect(page.getByText("Matched \u00b7 1")).toBeVisible();
     await click("CNS Productivity Dashboard");
     await click("Toggle sidebar");
@@ -206,7 +206,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await expect(page.getByText(/Activity history|No activity yet\./)).toHaveCount(0);
     await expect(page.getByLabel("Import source").locator("option")).toHaveCount(6);
     await expect(page.getByLabel("Import source").locator("option").last()).toHaveText(/IMP-06.*ERP Query Details/);
-    await click("Dispatch Data");await page.getByText("Dispatch tools",{exact:true}).click();await click("Source files");await click("Add comparison files");
+    await click("Dispatch Data");await click("Import monthly report");await click("Add comparison files");
     await page.getByLabel("Comparison files").setInputFiles({name:"freight.csv",mimeType:"text/csv",
       buffer:Buffer.from("TRIP NO,LOAD_NO,REGN_NO,INV_DATE,PRIM_FRET_AMT,QTY,Extra\n001,01,AA,01-Apr-2026,325.40,1,test\n009,02,BB,01-Apr-2026,550,1,unlinked")});
     await expect(page.getByText(/2 rows to save · 1 linked/)).toBeVisible();
@@ -217,7 +217,7 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await page.getByLabel("Search all saved columns").fill("unlinked");
     await expect(page.getByRole("table",{name:"Saved report data"})).toContainText("009");
     await page.getByRole("dialog",{name:"freight.csv"}).getByRole("button",{name:"Close"}).click();
-    await click("Dispatch Data");await page.getByText("Dispatch tools",{exact:true}).click();await click("Source files");await click("Reconcile staged files");
+    await click("Dispatch Data");await click("Import monthly report");await click("Reconcile staged files");
     await expect(page.getByRole("button",{name:"TVPFret by Trip No"})).toHaveAttribute("aria-pressed","true");
     await expect(page.getByRole("table",{name:"Dispatch check details"})).toContainText("Same quantity");
     await expect(page.getByRole("table",{name:"TVPFret trip comparison"})).toContainText("325.40");
@@ -596,3 +596,4 @@ test("CNS import, preview, ready exports, drill-down, ERP verification and mobil
     await page.screenshot({path:"test-results/mobile-review.png"});
   }finally{if(mode===undefined)delete process.env.TLI_LOCAL_LOGIN;else process.env.TLI_LOCAL_LOGIN=mode;rmSync(root,{recursive:true,force:true});}
 });
+

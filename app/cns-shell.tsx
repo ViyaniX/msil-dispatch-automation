@@ -113,8 +113,8 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  function go(p:number){
-    if(p!==page){navigationStart.current={page:p,at:performance.now()};if(shellRef.current){delete shellRef.current.dataset.navigationMs;delete shellRef.current.dataset.navigationPage;}}
+  function go(p:number,at:number){
+    if(p!==page){navigationStart.current={page:p,at};if(shellRef.current){delete shellRef.current.dataset.navigationMs;delete shellRef.current.dataset.navigationPage;}}
     setExpanded(true);
     navigate(p); toggle(false); setProfile(false);setFinder(false);
     window.scrollTo(0,0);
@@ -131,7 +131,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
         {id:2,label:"CNS",Icon:ClipboardCheck},
         {id:5,label:"Reports",Icon:ChartNoAxesCombined},
         {id:7,label:"Email",Icon:Mail},
-      ].map(({id,label,Icon})=><button key={id} aria-label={"Go to "+label} aria-current={page===id?"page":undefined} onClick={()=>go(id)}>
+      ].map(({id,label,Icon})=><button key={id} aria-label={"Go to "+label} aria-current={page===id?"page":undefined} onClick={e=>go(id,e.timeStamp)}>
         <Icon size={20}/>{label}
       </button>)}
     </nav>
@@ -154,7 +154,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
         <div id="cns-options" role="group" aria-labelledby="cns-menu-button" hidden={!expanded}>
           {cnsPages.map(({id:key,label,Icon})=>{
             return <button key={label} title={label} aria-label={label}
-              aria-current={page===key?"page":undefined} onClick={()=>go(key)}>
+              aria-current={page===key?"page":undefined} onClick={e=>go(key,e.timeStamp)}>
               <Icon size={17}/><span>{label}</span>
             </button>;
           })}
@@ -198,7 +198,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           {id:0,label:"Dashboard",Icon:LayoutDashboard},
           {id:2,label:"CNS Update",Icon:ClipboardCheck},
           {id:5,label:"Reports",Icon:FileDown}
-        ].map(({id,label,Icon})=><button key={id} type="button" aria-current={page===id?"page":undefined} onClick={()=>go(id)}>
+        ].map(({id,label,Icon})=><button key={id} type="button" aria-current={page===id?"page":undefined} onClick={e=>go(id,e.timeStamp)}>
           <Icon size={20}/><span>{label}</span>
         </button>)}
         <button type="button" aria-label="Open CNS menu" aria-controls="workspace-navigation" aria-expanded={drawer} onClick={openDrawer}>
@@ -212,7 +212,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
         aria-activedescendant={matches.length?"finder-"+matches[highlight].id:undefined}
         onChange={e=>{setQuery(e.target.value);setHighlight(0);}} onKeyDown={e=>{
           if(!matches.length||e.nativeEvent.isComposing)return;
-          if(e.key==="Enter"){e.preventDefault();go(matches[highlight].id);}
+          if(e.key==="Enter"){e.preventDefault();go(matches[highlight].id,e.timeStamp);}
           if(e.key==="ArrowDown"||e.key==="ArrowUp"){
             e.preventDefault();
             const next=(highlight+(e.key==="ArrowDown"?1:-1)+matches.length)%matches.length;
@@ -221,7 +221,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
           }
         }}/>
       <div className="page-results" id="finder-results" role="listbox" aria-label="Pages">{matches.map(({id:i,label,Icon},index)=>{
-        return <button key={i} id={"finder-"+i} role="option" aria-selected={index===highlight} tabIndex={-1} onClick={()=>go(i)}><Icon size={17}/>{label}<ChevronRight size={16}/></button>;
+        return <button key={i} id={"finder-"+i} role="option" aria-selected={index===highlight} tabIndex={-1} onClick={e=>go(i,e.timeStamp)}><Icon size={17}/>{label}<ChevronRight size={16}/></button>;
       })}</div>
       <small role="status">{matches.length?matches.length+" pages · ↑ ↓ to select · Enter to open":"No matching page. Try “import” or “mismatch”."}</small>
     </Dialog>}

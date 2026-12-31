@@ -5,6 +5,7 @@ import Image from "next/image";
 import carrier from "./carrier.png";
 import { normalizePhone, roles, type Account, type Session, type User } from "../lib/permissions";
 import { api, Dialog, hosted, message, ThemeButton, usePreference } from "./ui";
+import {useMotionRef,useMotionPress} from "./ui-motion";
 
 export function Access({ Workspace }: { Workspace: ComponentType<{user: User; logout: () => Promise<void>}> }) {
   const [session, setSession] = useState<Session>();
@@ -13,6 +14,12 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
   const [dark,toggleTheme]=usePreference("tli-theme","dark","light");
   const generation=useRef(0);
   const user = session?.user;
+  const entranceVisible=!user&&!(hosted&&!session&&!error);
+  const entranceRef=useRef<HTMLDivElement>(null);
+  const welcomeRef=useMotionRef<HTMLDivElement>(entranceVisible,"welcome",entranceVisible);
+  const loginRef=useMotionRef<HTMLDivElement>(entranceVisible,"login",entranceVisible);
+  const accessErrorRef=useMotionRef<HTMLDivElement>(error,"notice",entranceVisible&&!!error);
+  useMotionPress(entranceRef,entranceVisible);
   function accept(next:Session) {
     generation.current++;
     if (next.user && (!Number.isFinite(next.user.expires) || next.user.expires<=Date.now())) {
@@ -74,7 +81,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
   }
   if (user) return <Workspace key={user.email+"|"+user.role+"|"+user.expires} user={user} logout={logout}/>;
   if(hosted&&!session&&!error)return <div className="loading" role="status" aria-label="Checking access"><div/><div/></div>;
-  return <div className="shell entrance" data-theme={dark?"dark":"light"}>
+  return <div ref={entranceRef} className="shell entrance" data-theme={dark?"dark":"light"}>
     <section className="welcome" aria-label="TLI MSIL Digital">
       <Image className="carrier-scene" src={carrier} alt="Car carrier with the Transystem logo on the cab and Maruti Suzuki on the trailer" unoptimized loading="eager" fetchPriority="high"/>
       <svg className="access-route" viewBox="0 0 480 340" fill="none" aria-hidden="true">
@@ -83,7 +90,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
           <circle r="13" fill="currentColor" opacity=".19"/><circle r="5" fill="currentColor"/>
         </g>)}
       </svg>
-      <div className="welcome-copy">
+      <div className="welcome-copy" ref={welcomeRef}>
         <span className="access-kicker">CNS Management</span>
         <h1>TLI MSIL Digital</h1>
         <p>Manage dispatches, track CNS records and review reports.</p>
@@ -98,9 +105,9 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
         <button className="access-help" onClick={()=>showHelp(true)}><CircleHelp size={17}/>Sign-in help</button>
         <ThemeButton dark={dark} toggle={toggleTheme}/>
       </div>
-      <div className="login-body">
+      <div className="login-body" ref={loginRef}>
         <div className="login-brand"><CompanyLogo/><span>Transystem Logistics<br/>International Pvt. Ltd.</span></div>
-        {error && <div role="alert" className="error">{error} {!session&&<button className="link" onClick={()=>fail("")}>Retry</button>}</div>}
+        {error && <div ref={accessErrorRef} role="alert" className="error">{error} {!session&&<button className="link" onClick={()=>fail("")}>Retry</button>}</div>}
         {!session ? !error && <p className="access-progress" role="status"><LoaderCircle size={19}/>Checking access…</p> :
           (hosted || session.localLogin) ? <LocalLogin setup={session.setup} onLogin={accept}/> :
           <Login key={String(session.setup)} ready={session.smsReady !== false} onLogin={accept}/>}
@@ -109,7 +116,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
     </section>
     {help&&<Dialog title="Sign-in help" close={()=>showHelp(false)}>
       {!session?<p>Check your connection, then retry. Contact your administrator if the sign-in service remains unavailable.</p>:
-        session.localLogin?<p>Use your assigned username or work email. If you forgot your password or need an account, contact your administrator.</p>:
+        (hosted||session.localLogin)?<p>Use your assigned username or work email. If you forgot your password or need an account, contact your administrator.</p>:
         <p>Use the mobile number registered by your administrator. If your code hasn’t arrived, check the number and request a new code when the timer ends.</p>}
       <p>Keep your credentials private. On a shared device, sign out from My account before you leave.</p>
       <button className="primary" onClick={()=>showHelp(false)}>Back to sign in</button>
@@ -122,6 +129,7 @@ function LocalLogin({setup,onLogin}:{setup:boolean;onLogin:(s:Session)=>void}) {
   const [caps,setCaps]=useState(false);
   const [busy,wait]=useState(false);
   const [error,fail]=useState("");
+  const errorRef=useMotionRef<HTMLParagraphElement>(error,"notice",!!error);
   async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (setup || busy) return;
@@ -153,8 +161,8 @@ function LocalLogin({setup,onLogin}:{setup:boolean;onLogin:(s:Session)=>void}) {
         {caps&&<small id="caps-warning" role="status">Caps Lock is on</small>}
       </div>
       {setup && <p className="sms-note">Sign-in setup is incomplete. Contact your administrator.</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={setup || busy}>{busy?<><LoaderCircle className="access-spinner" size={18}/>Signing in…</>:<>Sign in<ArrowRight size={18}/></>}</button>
+      {error && <p ref={errorRef} className="error" role="alert">{error}</p>}
+      <button className="primary login-submit" disabled={setup || busy}>{busy?<><LoaderCircle className="access-spinner" size={18}/>Signing in…</>:<>Sign in<ArrowRight size={18}/></>}</button>
     </form>
   </div>;
 }
@@ -192,6 +200,8 @@ function Login({ ready, onLogin }: {ready:boolean; onLogin:(s:Session)=>void}) {
   const [seconds,tick] = useState(0);
   const [busy,wait] = useState(false);
   const [error,fail] = useState("");
+  const stepRef=useMotionRef<HTMLDivElement>(sent,"heading");
+  const errorRef=useMotionRef<HTMLParagraphElement>(error,"notice",!!error);
   useEffect(()=>{
     if (!seconds) return;
     const timer = setTimeout(()=>tick(seconds-1),1000);
@@ -214,7 +224,7 @@ function Login({ ready, onLogin }: {ready:boolean; onLogin:(s:Session)=>void}) {
     finally { wait(false); }
   }
   return <div className="stack">
-    <div>
+    <div ref={stepRef}>
       <h2>{sent ? "Enter your OTP" : "Welcome back"}</h2>
       {!sent&&<p>Sign in with a one-time password sent to your registered mobile number.</p>}
       {sent&&<p>Check the number ending in {mobile.slice(-4)} for your six-digit code.</p>}
@@ -226,9 +236,9 @@ function Login({ ready, onLogin }: {ready:boolean; onLogin:(s:Session)=>void}) {
         <label>One-time password<span className="login-field"><KeyRound size={17}/>
           <input autoFocus inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6}
             placeholder="6-digit OTP" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/></span></label>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <p ref={errorRef} role="alert" className="error">{error}</p>}
       {!ready && <p className="sms-note">SMS sign-in is unavailable. Contact your administrator.</p>}
-      <button className="primary" disabled={!ready || busy}>{busy ? <><LoaderCircle className="access-spinner" size={17}/>Please wait…</> : sent ? "Verify and sign in" : "Send OTP"}<ArrowRight size={17}/></button>
+      <button className="primary login-submit" disabled={!ready || busy}>{busy ? <><LoaderCircle className="access-spinner" size={17}/>Please wait…</> : sent ? "Verify and sign in" : "Send OTP"}<ArrowRight size={17}/></button>
     </form>
     {sent && <div className="between">
       <button className="link" disabled={busy} onClick={()=>{setSent(false);setCode("");fail("");}}>Change number</button>
@@ -309,3 +319,4 @@ export function Accounts({user}:{user:User}) {
     </div>
   </details>;
 }
+

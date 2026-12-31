@@ -60,15 +60,15 @@ export function useMotionRef<T extends HTMLElement>(signal:string|number|boolean
 }
 
 // One delegated listener for the whole workspace; no new handlers per record.
-export function useMotionPress(ref:RefObject<HTMLElement|null>){
+export function useMotionPress(ref:RefObject<HTMLElement|null>,enabled=true){
   useEffect(()=>{
-    const root=ref.current;if(!root)return;
+    const root=ref.current;if(!enabled||!root)return;
     const media=window.matchMedia("(prefers-reduced-motion: reduce)");
     const active=new Map<HTMLElement,()=>void>();
     const cancelAll=()=>{for(const cancel of active.values())cancel();active.clear();};
     const press=(event:PointerEvent)=>{
       if(!ready||event.button!==0||media.matches||document.hidden||!(event.target instanceof Element))return;
-      const button=event.target.closest<HTMLElement>("button.primary,button.outline,.sob-segment button,.ci-segment button,.chartjs-sob-months button,.mobile-dock button,.module-rail button,#cns-options button");
+      const button=event.target.closest<HTMLElement>("button.primary,button.outline,.sob-segment button,.ci-segment button,.chartjs-sob-months button,.mobile-dock button,.module-rail button,#cns-options button,.entrance .access-help,.entrance .theme-button,.entrance .login-field button,.entrance .link");
       if(!button||!root.contains(button)||button.matches(":disabled,[aria-disabled=true]"))return;
       active.get(button)?.();
       if(active.size>=4)cancelAll();
@@ -79,5 +79,5 @@ export function useMotionPress(ref:RefObject<HTMLElement|null>){
     root.addEventListener("pointerdown",press,{passive:true});
     media.addEventListener("change",preference);document.addEventListener("visibilitychange",preference);
     return ()=>{cancelAll();root.removeEventListener("pointerdown",press);media.removeEventListener("change",preference);document.removeEventListener("visibilitychange",preference);};
-  },[ref]);
+  },[ref,enabled]);
 }

@@ -254,3 +254,28 @@
 .role-row{border-top:1px solid var(--line);padding-top:12px;gap:12px;font-size:13px;flex-wrap:wrap}
 .role-row b{overflow-wrap:anywhere}
 .role-row small{display:block;margin-top:4px}
+
+
+/* Sign-in polish: restrained corporate contrast and stable, reachable controls. */
+.entrance .login-brand .company-logo{border:1px solid #dfe6ef;padding:5px;border-radius:10px}
+.entrance .login-field input:not([type=checkbox]){background:var(--panel);box-shadow:none}
+.entrance .login-field input:not([type=checkbox]):focus{box-shadow:0 0 0 1px var(--cyan)}
+.entrance .login-field button:focus-visible{outline-offset:-3px}
+.entrance .login-submit{position:relative;isolation:isolate;background:linear-gradient(110deg,#245ee4,#1f50cc);border-color:#245ee4;color:#fff;min-height:48px;box-shadow:0 5px 13px #245ee42b}
+.entrance .login-submit:not(:disabled):hover{background:linear-gradient(110deg,#1e53ce,#1945b6);box-shadow:0 6px 16px #245ee43b}
+.entrance .login-submit[disabled]{opacity:.68;cursor:default}
+.entrance .login-body form .error,.entrance .login-body>.error{border:1px solid color-mix(in srgb,var(--bad) 23%,var(--rose));font-size:13px;line-height:1.5}
+.entrance .login-footer{color:var(--muted)}
+@media(min-width:881px){
+  .entrance .login-body{border-top:3px solid var(--action);box-shadow:0 18px 55px #1128570e}
+  .entrance[data-theme=dark] .login-body{box-shadow:0 18px 55px #0003}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .entrance .login-submit svg:last-child:not(.access-spinner){transition:translate .18s ease}
+  .entrance .login-submit:not(:disabled):hover svg:last-child:not(.access-spinner){translate:3px 0}
+}
+@media(max-width:880px){
+  .entrance .login-tools .theme-button{width:44px;height:44px}
+  .entrance .login-tools .access-help{min-height:44px}
+  .entrance .login-field button{width:44px;height:44px}
+}

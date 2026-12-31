@@ -23,7 +23,7 @@ describe("monthly-only dispatch register",()=>{
     expect(sheets.every(sh=>sh.rows.every(r=>r.length===sh.header.length))).toBe(true);
     expect(JSON.stringify(sheets)).not.toMatch(/CNS|ERP/);
   });
-  it("fills only blank historical report fields, preserving raw payload, normalized fields, jobs and all other records",()=>{
+  it("fills only blank monthly report fields, preserving raw payload, normalized fields, jobs and all other records",()=>{
     const s=initial();s.rows.one=sample();s.rows.two=sample("IMP-02");
     s.jobs.one={active:true,cns:"KEEP"} as Job;
     const cmd:Command={op:"dispatchFill",version:0,reason:"Verified monthly report",dispatchFill:{key:"one",values:[{key:"DUICNO",value:"00009"},{key:"INVOICENO",value:"00007"}]}};
@@ -41,7 +41,12 @@ describe("monthly-only dispatch register",()=>{
     }
     expect(()=>runCns({...s,version:1},cmd,admin,now)).toThrow(/changed/);
     s.rows.one.fields.invoice="2026-12-01";
-    expect(()=>runCns(s,cmd,admin,now)).toThrow(/April/);
+    expect(monthlyRegister(runCns(s,cmd,admin,now).state)[0].values.DUICNO).toBe("00009");
+  });
+  it("preserves historical counts and deduplicates current complete trip and VIN identities by movement",()=>{
+    const s=initial();const a=sample(),b=sample();b.fields.invoice="2026-12-01";
+    s.rows={old1:a,old2:a,new1:b,new2:b,secondary:{...b,source:"IMP-02"}};
+    expect(monthlyRegister(s).map(r=>r.key)).toEqual(["old1","old2","new1","secondary"]);
   });
   it("preserves duplicate source headers and skips deleted rows",()=>{
     const s=initial();const e=sample();e.raw={headers:["Route","Route","CNS No"],values:["A","B","X"]};

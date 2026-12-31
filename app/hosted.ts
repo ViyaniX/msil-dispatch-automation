@@ -269,6 +269,21 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     const {data:{session:active}}=await connect().auth.getSession();
     return loadWorkspace(active?.user.email||"");
   }
+  // This read endpoint authenticates the caller and checks Admin membership
+  // itself. Avoid two redundant auth/membership HTTP requests on Email entry.
+  // The save/send paths below still run all existing account checks.
+  if(url==="workspace"&&input.action==="cns"&&input.op==="outlookRead"){
+    const {data:{session:active}}=await connect().auth.getSession();
+    if(!active||!active.expires_at||active.expires_at*1000<=Date.now()){
+      clearSnapshot();window.dispatchEvent(new Event("tli-expired"));throw new Error("Session ended.");
+    }
+    const {data,error}=await connect().functions.invoke("cns-online-mail",{body:input});
+    if(error){
+      const detail=await error.context?.json?.().catch(()=>null);
+      throw new Error(detail?.error||"Online mail bridge is not yet activated.");
+    }
+    return data;
+  }
   const {user} = await session({});
   if (!user) {
     window.dispatchEvent(new Event("tli-expired"));
@@ -277,7 +292,7 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
   if (url==="workspace" && input.action==="cns") {
     const owner=user.email;
     const loadState=async()=>loadWorkspace(owner,true);
-    if(["outlookRead","outlookSave","outlookSend"].includes(String(input.op))){
+    if(["outlookSave","outlookSend"].includes(String(input.op))){
       if(user.role!=="Admin")throw new Error("Administrator access required.");
       const {data,error}=await connect().functions.invoke("cns-online-mail",{body:input});
       if(error){

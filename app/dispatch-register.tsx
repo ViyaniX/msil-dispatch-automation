@@ -2,7 +2,7 @@
 import {useMemo,useState} from "react";
 import {Download,FileUp,Search,Columns3} from "lucide-react";
 import {dispatchMissingQuality,dispatchColumns,monthlyRegister,monthlyDispatchSheets,type DispatchEntry,type DispatchField} from "../lib/monthly-register";
-import {displayCell} from "../lib/cns-model";
+import {displayCell,type State} from "../lib/cns-model";
 import {Dialog,message} from "./ui";
 import type {Save,Workspace} from "./cns-import";
 import "./monthly.css";
@@ -30,16 +30,28 @@ function Fill({row,columns,save,close,editable}:{row:DispatchEntry;columns:Dispa
     </form>
   </Dialog>;
 }
+// Each server response supplies an immutable evidence map. Keep derived values
+// in a weak session-memory cache so revisiting Dispatch does not reparse all rows.
+type PreparedDispatch={columns:DispatchField[];entries:DispatchEntry[];search:{r:DispatchEntry;text:string}[]};
+const preparedDispatch=new WeakMap<State["rows"],PreparedDispatch>();
+export function prepareDispatchRegister(sourceRows:State["rows"]):PreparedDispatch{
+  const cached=preparedDispatch.get(sourceRows);
+  if(cached)return cached;
+  const columns=dispatchColumns({rows:sourceRows});
+  const entries=monthlyRegister({rows:sourceRows},columns);
+  const search=entries.map(r=>({r,text:Object.values(r.values).join(" ").toLowerCase()}));
+  const prepared={columns,entries,search};
+  preparedDispatch.set(sourceRows,prepared);
+  return prepared;
+}
 export function DispatchRegister({state,rights,save,imports}:{state:Workspace["state"];rights:Workspace["rights"];save:Save;imports:()=>void}){
   const sourceRows=state.rows;
-  const columns=useMemo(()=>dispatchColumns({rows:sourceRows}),[sourceRows]);
-  const entries=useMemo(()=>monthlyRegister({rows:sourceRows},columns),[sourceRows,columns]);
+  const {columns,entries,search}=useMemo(()=>prepareDispatchRegister(sourceRows),[sourceRows]);
   const [source,setSource]=useState(""),[month,setMonth]=useState(""),[query,setQuery]=useState(""),[missing,setMissing]=useState(false),[criticalOnly,setCriticalOnly]=useState(false);
   const [shown,setShown]=useState(initialColumns),[field,setField]=useState(""),[value,setValue]=useState(""),[page,setPage]=useState(0);
   const [sort,setSort]=useState(""),[reverse,setReverse]=useState(false),[opened,setOpened]=useState<string>(),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const editable=rights.role==="Admin"||rights.role==="Operations"&&rights.update;
   const filters=useMemo(()=>[...new Set([...Array.from({length:8},(_,i)=>"2026-"+String(i+4).padStart(2,"0")),...entries.map(r=>r.month).filter(Boolean)])].sort().reverse(),[entries]);
-  const search=useMemo(()=>entries.map(r=>({r,text:Object.values(r.values).join(" ").toLowerCase()})),[entries]);
   const scoped=useMemo(()=>{const terms=query.trim().toLowerCase().split(/\s+/);return search.filter(({r,text})=>(!source||r.source===source)&&(!month||r.month===month)&&(!missing||r.missing.length>0)&&(!criticalOnly||dispatchMissingQuality(r).critical.length>0)&&(!field||!value||(value==="__blank__"?!r.values[field]?.trim():r.values[field]===value))&&terms.every(q=>text.includes(q))).map(({r})=>r);},[search,source,month,missing,criticalOnly,field,value,query]);
   const rows=useMemo(()=>sort?[...scoped].sort((a,b)=>(reverse?-1:1)*(a.values[sort]||"").localeCompare(b.values[sort]||"",undefined,{numeric:true})):scoped,[scoped,sort,reverse]);
   const choices=useMemo(()=>field?[...new Set(entries.map(r=>r.values[field]).filter(Boolean))].sort().slice(0,500):[],[entries,field]);

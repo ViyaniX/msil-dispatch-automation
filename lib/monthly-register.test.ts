@@ -55,4 +55,16 @@ describe("monthly-only dispatch register",()=>{
     expect(cols.find(c=>c.key==="ROUTE#2")?.label).toBe("Route (2)");
     expect(rows[0].values["ROUTE#2"]).toBe("B");expect(rows).toHaveLength(1);
   });
+  it("reuses repeated header layouts without sharing row values or changing header order",()=>{
+    const s=initial();
+    const a=sample(),b=sample("IMP-02"),c=sample();
+    a.raw={headers:["Route","Route","Custom field","CNS Number"],values:["A","B","first","hidden1"]};
+    b.raw={headers:["Route","Route","Custom field","CNS Number"],values:["C","D","second","hidden2"]};
+    c.raw={headers:["Custom field","New column"],values:["third","additional"]};
+    s.rows={a,b,c};
+    const cols=dispatchColumns(s),entries=monthlyRegister(s,cols);
+    expect(entries.map(r=>[r.values.ROUTE,r.values["ROUTE#2"],r.values.CUSTOMFIELD])).toEqual([["A","B","first"],["C","D","second"],[undefined,undefined,"third"]]);
+    expect(cols.filter(c=>["ROUTE","ROUTE#2","CUSTOMFIELD","NEWCOLUMN"].includes(c.key)).map(c=>c.key)).toEqual(["ROUTE","ROUTE#2","CUSTOMFIELD","NEWCOLUMN"]);
+    expect(JSON.stringify(entries)).not.toMatch(/hidden1|hidden2/);
+  });
 });

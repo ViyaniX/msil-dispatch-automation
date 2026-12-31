@@ -33,6 +33,29 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   const drawerRef=useRef<HTMLElement>(null);
   const drawerTrigger=useRef<HTMLElement|null>(null);
   const shellRef=useRef<HTMLDivElement>(null);
+  const navigationStart=useRef<{page:number;at:number}|undefined>(undefined);
+  // Local, non-sensitive timing evidence (no telemetry or external requests).
+  // Measure ready content rather than the heading or loading skeleton.
+  useEffect(()=>{
+    const start=navigationStart.current,root=shellRef.current;
+    if(!start||!root||start.page!==page)return;
+    let frame=0,observer:MutationObserver|undefined;
+    const main=root.querySelector("main");
+    if(!main)return;
+    const ready=()=>{
+      if(main.querySelector('.loading[role="status"],[aria-label="Loading SOB reports"]'))return;
+      if(page===7&&main.querySelector(".cn-mail-settings")&&!main.querySelector(".cn-mail-settings form")&&!main.querySelector(".cn-mail-settings [role=alert]"))return;
+      observer?.disconnect();
+      frame=requestAnimationFrame(()=>{
+        if(navigationStart.current!==start)return;
+        root.dataset.navigationMs=String(Math.round(performance.now()-start.at));
+        root.dataset.navigationPage=String(page);
+        navigationStart.current=undefined;
+      });
+    };
+    observer=new MutationObserver(ready);observer.observe(main,{subtree:true,childList:true,attributes:true,characterData:true});ready();
+    return ()=>{observer?.disconnect();cancelAnimationFrame(frame);};
+  },[page]);
   const mainRef=useMotionRef<HTMLElement>(page,"page");
   const headingRef=useMotionRef<HTMLDivElement>(page,"heading");
   const scrimRef=useMotionRef<HTMLButtonElement>(drawer,"scrim",drawer);
@@ -91,6 +114,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
   }, []);
 
   function go(p:number){
+    if(p!==page){navigationStart.current={page:p,at:performance.now()};if(shellRef.current){delete shellRef.current.dataset.navigationMs;delete shellRef.current.dataset.navigationPage;}}
     setExpanded(true);
     navigate(p); toggle(false); setProfile(false);setFinder(false);
     window.scrollTo(0,0);

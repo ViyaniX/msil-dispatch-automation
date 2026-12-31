@@ -4,7 +4,7 @@ import {HistoricalDispatch} from "./historical-dispatch";
 import {hosted} from "./ui";
 
 import {SobDashboard} from "./sob-workspace";
-import {DispatchRegister} from "./dispatch-register";
+import {DispatchRegister,prepareDispatchRegister} from "./dispatch-register";
 import {MonthlyWorkspace} from "./monthly-workspace";
 import {BatchList} from "./monthly-forms";
 
@@ -13,11 +13,12 @@ import {BulkMismatchReview,bulkCandidates} from "./cns-bulk-review";
 import {FieldFilters,filterData,reviewRows,type Filters} from "./cns-field-filters";
 import {DateFields,OriginShortcuts,PeriodShortcuts} from "./quick-filters";
 import {useState,useEffect,useMemo,useRef} from "react";
-import {searchTextIndex,searchTermsFor,matchesSearch,compareCells} from "../lib/cns-search";
+import {searchTermsFor,matchesSearch,compareCells} from "../lib/cns-search";
+import {workspaceIndex,workspaceSearch,workspaceDateSuggestions} from "../lib/cns-view-cache";
 import {RefreshCw,SlidersHorizontal,ChevronRight,Columns3,Download,Search,Save as SaveIcon,X,FileUp,FileSpreadsheet,Printer} from "lucide-react";
 import {businessKey,sourceNames,displayTime,type Source,type Fields,type Job,type Log} from "../lib/cns-model";
 import {canImport,canEdit,type Command} from "../lib/cns-command";
-import {canRecordCns,primaryPodDates,cnsDateDefaults,pendingDirectTrips} from "../lib/cns-engine";
+import {canRecordCns,primaryPodDates,pendingDirectTrips} from "../lib/cns-engine";
 import {mismatch,mismatchHeaders,heads,podHeads,keyOf,values,reportNames,pick,dashboardReport,reportEvidence,exportSheets,matchedForBilling,sharedCnsSheets,inr,ready,type Sheet} from "../lib/cns-reports";
 import type {DispatchRecord} from "../lib/types";
 import {Dialog,Empty,message} from "./ui";
@@ -294,6 +295,20 @@ export default function CnsManagement(session:SessionProps){
     void load();
     return ()=>{live=false;};
   },[refresh,needFull]);
+  // Prepare the dispatch grid during idle time, never before the first dashboard paint.
+  useEffect(()=>{
+    if(!data||!hosted)return;
+    const state=data.state;
+    const warmCns=()=>{if(!document.hidden)workspaceSearch(workspaceIndex(state,false));};
+    const warmDispatch=()=>{if(!document.hidden)prepareDispatchRegister(state.rows);};
+    if(typeof window.requestIdleCallback==="function"){
+      const cns=window.requestIdleCallback(warmCns,{timeout:2000});
+      const dispatch=window.requestIdleCallback(warmDispatch,{timeout:3000});
+      return ()=>{window.cancelIdleCallback(cns);window.cancelIdleCallback(dispatch);};
+    }
+    const cns=setTimeout(warmCns,700),dispatch=setTimeout(warmDispatch,1500);
+    return ()=>{clearTimeout(cns);clearTimeout(dispatch);};
+  },[data]);
   const hasWorkspace=!!data;
   useEffect(()=>{
     if(!hasWorkspace||tab!==6||edited)return;
@@ -313,12 +328,12 @@ export default function CnsManagement(session:SessionProps){
   const jobs=sobActive?undefined:data?.state.jobs??(tab===0?dashboardData?.jobs:undefined);
   const dashboardSettings=data?.state.settings??dashboardData?.settings;
   const list=useMemo(()=>jobs?Object.values(jobs).filter(j=>j.active):[],[jobs]);
-  const suggest=useMemo(()=>data&&(tab===2||!!opened)?cnsDateDefaults(data.state):()=>"",[data,tab,opened]);
+  const suggest=useMemo(()=>data&&(tab===2||!!opened)?workspaceDateSuggestions(data.state):()=>"",[data,tab,opened]);
   const plainDashboard=tab===0&&basis===heads.indexOf("Dispatch Date")&&!q.trim()&&!Object.values(active).some(v=>v.length)&&!showFilters&&!showColumns;
   const index=useMemo(()=>{
     if(!cnsView||plainDashboard||!dashboardSettings)return new Map<Job,ReturnType<typeof values>>();
-    const podDate=data&&podView?primaryPodDates(data.state):undefined;
-    return new Map(list.map(j=>[j,values(j,dashboardSettings,0,podDate)]));
+    if(data)return workspaceIndex(data.state,podView);
+    return new Map(list.map(j=>[j,values(j,dashboardSettings)]));
   },[data,dashboardSettings,list,podView,cnsView,plainDashboard]);
   const currentFY=fiscal(istDay(now).slice(0,7));
   const firstFY=2026;
@@ -328,7 +343,7 @@ export default function CnsManagement(session:SessionProps){
   const [field,setField]=useState("ERP Reconciliation");
   const controls=useMemo(()=>filterData(cnsView?data?.state:undefined,index,headings,active,field,extra,showFilters||showColumns),[data,index,headings,active,field,extra,showFilters,showColumns,cnsView]);
   // Normalize once per data revision rather than joining every column per keystroke.
-  const searchIndex=useMemo(()=>searchTextIndex(index),[index]);
+  const searchIndex=useMemo(()=>workspaceSearch(index),[index]);
   const filtered=useMemo(()=>{
     if(!cnsView)return [];
     if(plainDashboard)return list.filter(j=>{const day=String(j.dispatch??"").slice(0,10);return (!from||day>=from)&&(!to||!!day&&day<=to);});
@@ -339,6 +354,7 @@ export default function CnsManagement(session:SessionProps){
         matchesSearch(searchIndex.get(j)!,terms)&&controls.matches(j);
     });
   },[q,from,to,basis,index,list,controls,searchIndex,cnsView,plainDashboard]);
+  const directPending=useMemo(()=>tab===1&&data?pendingDirectTrips(data.state).size:0,[data,tab]);
   const exceptions=tab===4,update=tab===2;
   const ordered=useMemo(()=>tab===2||tab===4||tab===5?filtered.filter(j=>{
     if(drill&&!drill.keys.has(keyOf(j)))return false;
@@ -589,7 +605,7 @@ export default function CnsManagement(session:SessionProps){
         <button className="outline" onClick={()=>setStaging("results")}>Reconcile staged files</button>
         <button className="outline" onClick={()=>setStaging("import")}>Add comparison files</button></>}
       <small>Comparison files stay separate until you preview and commit monthly rows.</small></div>}
-      {staging==="import"?<HistoryImport results={()=>setStaging("results")}/>:staging==="results"?<HistoricalDispatch state={state} imports={()=>setStaging("import")}/>:<><ImportCentre {...data} save={save} monthlyOnly/><BatchList {...data} save={save}/></>}</>:<DispatchRegister {...data} save={save} imports={()=>setDispatchView(7)}/>}</>:tab===1?legacyDispatch!==undefined?<><div className="cn-tools"><button className="link" onClick={()=>setLegacyDispatch(undefined)}>Back to CNS Data Import</button><strong>Historical operational reconciliation</strong></div><MonthlyWorkspace {...data} tab={legacyDispatch} navigate={i=>i===7?setLegacyDispatch(undefined):setLegacyDispatch(i)} save={save} today={istDay(now)}/></>:<><ImportCentre {...data} save={save} initialSob={sobImport}/>{(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&pendingDirectTrips(state).size>0&&<div className="panel cn-stack"><strong>Direct dealer classification review</strong><p>{pendingDirectTrips(state).size} unassigned BID trips have direct-dealer evidence. Review source reports before assigning 1068.</p><button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Assign qualifying unassigned direct-dealer trips to 1068? Existing CNS entries will be retained."))return;wait(true);try{await save({op:"directDealers"});}catch(e){fail(message(e));}finally{wait(false);}}}>Classify eligible direct-dealer trips</button></div>}<SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details><button className="outline" onClick={()=>setLegacyDispatch(8)}>Historical operational reconciliation</button></>:<>
+      {staging==="import"?<HistoryImport results={()=>setStaging("results")}/>:staging==="results"?<HistoricalDispatch state={state} imports={()=>setStaging("import")}/>:<><ImportCentre {...data} save={save} monthlyOnly/><BatchList {...data} save={save}/></>}</>:<DispatchRegister {...data} save={save} imports={()=>setDispatchView(7)}/>}</>:tab===1?legacyDispatch!==undefined?<><div className="cn-tools"><button className="link" onClick={()=>setLegacyDispatch(undefined)}>Back to CNS Data Import</button><strong>Historical operational reconciliation</strong></div><MonthlyWorkspace {...data} tab={legacyDispatch} navigate={i=>i===7?setLegacyDispatch(undefined):setLegacyDispatch(i)} save={save} today={istDay(now)}/></>:<><ImportCentre {...data} save={save} initialSob={sobImport}/>{(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&directPending>0&&<div className="panel cn-stack"><strong>Direct dealer classification review</strong><p>{directPending} unassigned BID trips have direct-dealer evidence. Review source reports before assigning 1068.</p><button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Assign qualifying unassigned direct-dealer trips to 1068? Existing CNS entries will be retained."))return;wait(true);try{await save({op:"directDealers"});}catch(e){fail(message(e));}finally{wait(false);}}}>Classify eligible direct-dealer trips</button></div>}<SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details><button className="outline" onClick={()=>setLegacyDispatch(8)}>Historical operational reconciliation</button></>:<>
       {update&&<div className="cn-movements" role="group" aria-label="CNS movement">
         {movements.map(({key,title,route})=><button key={key} aria-pressed={category===key}
           aria-label={title+" - "+route} className={category===key?"primary":"outline"}

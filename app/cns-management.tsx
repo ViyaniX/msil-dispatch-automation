@@ -11,7 +11,7 @@ import {MismatchReview} from "./cns-review";
 import {BulkMismatchReview,bulkCandidates} from "./cns-bulk-review";
 import {FieldFilters,filterData,reviewRows,type Filters} from "./cns-field-filters";
 import {DateFields,OriginShortcuts,PeriodShortcuts} from "./quick-filters";
-import {useState,useEffect,useMemo} from "react";
+import {useState,useEffect,useMemo,useRef} from "react";
 import {searchTextIndex,searchTermsFor,matchesSearch,compareCells} from "../lib/cns-search";
 import {RefreshCw,SlidersHorizontal,ChevronRight,Columns3,Download,Search,Save as SaveIcon,X,FileUp,FileSpreadsheet,Printer} from "lucide-react";
 import {businessKey,sourceNames,displayTime,type Source,type Fields,type Job,type Log} from "../lib/cns-model";
@@ -165,6 +165,7 @@ export default function CnsManagement(session:SessionProps){
   const [sobBusy,setSobBusy]=useState(false),[sobError,setSobError]=useState("");
   const [sobRefresh,refreshSob]=useState(0);
   const sobActive=tab===8;
+  const lastSobRefresh=useRef(0);
   // Cache only in this signed-in workspace instance. Revalidate on each visit,
   // explicit refresh and after writes; never use persistent browser storage.
   useEffect(()=>{
@@ -175,7 +176,9 @@ export default function CnsManagement(session:SessionProps){
       if(!live)return;
       setSobBusy(true);setSobError("");
       try{
-        const rows=await request<Snapshot[]>({op:"sobRead"});
+        const force=sobRefresh!==lastSobRefresh.current;
+        lastSobRefresh.current=sobRefresh;
+        const rows=await request<Snapshot[]>({op:"sobRead",force});
         if(live)setSobSnapshots(rows);
       }catch(e){if(live){setSobSnapshots(undefined);setSobError(message(e));}}
       finally{if(live)setSobBusy(false);}
@@ -251,6 +254,16 @@ export default function CnsManagement(session:SessionProps){
     document.addEventListener("visibilitychange",warm);
     return ()=>{live=false;clearTimeout(timer);document.removeEventListener("visibilitychange",warm);};
   },[startup,needFull,data,sobActive]);
+  // Warm SOB after the main dashboard's first paint. Entering SOB while the
+  // request is running reuses the same authenticated flight, not another query.
+  const sobWarmReady=hosted&&tab===0&&!!(startup||data)&&!refreshing;
+  useEffect(()=>{
+    if(!sobWarmReady)return;
+    const timer=setTimeout(()=>{
+      if(!document.hidden)void request<Snapshot[]>({op:"sobRead"}).catch(()=>{});
+    },700);
+    return ()=>clearTimeout(timer);
+  },[sobWarmReady]);
   // Fetch the spreadsheet module without blocking page or report rendering.
   const exportReady=!!data;
   useEffect(()=>{

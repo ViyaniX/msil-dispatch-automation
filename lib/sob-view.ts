@@ -31,9 +31,15 @@ export function buildSobView(entries:Snapshot[],dispatch: SobDispatch[],query:So
     const rows=(byMonth.get(m)||[]).filter(v=>(!cluster||v.cluster===cluster)&&(!group||v.group===group)&&v.dispatch<=cutoff);
     return {confirmed:rows.filter(v=>v.confirmed).length,provisional:rows.filter(v=>!v.confirmed&&v.status==="Provisional").length};
   }
+  const reportsByMonth=new Map<string,Snapshot[]>();
+  for(const entry of approved){
+    const month=entry.from.slice(0,7);
+    const rows=reportsByMonth.get(month);
+    if(rows)rows.push(entry);else reportsByMonth.set(month,[entry]);
+  }
   const monthly=periods.all.map(m=>{
     // Reports are cumulative month-to-date: choose the latest approved snapshot, never sum daily uploads.
-    const rows=latestSob(approved,m,query.asOf);
+    const rows=latestSob(reportsByMonth.get(m)||[],m,query.asOf);
     const totals=rows.reduce((a,v)=>({...a,target:a.target+v.target,actual:a.actual+v.actual,reports:a.reports+1}),{...initialTotals(),...count(m)});
     const origins=selectedOrigins.map(cluster=>{
       const snapshots=rows.filter(v=>v.cluster===cluster);
@@ -52,3 +58,4 @@ export function buildSobView(entries:Snapshot[],dispatch: SobDispatch[],query:So
   const coverage={covered:selected.reduce((n,m)=>n+m.covered,0),expected:selected.reduce((n,m)=>n+m.expected,0)};
   return {monthly,selected,totals,origins,details,history,revisions,groups,coverage};
 }
+

@@ -85,3 +85,44 @@
 @media(max-width:640px){.sob-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sob-metric{padding:12px 10px;gap:6px}.sob-metric-top{min-height:30px}.sob-metric strong{font-size:23px}.sob-metric-icon{width:25px;height:25px}.sob-metric-icon svg{width:15px;height:15px}.sob-panel{gap:12px}.sob-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.sob-filter-grid label:last-child{grid-column:1/-1}.sob-filter-grid :is(select,input){padding-inline:7px}.sob-filter-top{align-items:flex-start}.sob-actions .outline,.sob-actions .primary{font-size:12px;padding-inline:10px}.sob-heading h3{font-size:16px}.sob-detail-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.sob-detail-filters label:first-child{grid-column:1/-1}.sob-chart-bars{height:120px}.sob-chart-month{min-height:167px}.sob-table-wrap{max-height:380px}}
 @media(max-width:365px){.sob-filter-grid{grid-template-columns:minmax(0,1fr)}.sob-filter-grid label:last-child{grid-column:auto}.sob-segment button{padding-inline:9px}}
 @media print{.sob-controls,.sob-detail-filters,.sob-archive,.sob-actions{display:none!important}.sob-dashboard .sob-table-wrap,.sob-chart-scroll{max-height:none;overflow:visible}.sob-dashboard .sob-panel{break-inside:avoid}.sob-dashboard .sob-overview-grid{display:block}}
+
+
+/* Full-width, axis-labelled analytical chart. All three modes use the same
+   month selector and accessible table below; no extra chart runtime. */
+.sob-overview-grid{grid-template-columns:minmax(0,1fr)}
+.sob-movement-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr))}
+.sob-trend{--sob-plot-height:208px;--sob-short:#d45b57;gap:14px}
+.shell[data-theme=dark] .sob-trend{--sob-short:#f08b86}
+.sob-chart-mode button{padding-inline:12px}
+.sob-chart-context{display:grid;grid-template-columns:1.15fr repeat(4,minmax(0,1fr));gap:8px;padding:13px 14px;background:var(--soft);border:1px solid var(--line);border-radius:10px;min-width:0}
+.sob-chart-context>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.sob-chart-context small{font-size:11px;line-height:1.3}
+.sob-chart-context b{font-size:16px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.sob-chart-context-month strong{font-size:15px;color:var(--ink)}
+.sob-chart-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sob-axis-unit{font-size:11px;font-weight:650;color:var(--muted)}
+.sob-short-dot{width:10px;height:10px;border-radius:3px;background:var(--sob-short)}
+.sob-reference-dot{width:16px;border-top:2px dashed var(--muted)}
+.sob-chart-frame{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:start;gap:6px;min-width:0}
+.sob-chart-axis{height:var(--sob-plot-height);position:relative;margin-top:7px;text-align:right}
+.sob-chart-axis span{position:absolute;right:0;transform:translateY(50%);font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sob-chart-scroll{padding-bottom:6px}
+.sob-chart{gap:2px}
+.sob-chart-month{padding:7px 3px;border:1px solid transparent;min-height:0;gap:6px;position:relative}
+.sob-chart-month[aria-pressed=true]{background:color-mix(in srgb,var(--tint) 75%,transparent)}
+.sob-chart-month:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.sob-chart-bars{height:var(--sob-plot-height);position:relative;display:block;background:none;border:0;overflow:visible}
+.sob-gridline,.sob-reference-line{position:absolute;height:0;left:-3px;right:-3px;border-top:1px solid var(--rule);pointer-events:none}
+.sob-zero-line{border-color:var(--muted);opacity:.65}
+.sob-reference-line{border-top:2px dashed var(--muted);z-index:2;opacity:.8}
+.sob-chart-bars .sob-bar{position:absolute;max-width:none;min-height:0;border-radius:4px 4px 0 0;z-index:1}
+.sob-chart-bars .sob-bar-negative{border-radius:0 0 4px 4px}
+.sob-short-bar{background:var(--sob-short)}
+.sob-chart-missing{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;font-weight:600}
+.sob-chart-values{font-size:11px;line-height:1.35}
+.sob-chart-values span{color:var(--muted)}
+.sob-chart-label{font-size:12px;margin-top:2px}
+.sob-archive-pages{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sob-archive-pages small{margin-right:auto}
+@media(max-width:640px){.sob-trend{--sob-plot-height:168px}.sob-chart-frame{grid-template-columns:37px minmax(0,1fr);gap:4px}.sob-chart-axis span{font-size:9px}.sob-chart-context{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:9px}.sob-chart-context-month{grid-column:1/-1}.sob-chart-context b{font-size:15px}.sob-chart-mode{width:100%}.sob-chart-mode button{flex:1;padding-inline:5px;font-size:11px}.sob-chart-heading{align-items:flex-start}.sob-chart-month{min-height:0}}
+@media(prefers-reduced-motion:reduce){.sob-chart-month{transition:none}}

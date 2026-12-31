@@ -69,6 +69,9 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
       // An authorized, read-only projection. SOB revisions are immutable rows;
       // order by revision then id so concurrent imports append, never shift pages.
       // Only select the approved SOB payload; no CNS jobs/evidence or batch data.
+      const since=request.sinceVersion;
+      if(since!==undefined&&(!Number.isSafeInteger(since)||since<0))return reply({error:"Invalid SOB revision."},400);
+      const projectionStart=performance.now();
       stage="sob_projection";
       const privileged=new Headers({apikey:secret!,"Accept":"application/json","Prefer":"count=exact"});
       if(!secret!.startsWith("sb_secret_"))privileged.set("Authorization","Bearer "+secret);
@@ -77,6 +80,9 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
       for(let offset=0;;){
         const query=new URLSearchParams({org_id:"eq."+organization,kind:"eq.sob",
           "payload->>approved":"eq.true",select:"payload",order:"version.asc,id.asc",limit:"500",offset:String(offset)});
+        // SOB snapshots are append-only; unchanged history is already held in
+        // the caller's authorized, in-memory cache. An explicit refresh omits this cursor.
+        if(since!==undefined)query.set("version","gt."+since);
         const response=await send(url+"/rest/v1/dispatch_work?"+query,{method:"GET",redirect:"error",headers:privileged});
         upstreamStatus=response.status;
         if(!response.ok){
@@ -101,12 +107,13 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
               throw new Invalid("Data changed. Refresh and try again.");
             for(const payload of Object.values(page.data) as Snapshot[])if(payload.kind==="sob"&&payload.approved)snapshots.push(payload);
           }
+          headers.set("Server-Timing","sob;dur="+(performance.now()-projectionStart).toFixed(1));
           return reply({snapshots,rights});
         }
         const rows=await response.json() as {payload:Snapshot}[];
         if(!Array.isArray(rows)||rows.length>500)throw new Error("Invalid SOB projection.");
         for(const {payload} of rows){
-          if(!payload||payload.kind!=="sob"||!payload.approved||typeof payload.id!=="string"||seen.has(payload.id))
+          if(!payload||payload.kind!=="sob"||!payload.approved||typeof payload.id!=="string"||seen.has(payload.id)||since!==undefined&&(!Number.isSafeInteger(payload.version)||payload.version<=since))
             throw new Error("Invalid SOB snapshot.");
           seen.add(payload.id);snapshots.push(payload);
         }
@@ -118,7 +125,8 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
         }else if(rows.length<500)break;
         if(offset>1000000)throw new Error("SOB projection exceeds read limit.");
       }
-      return reply({snapshots,rights});
+      headers.set("Server-Timing","sob;dur="+(performance.now()-projectionStart).toFixed(1));
+      return reply({snapshots,rights,...(since!==undefined?{delta:true}:{})});
     }
     if(request.op==="history"){
       if(typeof request.key!=="string"||!request.key||request.key.length>512)throw new Invalid("Invalid history key.");

@@ -67,7 +67,8 @@ export function latestSob(entries:Snapshot[],month:string,asOf:string){
   }
   const all=[...map.values()];
   // A historical origin total is a fallback, not an additional group.
-  return all.filter(v=>v.scope!=="origin"||!all.some(g=>g.cluster===v.cluster&&g.scope!=="origin")).sort((a,b)=>a.cluster.localeCompare(b.cluster)||a.group.localeCompare(b.group));
+  const groupOrigins=new Set(all.filter(v=>v.scope!=="origin").map(v=>v.cluster));
+  return all.filter(v=>v.scope!=="origin"||!groupOrigins.has(v.cluster)).sort((a,b)=>a.cluster.localeCompare(b.cluster)||a.group.localeCompare(b.group));
 }
 export function sobRevisions(entries:Snapshot[]){
   const last=new Map<string,Snapshot>();
@@ -79,3 +80,4 @@ export function sobRevisions(entries:Snapshot[]){
   }
   return result.reverse();
 }
+

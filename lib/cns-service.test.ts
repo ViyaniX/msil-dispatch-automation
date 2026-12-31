@@ -169,3 +169,31 @@ it("falls back to work pages only on missing projection permissions",async()=>{
   expect((await response.json()).snapshots).toEqual([payload]);
   expect(send.mock.calls.slice(2).map(([,options])=>JSON.parse(String(options?.body)).section)).toEqual(["meta","work"]);
 });
+
+it("fetches only revisions after an authorized SOB cache cursor",async()=>{
+  const editor={role:"Operations",actor:rights.actor,create:false,update:false};
+  const payload={kind:"sob",id:"new-report",approved:true,version:43};
+  const request=new Request(config.origin+"/api/cns",{method:"POST",headers:{origin:config.origin,authorization:"Bearer user-token","content-type":"application/json"},
+    body:JSON.stringify({organization,request:{action:"cns",op:"sobRead",sinceVersion:42}})});
+  const send=vi.fn<typeof fetch>(async(endpoint,opts)=>{
+    if(String(endpoint).endsWith("cns_rights"))return Response.json(editor);
+    const url=new URL(String(endpoint));
+    expect(url.searchParams.get("version")).toBe("gt.42");
+    expect(url.searchParams.get("org_id")).toBe("eq."+organization);
+    expect(opts?.method).toBe("GET");
+    return Response.json([{payload}],{headers:{"content-range":"0-0/1"}});
+  });
+  const response=await workspaceRequest(request,{...config,paged:true},send);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("server-timing")).toMatch(/^sob;dur=/);
+  expect(await response.json()).toEqual({snapshots:[payload],rights:editor,delta:true});
+  expect(send).toHaveBeenCalledTimes(2);
+});
+it("rejects an invalid revision cursor before the privileged SOB query",async()=>{
+  const editor={role:"Admin",actor:rights.actor,create:true,update:true};
+  const request=new Request(config.origin+"/api/cns",{method:"POST",headers:{origin:config.origin,authorization:"Bearer user-token","content-type":"application/json"},
+    body:JSON.stringify({organization,request:{action:"cns",op:"sobRead",sinceVersion:"42"}})});
+  const send=vi.fn<typeof fetch>().mockResolvedValue(Response.json(editor));
+  expect((await workspaceRequest(request,{...config,paged:true},send)).status).toBe(400);
+  expect(send).toHaveBeenCalledTimes(1);
+});

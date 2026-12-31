@@ -4,40 +4,46 @@ import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
 import {currentMonthIST,dateValid,type Job} from "../lib/cns-model";
 import type {Snapshot} from "../lib/monthly";
 import {mergeSobRead,sobRevision} from "../lib/sob-cache";
-import {activityWindow,type ActivityRecord} from "../lib/cns-dashboard-metrics";
-import {readHostedWorkspace,readHostedRequirements,readWorkspaceMeta,sameRights,applyExportAudit,type HostedWorkspace} from "../lib/cns-paged-read";
+import {type ActivityRecord} from "../lib/cns-dashboard-metrics";
+import {readHostedWorkspace,readHostedRequirements,readWorkspaceMeta,sameRights,applyExportAudit,type HostedWorkspace,type DashboardRequirements} from "../lib/cns-paged-read";
 
 const organization = process.env.NEXT_PUBLIC_TLI_ORG_ID;
 let client: SupabaseClient | undefined;
 let snapshot:HostedWorkspace|undefined;
 let snapshotOwner="";
 let workspaceFlight:{owner:string;actor:string;expiry:number;marker:object;result:Promise<HostedWorkspace>}|undefined;
-type DashboardPreview={jobs:Job[];month:string;rights:{actor:string;role:string};queryMs:number;readyMs:number;activity?:{key:string;rows:ActivityRecord[];checked:number}};
+type DashboardPreview={jobs:Job[];month:string;rights:{actor:string;role:string};queryMs:number;readyMs:number};
 type PreviewFlight={owner:string;expiry:number;month:string;started:number;result:Promise<DashboardPreview|undefined>};
 let previewFlight:PreviewFlight|undefined;
+let requirementsCache:{owner:string;data:DashboardRequirements}|undefined;
+let requirementsFlight:{owner:string;marker:object;result:Promise<DashboardRequirements>}|undefined;
+const activityFlights=new Map<string,Promise<ActivityRecord[]>>();
 type SobCache={owner:string;rows:Snapshot[];checked:number;fullAt:number};
 let sobCache:SobCache|undefined;
 let sobFlight:{owner:string;force:boolean;marker:object;result:Promise<Snapshot[]>}|undefined;
 function clearSob(){sobCache=undefined;sobFlight=undefined;}
-function clearSnapshot(){snapshot=undefined;snapshotOwner="";previewFlight=undefined;workspaceFlight=undefined;clearSob();}
+function clearSnapshot(){snapshot=undefined;snapshotOwner="";previewFlight=undefined;workspaceFlight=undefined;requirementsCache=undefined;requirementsFlight=undefined;activityFlights.clear();clearSob();}
 async function queryDashboard(owner:string,month:string,started:number):Promise<DashboardPreview>{
   const begin=performance.now();
-  const {from,to}=activityWindow("Last 24h",Date.now());
-  const [dashboard,activity]=await Promise.all([
-    connect().rpc("cns_dashboard_start",{organization,month_start:month}),
-    queryRecordedActivity(owner,from,to).then(rows=>({key:"recorded|"+from+"|"+to,rows,checked:Date.now()})).catch(()=>undefined),
-  ]);
-  const {data,error}=dashboard;
+  // Activity is a separate view; do not delay the first dashboard paint for it.
+  const {data,error}=await connect().rpc("cns_dashboard_start",{organization,month_start:month});
   if(error)throw new Error("Quick dashboard unavailable.");
   if(!data||data.rights?.actor!==owner||!["Admin","Operations"].includes(data.rights.role)||
      data.month!==month.slice(0,7)||!Array.isArray(data.jobs))throw new Error("Invalid dashboard response.");
-  return {...data,activity,queryMs:performance.now()-begin,readyMs:performance.now()-started};
+  return {...data,queryMs:performance.now()-begin,readyMs:performance.now()-started};
 }
 async function queryRecordedActivity(actor:string,from:string,to:string):Promise<ActivityRecord[]>{
-  const {data,error}=await connect().rpc("cns_recorded_activity",{organization,from_day:from,to_day:to});
-  if(error||data?.actor!==actor||!Array.isArray(data.rows))
-    throw new Error("Recorded CNS activity unavailable. Retry.");
-  return data.rows;
+  const key=actor+"|"+from+"|"+to;
+  const existing=activityFlights.get(key);
+  if(existing)return existing;
+  const result=(async()=>{
+    const {data,error}=await connect().rpc("cns_recorded_activity",{organization,from_day:from,to_day:to});
+    if(error||data?.actor!==actor||!Array.isArray(data.rows))
+      throw new Error("Recorded CNS activity unavailable. Retry.");
+    return data.rows as ActivityRecord[];
+  })();
+  activityFlights.set(key,result);
+  try{return await result;}finally{if(activityFlights.get(key)===result)activityFlights.delete(key);}
 }
 function connect() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -91,7 +97,7 @@ async function session(input: Record<string,unknown>): Promise<Session> {
 // every read. Do not repeat getUser + membership REST calls for read-only
 // refreshes; writes and account management retain their existing checks.
 async function loadWorkspace(owner:string,fresh=false){
-  if(snapshotOwner!==owner){clearSnapshot();snapshotOwner=owner;}
+  if(snapshotOwner!==owner){if(snapshotOwner)clearSnapshot();snapshotOwner=owner;}
   const {data:{session:active}}=await connect().auth.getSession();
   if(!active||!active.user.email||active.user.email!==owner||!active.expires_at||active.expires_at*1000<=Date.now()){
     clearSnapshot();window.dispatchEvent(new Event("tli-expired"));throw new Error("Session ended.");
@@ -115,9 +121,14 @@ async function loadWorkspace(owner:string,fresh=false){
   const marker={};
   const result:Promise<HostedWorkspace>=(async()=>{
     let loaded:HostedWorkspace;
-    try{loaded=await readHostedWorkspace(organization!,params=>read(true,params),snapshot,3,actor,2500);}
+    const cacheKey=actor+"|"+expiry;
+    // An early navigation joins the dashboard requirements read instead of fetching the same pages again.
+    const pending=requirementsFlight?.owner===cacheKey?requirementsFlight.result:undefined;
+    if(!fresh&&pending)await pending.catch(()=>undefined);
+    const requirements=requirementsCache?.owner===cacheKey?requirementsCache.data:undefined;
+    try{loaded=await readHostedWorkspace(organization!,params=>read(true,params),snapshot,3,actor,2500,requirements);}
     catch(e){if(e!==missingFast)throw e;
-      loaded=await readHostedWorkspace(organization!,params=>read(false,params),snapshot,4,actor);
+      loaded=await readHostedWorkspace(organization!,params=>read(false,params),snapshot,4,actor,1000,requirements);
     }
     if(snapshotOwner===owner&&workspaceFlight?.marker===marker&&(!snapshot||loaded.state.version>=snapshot.state.version))snapshot=loaded;
     return loaded;
@@ -144,6 +155,10 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
   if(url==="workspace"&&input.action==="cns"&&input.op==="dashboardRead"){
     const {data:{session:active}}=await connect().auth.getSession();
     if(!active||!active.expires_at||active.expires_at*1000<=Date.now())throw new Error("Session ended.");
+    const owner=active.user.id+"|"+active.expires_at;
+    if(requirementsFlight?.owner===owner)return requirementsFlight.result;
+    const previous=requirementsCache?.owner===owner?requirementsCache.data:
+      snapshot&&snapshotOwner===active.user.email?{jobs:snapshot.state.jobs,settings:snapshot.state.settings,version:snapshot.state.version,rights:snapshot.rights}:undefined;
     const missing=new Error("Fast dashboard read unavailable.");
     const read=async(fast:boolean,params:{section:"meta"|"jobs"|"rows"|"work";page_offset?:number;expected_version?:number})=>{
       const {data,error}=await connect().rpc(fast?"cns_read_page_fast":"cns_read_page",{organization,...params});
@@ -153,8 +168,16 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
       }
       return data;
     };
-    try{return await readHostedRequirements(params=>read(true,params),active.user.id,2500);}
-    catch(e){if(e!==missing)throw e;return readHostedRequirements(params=>read(false,params),active.user.id);}
+    const marker={};
+    const result=(async()=>{
+      let data:DashboardRequirements;
+      try{data=await readHostedRequirements(params=>read(true,params),active.user.id,2500,previous);}
+      catch(e){if(e!==missing)throw e;data=await readHostedRequirements(params=>read(false,params),active.user.id,1000,previous);}
+      if(requirementsFlight?.marker===marker)requirementsCache={owner,data};
+      return data;
+    })();
+    requirementsFlight={owner,marker,result};
+    try{return await result;}finally{if(requirementsFlight?.marker===marker)requirementsFlight=undefined;}
   }
   if(url==="workspace"&&input.action==="cns"&&input.op==="recordedActivity"){
     const {data:{session:active}}=await connect().auth.getSession();

@@ -679,3 +679,8 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 ### Restore original pre-truck-animation login — 31 Dec 2026
 - Restore login markup, styles, original static carrier image and shared motion implementation from production commit b8ab0ff; remove later truck scene assets. Authentication code unchanged. Retain current email signature removal, automation and business logic.
 - Restore responsive login regression with additional still-image assertions. Production release gated by verification.
+
+### 31 Dec 2026 — All-section workspace warm-up and read reuse
+- Start dashboard independently of activity; the chart retains its own refresh and error handling. After the first paint, fetch the authorized requirements projection and prepare a full workspace in the background. On early navigation, share the same in-flight requirements/workspace read instead of duplicating it; after warm-up, ordinary section navigation uses the in-memory verified state.
+- The full read skips already loaded jobs only if fresh database metadata confirms identical actor, rights, revision and job count; final metadata and complete page checks remain. No persistent customer data cache, no changes to writes, authentication, RLS, database data or email processing. The original 2500-row fast RPC and 1000-row fallback remain.
+- Synthetic Node benchmark (9100 jobs, 15069 evidence rows, 20 work rows; artificial 50 ms RPC latency): 14 cold full RPCs, 10 after requirement projection, 1 unchanged refresh. Complete record parity, revision invalidation and caller/permission checks verified; simulated timing is not a production SLA. Vitest regression added. Live signed-in performance remains subject to connection and database response.

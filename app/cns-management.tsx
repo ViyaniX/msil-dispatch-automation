@@ -24,8 +24,8 @@ import {Dialog,Empty,message} from "./ui";
 import {ImportCentre,Masters,request,type Workspace,type Save} from "./cns-import";
 import {SourceData} from "./cns-sources";
 import {SecondaryTools} from "./cns-secondary";
-import Dashboard, {type ActivitySnapshot} from "./cns-dashboard";
-import {activityWindow,type ActivityRecord} from "../lib/cns-dashboard-metrics";
+import Dashboard from "./cns-dashboard";
+import type {ActivityRecord} from "../lib/cns-dashboard-metrics";
 import {currentMonthIST,displayCell,displayDate,enteredDate,istDay,monthRange,monthLabel,selectedMonth} from "../lib/cns-model";
 import {fiscal,fyMonths,fyName,type Snapshot} from "../lib/monthly";
 import {CnsDate} from "./cns-date";
@@ -145,23 +145,16 @@ async function printReports(list:Sheet[],at:number){
   await Promise.allSettled(Array.from(el.querySelectorAll("img"),img=>img.decode()));
   document.body.append(el);try{window.print();}finally{el.remove();}
 }
-async function loadActivity():Promise<ActivitySnapshot>{
-  const {from,to}=activityWindow("Last 24h",Date.now());
-  const rows=await request<ActivityRecord[]>({op:"recordedActivity",from,to});
-  if(!Array.isArray(rows))throw new Error("Invalid activity response.");
-  return {key:"recorded|"+from+"|"+to,rows,checked:Date.now()};
-}
 export default function CnsManagement(session:SessionProps){
   const [dispatchView,setDispatchView]=useState(8);
   const [legacyDispatch,setLegacyDispatch]=useState<number>();
   const [sobImport,setSobImport]=useState(false);
   const [staging,setStaging]=useState<"import"|"results"|null>(null);
-  const [startup,setStartup]=useState<{jobs:Job[];month:string;queryMs:number;readyMs:number;activity?:ActivitySnapshot}>();
+  const [startup,setStartup]=useState<{jobs:Job[];month:string;queryMs:number;readyMs:number}>();
   const [needFull,setNeedFull]=useState(!hosted);
   const [dashboardData,setDashboardData]=useState<DashboardRequirements>();
   const [batchPaste,setBatchPaste]=useState("");
   const [pasteMessage,setPasteMessage]=useState("");
-  const [activitySnapshot,setActivitySnapshot]=useState<ActivitySnapshot>();
   const [refreshing,setRefreshing]=useState(false);
   const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
   const [sobSnapshots,setSobSnapshots]=useState<Snapshot[]>();
@@ -227,35 +220,40 @@ export default function CnsManagement(session:SessionProps){
   },[notice]);
 
   // Only fetch the current month on a normal hosted dashboard visit.
-  // Only requirements warm after the first paint; fetch full evidence for explicit actions.
+  // First paint uses a small current-month payload; prepare the rest after paint.
   const monthStart=currentMonthIST(now).from;
   useEffect(()=>{
     if(!hosted||needFull||data||sobActive)return;
     let live=true;
-    request<{jobs:Job[];month:string;queryMs:number;readyMs:number;activity?:ActivitySnapshot}>({op:"dashboardStart",monthStart})
-      .then(preview=>{if(live){setStartup(preview);setActivitySnapshot(preview.activity);clock(Date.now());}})
+    request<{jobs:Job[];month:string;queryMs:number;readyMs:number}>({op:"dashboardStart",monthStart})
+      .then(preview=>{if(live){setStartup(preview);clock(Date.now());}})
       .catch(()=>{if(live)setNeedFull(true);});
     return ()=>{live=false;};
   },[refresh,monthStart,needFull,data,sobActive]);
-  // Warm the authorized requirements projection after the fast dashboard paints.
-  // All ordinary workspace reads are read-only; classification requires explicit approval.
+  // Prepare all sections once the initial dashboard is visible. The full read
+  // reuses the verified requirements projection at the same DB revision.
+  // If the operator navigates early, the foreground request joins that flight.
   useEffect(()=>{
     if(!hosted||!startup||needFull||data||sobActive)return;
-    const initialActivity=startup.activity;
-    let live=true;
-    let loading=false;
-    function warm(){
+    let live=true,loading=false;
+    async function warm(){
       if(document.hidden||loading)return;
       loading=true;
-      void request<DashboardRequirements>({op:"dashboardRead"}).then(async workspace=>{
+      try{
+        const workspace=await request<DashboardRequirements>({op:"dashboardRead"});
         if(live){setDashboardData(workspace);clock(Date.now());}
-        const activity=Date.now()-(initialActivity?.checked??0)>15000?await loadActivity().catch(()=>undefined):initialActivity;
-        if(live&&activity)setActivitySnapshot(activity);
-      }).catch(e=>{if(live)fail(message(e));}).finally(()=>{loading=false;});
+      }catch(e){if(live)fail(message(e));}
+      if(!live||document.hidden){loading=false;return;}
+      try{
+        const workspace=await request<Workspace>({op:"read"});
+        if(live){set(previous=>previous??workspace);fail("");clock(Date.now());}
+      }catch{/* The dashboard remains usable. Explicit navigation or refresh retries the full read. */}
+      finally{loading=false;}
     }
-    const timer=setTimeout(warm,100);
-    document.addEventListener("visibilitychange",warm);
-    return ()=>{live=false;clearTimeout(timer);document.removeEventListener("visibilitychange",warm);};
+    const timer=setTimeout(()=>void warm(),100);
+    const visible=()=>void warm();
+    document.addEventListener("visibilitychange",visible);
+    return ()=>{live=false;clearTimeout(timer);document.removeEventListener("visibilitychange",visible);};
   },[startup,needFull,data,sobActive]);
   // Warm SOB after the main dashboard's first paint. Entering SOB while the
   // request is running reuses the same authenticated flight, not another query.
@@ -286,14 +284,12 @@ export default function CnsManagement(session:SessionProps){
     async function load(){
       setRefreshing(true);
       let v:Workspace;
-      let activity:ActivitySnapshot|undefined;
       try{
-        const activityRead=hosted?loadActivity().catch(()=>undefined):Promise.resolve(undefined);
-        [v,activity]=await Promise.all([request<Workspace>({op:"read"}),activityRead]);
+        v=await request<Workspace>({op:"read"});
       }
       catch(e){if(live){fail(message(e));setRefreshing(false);}return;}
       if(!live)return;
-      if(live){set(v);setActivitySnapshot(activity);clock(Date.now());setRefreshing(false);}
+      if(live){set(v);clock(Date.now());setRefreshing(false);}
     }
     void load();
     return ()=>{live=false;};
@@ -435,7 +431,7 @@ export default function CnsManagement(session:SessionProps){
     {startup&&startup.month===monthStart.slice(0,7)&&tab===0?<div className="cn cn-stack">
       {filterBar(!!dashboardData)}
       {needFull&&<small role="status">Loading full workspace for advanced filters…</small>}
-      <Dashboard jobs={dashboardData?filtered:startup.jobs} activityJobs={dashboardData?list:startup.jobs} now={now} revision={dashboardData?.version??refresh} activitySnapshot={activitySnapshot} openActivity={openActivity} open={(name,items)=>{choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});scope("Filtered");view(5);setNeedFull(true);}}/>
+      <Dashboard jobs={dashboardData?filtered:startup.jobs} activityJobs={dashboardData?list:startup.jobs} now={now} revision={dashboardData?.version??refresh} openActivity={openActivity} open={(name,items)=>{choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});scope("Filtered");view(5);setNeedFull(true);}}/>
     </div>:!error&&<div className="loading" role="status" aria-label="Loading workspace"><div/><div/></div>}
     </CnsShell>;
   const {state,rights}=data,s=state.settings;
@@ -448,7 +444,7 @@ export default function CnsManagement(session:SessionProps){
       return remaining;
     });
     const log=result.state.logs[0];
-    setActivitySnapshot(undefined);set(result);clock(Date.parse(log.at));
+    set(result);clock(Date.parse(log.at));
     if(cmd.op==="sob"){setSobSnapshots(undefined);refreshSob(n=>n+1);}
     const summary=cmd.op==="repairSecondaryDates"?log.updated+" dispatch dates corrected · "+log.ignored+" protected or unmatched records skipped":cmd.op==="approveMismatchField"?log.updated+" field approvals · "+log.matched+" ERP matched · "+log.unmatched+" still have differences":cmd.op==="review"?(log.matched?"Review saved. ERP matched.":"Review saved. Differences remain.") :cmd.source==="IMP-06"&&log.filled!==undefined
       ?"ERP reconciliation complete · "+log.filled+" filled · "+log.held+" held for review"
@@ -462,7 +458,7 @@ export default function CnsManagement(session:SessionProps){
     toggleFilters(false);
   }
   function navigate(i:number){
-    if(i!==0&&i!==8&&!needFull)setNeedFull(true);
+    // A complete verified snapshot is already present; switching tabs is local.
     if(i===0&&drill?.name.startsWith("CNS Created · ")){date(heads.indexOf("Dispatch Date"));setRange(undefined);}
     setSobImport(false);setBulkOpen(false);setStaging(null);setDispatchView(8);setLegacyDispatch(undefined);setMovement("");
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
@@ -620,7 +616,7 @@ export default function CnsManagement(session:SessionProps){
         <button className="primary" onClick={()=>navigate(1)}>Open CNS Data Import <ChevronRight size={15}/></button></section>
         :!filtered.length&&<section className="panel cn-start"><Search size={20}/><div><h3>No trips match these filters</h3><p>Check the date range or show all {list.length.toLocaleString("en-IN")} requirements.</p></div>
           <button className="outline" onClick={clearFilters}>Show all dates and trips</button></section>}
-        <Dashboard jobs={filtered} activityJobs={list} now={now} revision={state.version} activitySnapshot={activitySnapshot} openActivity={openActivity} open={(name,items)=>{navigate(5);choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});}}/>
+        <Dashboard jobs={filtered} activityJobs={list} now={now} revision={state.version} openActivity={openActivity} open={(name,items)=>{navigate(5);choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});}}/>
       </>:<>
         {tab===5&&<>
           {movement&&mode==="Filtered"&&<button className="link report-movement" onClick={()=>{setMovement("");go(0);}}>Movement · {movement} <X size={14}/></button>}

@@ -81,3 +81,46 @@ export function useMotionPress(ref:RefObject<HTMLElement|null>,enabled=true){
     return ()=>{cancelAll();root.removeEventListener("pointerdown",press);media.removeEventListener("change",preference);document.removeEventListener("visibilitychange",preference);};
   },[ref,enabled]);
 }
+
+
+// Login-only ambient motion: native transform animations, no frame loop or
+// network requests. Stop immediately when the tab is hidden or motion is reduced.
+export function useCarrierMotion(ref:RefObject<HTMLElement|null>,enabled:boolean){
+  useEffect(()=>{
+    const root=ref.current;
+    if(!root||!enabled)return;
+    const photo=root.querySelector<HTMLElement>(".carrier-scene");
+    const truck=root.querySelector<HTMLElement>(".carrier-drive-truck");
+    const road=root.querySelector<HTMLElement>(".carrier-drive-road");
+    if(!photo||!truck||!road)return;
+    const media=window.matchMedia("(prefers-reduced-motion: reduce)");
+    let generation=0;
+    let controls:Playback[]=[];
+    const stop=()=>{
+      generation++;
+      for(const control of controls)control.cancel();
+      controls=[];
+      delete root.dataset.carrierMotion;
+    };
+    const sync=()=>{
+      stop();
+      if(media.matches||document.hidden||!root.isConnected)return;
+      const current=generation;
+      const start=(api:Runtime)=>{
+        if(current!==generation||media.matches||document.hidden||!root.isConnected)return;
+        try{
+          controls.push(api.animate(photo,{transform:["scale(1.045) translateX(-1%)","scale(1.075) translateX(1%)"]},{duration:8,ease:"easeInOut",repeat:Infinity,repeatType:"reverse"}));
+          controls.push(api.animate(truck,{transform:["translateX(0px)","translateX(92px)"],opacity:[0,1,1,0]},{duration:3.8,ease:"linear",repeat:Infinity}));
+          controls.push(api.animate(road,{transform:["translateX(0px)","translateX(-24px)"]},{duration:.65,ease:"linear",repeat:Infinity}));
+          root.dataset.carrierMotion="running";
+        }catch{stop();}
+      };
+      if(ready)start(ready);
+      else void loadRuntime().then(start).catch(()=>{});
+    };
+    sync();
+    media.addEventListener("change",sync);
+    document.addEventListener("visibilitychange",sync);
+    return ()=>{stop();media.removeEventListener("change",sync);document.removeEventListener("visibilitychange",sync);};
+  },[ref,enabled]);
+}

@@ -77,10 +77,24 @@
 .welcome-footer { display:flex;align-items:center;gap:8px;color:#dae8ff;font-size:13px }
 .welcome-footer strong { color:white;letter-spacing:.05em }
 .welcome-footer svg { margin-right:3px }
-.road-mark { display:flex;gap:5px;transform:skew(-30deg);margin-left:auto }
-.road-mark i { width:8px;height:22px;background:#00b4ef }
-.road-mark i:first-child { background:#ffffff58 }
-.road-mark i:last-child { background:#b4d737 }
+.carrier-drive {
+  position:absolute;right:var(--inset);bottom:clamp(28px,5svh,72px);
+  display:flex;align-items:center;gap:9px;color:#e9f5ff;
+}
+.carrier-drive-track { width:116px;height:32px;position:relative;overflow:hidden }
+.carrier-drive-truck { position:absolute;left:0;top:1px;color:#bade38;filter:drop-shadow(0 2px 3px #00152f) }
+.carrier-drive-road {
+  position:absolute;bottom:3px;left:0;width:calc(100% + 24px);height:2px;
+  background:repeating-linear-gradient(90deg,#d0e9ffb8 0 13px,transparent 13px 24px);
+}
+.carrier-drive-control {
+  display:grid;place-items:center;width:34px;height:34px;border-radius:50%;
+  color:#fff;background:#071a38bb;border:1px solid #d2e4ff75;
+}
+.carrier-drive-control:hover { background:#173d76 }
+.carrier-drive-control:focus-visible { outline:2px solid #c2e63f;outline-offset:3px }
+@media(prefers-reduced-motion:reduce) { .carrier-drive { display:none } }
+
 
 .login {
   display:grid;
@@ -154,6 +168,8 @@
   .access-kicker { font-size:10px;gap:9px }
   .access-kicker::before { width:25px;height:3px }
   .welcome-copy p,.welcome-footer,.access-route { display:none }
+  .carrier-drive { bottom:24px;right:var(--inset);padding:3px 4px;background:#071a3866;border-radius:25px }
+  .carrier-drive-control { width:38px;height:38px }
   .login { flex:1;position:relative;border-radius:21px 21px 0 0;margin-top:-18px;background:var(--panel);padding:14px 6.5vw max(16px,env(safe-area-inset-bottom));gap:14px }
   .login-tools { width:min(100%,420px);justify-self:center;gap:14px }
   .login-body { width:min(100%,420px);padding:0 0 8px }
@@ -279,3 +295,4 @@
   .entrance .login-tools .access-help{min-height:44px}
   .entrance .login-field button{width:44px;height:44px}
 }
+

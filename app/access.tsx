@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ComponentType, type FormEvent } from "react";
-import { ArrowRight, CircleHelp, LoaderCircle, Eye, EyeOff, UserRound, KeyRound, LockKeyhole, Smartphone, ShieldCheck, Truck, UserPlus } from "lucide-react";
+import { ArrowRight, CircleHelp, LoaderCircle, Eye, EyeOff, UserRound, KeyRound, LockKeyhole, Smartphone, ShieldCheck, Truck, UserPlus, Pause, Play } from "lucide-react";
 import {CompanyLogo} from "./company-logo";
 import Image from "next/image";
 import carrier from "./carrier.png";
 import { normalizePhone, roles, type Account, type Session, type User } from "../lib/permissions";
 import { api, Dialog, hosted, message, ThemeButton, usePreference } from "./ui";
-import {useMotionRef,useMotionPress} from "./ui-motion";
+import {useMotionRef,useMotionPress,useCarrierMotion} from "./ui-motion";
 
 export function Access({ Workspace }: { Workspace: ComponentType<{user: User; logout: () => Promise<void>}> }) {
   const [session, setSession] = useState<Session>();
@@ -16,6 +16,9 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
   const user = session?.user;
   const entranceVisible=!user&&!(hosted&&!session&&!error);
   const entranceRef=useRef<HTMLDivElement>(null);
+  const carrierRef=useRef<HTMLElement>(null);
+  const [truckPaused,setTruckPaused]=useState(false);
+  useCarrierMotion(carrierRef,entranceVisible&&!truckPaused);
   const welcomeRef=useMotionRef<HTMLDivElement>(entranceVisible,"welcome",entranceVisible);
   const loginRef=useMotionRef<HTMLDivElement>(entranceVisible,"login",entranceVisible);
   const accessErrorRef=useMotionRef<HTMLDivElement>(error,"notice",entranceVisible&&!!error);
@@ -82,7 +85,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
   if (user) return <Workspace key={user.email+"|"+user.role+"|"+user.expires} user={user} logout={logout}/>;
   if(hosted&&!session&&!error)return <div className="loading" role="status" aria-label="Checking access"><div/><div/></div>;
   return <div ref={entranceRef} className="shell entrance" data-theme={dark?"dark":"light"}>
-    <section className="welcome" aria-label="TLI MSIL Digital">
+    <section ref={carrierRef} className="welcome" aria-label="TLI MSIL Digital">
       <Image className="carrier-scene" src={carrier} alt="Car carrier with the Transystem logo on the cab and Maruti Suzuki on the trailer" unoptimized loading="eager" fetchPriority="high"/>
       <svg className="access-route" viewBox="0 0 480 340" fill="none" aria-hidden="true">
         <path d="M38 0C38 119 345 26 345 155S174 247 174 340" stroke="currentColor" strokeDasharray="5 7"/>
@@ -97,7 +100,16 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
       </div>
       <div className="welcome-footer">
         <Truck size={20}/> Transport code <strong>T335</strong>
-        <span className="road-mark" aria-hidden="true"><i/><i/><i/></span>
+      </div>
+      <div className="carrier-drive">
+        <div className="carrier-drive-track" aria-hidden="true">
+          <span className="carrier-drive-road"/>
+          <span className="carrier-drive-truck"><Truck size={23} strokeWidth={2.3}/></span>
+        </div>
+        <button type="button" className="carrier-drive-control" onClick={()=>setTruckPaused(value=>!value)}
+          aria-label={truckPaused?"Play truck animation":"Pause truck animation"} title={truckPaused?"Play truck animation":"Pause truck animation"}>
+          {truckPaused?<Play size={15}/>:<Pause size={15}/>}
+        </button>
       </div>
     </section>
     <section className="login" aria-label="Account access">
@@ -319,4 +331,5 @@ export function Accounts({user}:{user:User}) {
     </div>
   </details>;
 }
+
 

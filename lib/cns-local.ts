@@ -19,13 +19,6 @@ create table if not exists msil_grants(
 create table if not exists user_feature_access(
  email text primary key references accounts(email) on delete cascade, edit_cns integer not null check(edit_cns in (0,1)),
  reconcile_erp integer not null check(reconcile_erp in (0,1)), export_reports integer not null check(export_reports in (0,1)));
-create trigger if not exists feature_defaults_on_account after insert on accounts when new.role='Operations'
-begin insert or ignore into user_feature_access values(new.email,0,0,0); end;
-create trigger if not exists feature_defaults_on_role after update of role on accounts when new.role='Operations' and old.role<>'Operations'
-begin
- delete from msil_grants where email=new.email;
- insert into user_feature_access values(new.email,0,0,0) on conflict(email) do update set edit_cns=0,reconcile_erp=0,export_reports=0;
-end;
 create table if not exists cns_batches(
  version integer primary key, actor text not null references accounts(email), at text not null, log text not null);
 create table if not exists cns_changes(
@@ -46,6 +39,16 @@ create unique index if not exists cns_manual_numbers on cns_requirements(cns)
  where cns is not null and coalesce(json_extract(payload,'$.erpIssued'),0)<>1;
 drop index if exists cns_numbers;
 create index if not exists cns_due on cns_requirements(deadline) where cns is null;
+`;
+// These triggers depend on the complete local account schema, not the standalone CNS store.
+export const accountFeatureSchema=String.raw`
+create trigger if not exists feature_defaults_on_account after insert on accounts when new.role='Operations'
+begin insert or ignore into user_feature_access values(new.email,0,0,0); end;
+create trigger if not exists feature_defaults_on_role after update of role on accounts when new.role='Operations' and old.role<>'Operations'
+begin
+ delete from msil_grants where email=new.email;
+ insert into user_feature_access values(new.email,0,0,0) on conflict(email) do update set edit_cns=0,reconcile_erp=0,export_reports=0;
+end;
 `;
 function hasTable(db:DatabaseSync,name:string){
   return !!db.prepare("select 1 from sqlite_master where type='table' and name=?").get(name);

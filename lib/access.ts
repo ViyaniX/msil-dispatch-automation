@@ -1,4 +1,4 @@
-import {cnsAction,cnsSchema,localAccessKey} from "./cns-local.ts";
+import {cnsAction,cnsSchema,accountFeatureSchema,localAccessKey} from "./cns-local.ts";
 // Local pilots only. Both launchers use this module and the same account database.
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
@@ -48,6 +48,7 @@ function open(root:string) {
         phone text primary key, nonce text not null, sent integer not null, sid text, tries integer not null default 0
       );
       ${cnsSchema}
+      ${accountFeatureSchema}
       begin immediate;
     `);
     return db;

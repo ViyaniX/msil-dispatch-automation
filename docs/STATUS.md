@@ -709,3 +709,6 @@ Candidate changes: local fail-closed sign-out latch, active visibility/restore m
 
 ### Remove Excel clipboard CNS entry — 1 January 2027
 Removed the shared paste panel across all four CNS movements, its draft parser and paste-only styling/tests. Preserved manual row edits, Save all, file-based imports, pending Excel export, authentication, database, report calculations and mail automation. Added regression assertions across the six workspace pages and all four movement tabs, plus mobile checks at 360, 390 and 768 pixels. Requires verification before production release.
+
+### Workspace copy cleanup — 1 January 2027
+Removed redundant instructional sentences and shortened operational context in dashboard, imports, mismatch review, email reporting and navigation. Preserved labels, required status/validation, permission and action-specific confirmation warnings, dates and limits, source requirements, login design, workflows, data and automation. UI copy only; added desktop regression assertions across six sections and existing mobile suite.

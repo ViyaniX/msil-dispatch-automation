@@ -35,7 +35,7 @@ export function MismatchReview({j,admin,update,save,close}:{j:Job;admin:boolean;
   }}>
     <h3>{update?"Verify and update mismatches":"Mismatch review"}</h3>
     {j.reviews?.map(r=><p key={r.field}><b>{r.decision==="Approve"?"Approved":"Rejected"} · {r.field}</b> · {r.actor} · {displayTime(r.at)}<br/>{r.system} ↔ {r.erp} · {r.reason}</p>)}
-    {editable&&<p>Approve equivalent wording to keep both originals. Reject leaves the mismatch open. Update changes this CNS record only.</p>}
+    {editable&&<p>Approve: retain originals · Reject: keep mismatch open · Update: change this CNS only</p>}
     {differences.map(d=>{
       const column=correctionKey(d.field,j.code),selected=actions.find(a=>a.field===d.field);
       const show=(v:string)=>v&&d.field.includes("Date")?displayDate(v)||v:v||"Missing";

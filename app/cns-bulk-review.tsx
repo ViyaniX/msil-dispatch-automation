@@ -41,7 +41,7 @@ export function BulkMismatchReview({candidates,version,save,close}:{candidates:C
   }
   return <Dialog title="Bulk approve mismatch field" close={()=>{if(!busy)close();}}>
     <form className="cn-stack cn-bulk-review" onSubmit={e=>{e.preventDefault();void approve();}}>
-      <p>Review equivalent consignee names or addresses across all pages of the filtered report. Other differences still require reconciliation.</p>
+      <p>Equivalent consignee names or addresses · All filtered pages</p>
       <label>Mismatch field<select disabled={busy} value={field} onChange={e=>{choose(e.target.value);select(new Set());setError("");}}>
         {fields.map(f=><option key={f}>{f}</option>)}
       </select></label>
@@ -55,10 +55,10 @@ export function BulkMismatchReview({candidates,version,save,close}:{candidates:C
             <td>{rows[0].system}</td><td>{rows[0].erp}</td><td><details><summary>{rows.length.toLocaleString("en-IN")} records</summary><ul>{rows.map(r=><li key={JSON.stringify([r.trip,r.code])}>{r.trip} · {r.code} · {r.cns}{r.rejected?" (Rejected)":""}</li>)}</ul></details></td></tr>)}
         </tbody></table>
       </div>
-      {total>bulkApprovalLimit&&<small>Choose up to {bulkApprovalLimit.toLocaleString("en-IN")} records per approval, or narrow the report filters.</small>}
+      {total>bulkApprovalLimit&&<small>Maximum {bulkApprovalLimit.toLocaleString("en-IN")} records per approval</small>}
       {rejected>0&&<p role="status">{rejected} selected differences were previously rejected. Approving will replace those decisions.</p>}
       <label>Approval reason<textarea required minLength={5} maxLength={500} rows={2} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)} placeholder="Confirm why these values are equivalent."/></label>
-      <small>Every approval is audited. Fully matched CNS may become eligible for existing billing email automation.</small>
+      <small>Approval is audited · Matched CNS may enter billing email automation</small>
       {error&&<p className="error" role="alert">{error}</p>}
       <div className="toolbar"><button type="submit" className="primary" disabled={busy||!chosen.length||chosen.length>bulkApprovalLimit||reason.trim().length<5}>{busy?"Approving…":"Approve "+chosen.length+" differences"}</button>
         <button type="button" className="outline" disabled={busy} onClick={close}>Cancel</button></div>

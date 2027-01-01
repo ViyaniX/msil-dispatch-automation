@@ -507,7 +507,7 @@ export default function CnsManagement(session:SessionProps){
     {notice&&!error&&<div className="prod-saved cn-popup" role="status">{notice}<button className="icon" aria-label="Dismiss notification" onClick={()=>notify("")}><X size={16}/></button></div>}
     {error&&<p role="alert" className="error">{error}</p>}
     {tab===7?<section className="cn-stack">
-      <div className="panel cn-stack billing-reports"><h2>Billing reports</h2><p>Only newly created, ERP-matched CNS appear in the email. Both attachments include consolidated matched records and exclude freight amounts.</p>
+      <div className="panel cn-stack billing-reports"><h2>Billing reports</h2><small>New ERP-matched CNS in email · Consolidated attachments without freight</small>
       <div className="cn-tools"><strong>{list.filter(matchedForBilling).length} ERP-matched CNS</strong></div>
       <div className="cn-tools">{["Monthly","Financial Year"].map(period=><button key={period} className="outline" disabled={busy} onClick={async()=>{
         wait(true);fail("");try{
@@ -521,7 +521,7 @@ export default function CnsManagement(session:SessionProps){
         }catch(e){fail(message(e));}finally{wait(false);}
       }}><FileSpreadsheet size={16}/>Download {period} Excel</button>)}</div></div>
       {rights.role==="Admin"?<Outlook revision={state.version} notify={notify}/>:<p>Only administrators can configure Outlook delivery.</p>}
-    </section>:tab===1?<><ImportCentre {...data} save={save}/>{(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&directPending>0&&<div className="panel cn-stack"><strong>Direct dealer classification review</strong><p>{directPending} unassigned BID trips have direct-dealer evidence. Review source reports before assigning 1068.</p><button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Assign qualifying unassigned direct-dealer trips to 1068? Existing CNS entries will be retained."))return;wait(true);try{await save({op:"directDealers"});}catch(e){fail(message(e));}finally{wait(false);}}}>Classify eligible direct-dealer trips</button></div>}<SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details></>:<>
+    </section>:tab===1?<><ImportCentre {...data} save={save}/>{(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&directPending>0&&<div className="panel cn-stack"><strong>Direct dealer classification review</strong><p>{directPending} unassigned BID trips with direct-dealer evidence</p><button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Assign qualifying unassigned direct-dealer trips to 1068? Existing CNS entries will be retained."))return;wait(true);try{await save({op:"directDealers"});}catch(e){fail(message(e));}finally{wait(false);}}}>Classify eligible direct-dealer trips</button></div>}<SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details></>:<>
       {update&&<div className="cn-movements" role="group" aria-label="CNS movement">
         {movements.map(({key,title,route})=><button key={key} aria-pressed={category===key}
           aria-label={title+" - "+route} className={category===key?"primary":"outline"}
@@ -543,9 +543,9 @@ export default function CnsManagement(session:SessionProps){
       {drill&&mode==="Filtered"&&<div className="cn-tools"><strong>{drill.name}</strong>{drill.name==="Non Eligible CNS"&&(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&<button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Recalculate freight for all existing requirements from stored source reports? CNS numbers and dates will be retained."))return;wait(true);fail("");try{await save({op:"reprocessFreight"});focus(undefined);choose(20);}catch(e){fail(message(e));}finally{wait(false);}}}>Reprocess stored freight</button>}{drill.name==="Non Eligible CNS"&&<button className="outline" disabled={busy||!ordered.length} onClick={()=>generate("xlsx",20,ordered,"Filtered")}>Download non-eligible Excel</button>}<button className="link" onClick={()=>focus(undefined)}>Remove selection</button></div>}
       </>}
       {tab===0?<>{!list.length?<section className="panel cn-start"><FileUp size={24}/><div><h3>No CNS requirements yet</h3>
-        <p>Import monthly trips first, then add the corresponding TVPFret report.</p></div>
+        </div>
         <button className="primary" onClick={()=>navigate(1)}>Open CNS Data Import <ChevronRight size={15}/></button></section>
-        :!filtered.length&&<section className="panel cn-start"><Search size={20}/><div><h3>No trips match these filters</h3><p>Check the date range or show all {list.length.toLocaleString("en-IN")} requirements.</p></div>
+        :!filtered.length&&<section className="panel cn-start"><Search size={20}/><div><h3>No trips match these filters</h3></div>
           <button className="outline" onClick={clearFilters}>Show all dates and trips</button></section>}
         <Dashboard jobs={filtered} activityJobs={list} now={now} revision={state.version} openActivity={openActivity} open={(name,items)=>{navigate(5);choose(dashboardReport(name));focus({name,keys:new Set(items.map(keyOf))});}}/>
       </>:<>
@@ -572,7 +572,7 @@ export default function CnsManagement(session:SessionProps){
             <select aria-label="Export source" value={source} onChange={e=>pickSource(e.target.value as Source)}>{Object.entries(sourceNames).filter(([k])=>k!=="BULK").map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
             <SourceData key={source} source={source} state={state} save={save}/></details>
         </>}
-        {exceptions&&fieldCounts.length>0&&<section className="panel cn-stack"><h3>Mismatch field priorities</h3><p>Selected requirements by mismatched field. Choose a field to review it; no automatic approval is performed.</p><div className="cn-insight-buttons">{fieldCounts.map(({field,count})=><button key={field} className="outline" onClick={()=>{filter({...active,"Mismatch Field":[field]});setField("Mismatch Field");go(0);}}>{field} <strong>{count}</strong></button>)}{active["Mismatch Field"]?.length>0&&<button className="link" onClick={()=>{filter({...active,"Mismatch Field":[]});go(0);}}>Clear field selection</button>}</div></section>}
+        {exceptions&&fieldCounts.length>0&&<section className="panel cn-stack"><h3>Mismatch field priorities</h3><div className="cn-insight-buttons">{fieldCounts.map(({field,count})=><button key={field} className="outline" onClick={()=>{filter({...active,"Mismatch Field":[field]});setField("Mismatch Field");go(0);}}>{field} <strong>{count}</strong></button>)}{active["Mismatch Field"]?.length>0&&<button className="link" onClick={()=>{filter({...active,"Mismatch Field":[]});go(0);}}>Clear field selection</button>}</div></section>}
         <div className="panel flush cn-register">
         <div className="cn-record-tools">
           <strong>{preview.length.toLocaleString("en-IN")} {preview.length===1?"record":"records"}</strong>

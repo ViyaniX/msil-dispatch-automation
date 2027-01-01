@@ -69,7 +69,7 @@ export function FieldFilters({data,list,field,select,active,change,close}:{
       <button className="link" disabled={!chosen.length} onClick={()=>change({...active,[field]:[]})}>Clear field</button>
       <small>{chosen.length} selected · {visible.length} available</small>
     </div>
-    {!items.length&&<small role="status">{query?"No matching values. Try a shorter search.":"No values available for this field."}</small>}
+    {!items.length&&<small role="status">{query?"No matching values":"No values available for this field."}</small>}
     <div className="cn-values">{items.map(v=><label key={v}><input type="checkbox" checked={selectedSet.has(v)}
       onChange={e=>change({...active,[field]:e.target.checked?[...chosen,v]:chosen.filter(x=>x!==v)})}/>{label(v)}</label>)}</div>
     {pages>1&&<div className="cn-tools between" aria-label="Filter value pages">

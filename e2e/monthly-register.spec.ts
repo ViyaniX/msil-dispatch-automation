@@ -30,6 +30,9 @@ test("six CNS sections remain accessible and retired sections do not request dat
     await expect(page.getByRole("heading",{name,level:1,exact:true})).toBeVisible();
     await expect(page.getByText("Paste CNS entries from Excel",{exact:true})).toHaveCount(0);
     await expect(page.getByLabel("Excel CNS entries")).toHaveCount(0);
+    for(const redundant of ["Select a count to view records","Choose a field to review it; no automatic approval is performed.","One file can cover multiple months.","Report date and new CNS count are appended automatically."]){
+      await expect(page.getByText(redundant,{exact:false})).toHaveCount(0);
+    }
     if(name==="CNS Created Data Update"){
       const movements=page.getByRole("group",{name:"CNS movement"});
       await expect(movements.getByRole("button")).toHaveCount(4);

@@ -38,13 +38,13 @@ export function HostedOutlook({revision,notify}:{revision:number;notify:(s:strin
         set(result);notify("Outlook settings saved. Automatic sending is "+(result.enabled?"on.":"off.")+(!hosted&&result.cloudQueue?" Allow OneDrive to sync the updated draft.":""));
       }catch(e){fail(message(e));}finally{wait(false);}
     }} key={config.version}>
-      <p>Automatic and manual delivery share the same pending CNS list and duplicate protection. Only CNS created after initial setup qualify.</p>
+      <small>Eligible CNS: created after initial setup</small>
       <p>{config.ready?"Sender · "+config.sender:hosted?"Online mail bridge needs activation before sending.":"Server setup required. Configure the OneDrive queue folder and Outlook sender in .env.local."}</p>
-      <p>{hosted?`Server delivery windows · ${config.scheduleWindows?.join(" / ")||"17:30–18:00 IST (existing schedule)"}. ${config.scheduleWindows?"Power Automate must permit both windows.":"New schedule awaits mail service migration."} Queued is not proof of delivery.`:config.cloudQueue?"Auto Mail · 5:30–6:00 PM IST. Reports must sync to OneDrive before the scheduled run. Send Mail Now uploads directly to the Outlook queue, without waiting for the scheduler.":"Cloud scheduler not configured. Manual delivery remains available; complete setup before enabling automatic mail."}</p>
+      <p>{hosted?`Server delivery windows · ${config.scheduleWindows?.join(" / ")||"17:30–18:00 IST (existing schedule)"}`:config.cloudQueue?"Auto Mail · 5:30–6:00 PM IST":"Cloud scheduler unavailable · Manual delivery available"}</p>
       <div className="cn-tools">
         <label>Billing recipients<input name="to" defaultValue={config.to} type="text" inputMode="email" autoComplete="off" placeholder="Separate with commas" maxLength={1000}/></label>
         <label>Cc<input name="cc" inputMode="email" autoComplete="off" placeholder="Separate with commas" defaultValue={config.cc} maxLength={1000}/></label>
-        <label>Email subject<input name="subject" readOnly value={config.subject}/><small>Report date and new CNS count are appended automatically.</small></label>
+        <label>Email subject<input name="subject" readOnly value={config.subject}/></label>
         <label>Auto Mail<select name="enabled" defaultValue={config.enabled?"on":"off"}><option value="off">OFF</option><option value="on" disabled={!config.autoReady}>ON</option></select></label>
         <button disabled={busy||!config.ready} className="primary">Save Outlook settings</button>
       </div>
@@ -52,7 +52,7 @@ export function HostedOutlook({revision,notify}:{revision:number;notify:(s:strin
       <div className="cn-tools"><button type="button" className="outline" disabled={busy||!config.ready||!config.to} onClick={async()=>{
         if(!confirm("Send newly reportable CNS to saved recipients "+config.to+(config.cc?" (Cc "+config.cc+")":"")+"? Unsaved settings will not be used."))return;
         wait(true);fail("");try{const result=await request<{mailNotice?:string}>({op:"outlookSend",version:config.version});notify(result.mailNotice||"Check Outlook submission status.");set(await request<Settings>({op:"outlookRead"}));}catch(e){fail(message(e));}finally{wait(false);}
-      }}>{busy?"Please wait…":"Send Mail Now"}</button><small>Manual sending works even when Auto Mail is OFF. Save recipients first. OneDrive sync and Outlook processing still take time; queued is not proof of delivery.</small></div>
+      }}>{busy?"Please wait…":"Send Mail Now"}</button><small>Manual delivery uses saved recipients · Auto Mail not required</small></div>
     </form>}
     {statusError&&<p role="status">Could not refresh delivery status. <button className="link" onClick={()=>refreshStatus(n=>n+1)}>Retry</button></p>}
     {error&&<p role="alert" className="error">{error}</p>}

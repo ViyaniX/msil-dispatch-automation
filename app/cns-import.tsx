@@ -134,7 +134,7 @@ export function ImportCentre({state,rights,save}:{state:State;rights:Rights;save
         <div className="cn-tools"><label>Import source<select value={source} onChange={e=>{reset();choose(e.target.value as Source);}}>
           {Object.entries(sourceNames).filter(([k])=>k!=="BULK").map(([k,v])=><option value={k} key={k}>{k} · {v}{k==="IMP-01"?" (BID)":k==="IMP-02"?" (TVPB)":""}</option>)}</select></label>
         </div>
-        <div className="cn-import-quality" role="status"><strong>Source quality</strong><span>{quality.last?"Last saved import · "+new Date(quality.last.at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST · "+quality.last.status:"No saved import in recent history"}</span>{quality.last&&<small>{quality.last.rejected} invalid · {quality.last.conflicting} conflicts · {quality.last.duplicate} unchanged</small>}{quality.sameFile&&<small className="cn-quality-warning">Same filename appears in recent history. Verify this is the latest report; filename alone does not identify duplicate content.</small>}</div>
+        <div className="cn-import-quality" role="status"><strong>Source quality</strong><span>{quality.last?"Last saved import · "+new Date(quality.last.at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST · "+quality.last.status:"No saved import in recent history"}</span>{quality.last&&<small>{quality.last.rejected} invalid · {quality.last.conflicting} conflicts · {quality.last.duplicate} unchanged</small>}{quality.sameFile&&<small className="cn-quality-warning">Filename previously imported · Content may differ</small>}</div>
         {!enabled?<p>Import permission is required for this source. Contact an administrator.</p>:<>
           <input hidden aria-label="Select report" type="file" ref={picker} key={source} accept=".xls,.xlsx,.csv,.html,.htm"
             onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void read(f);}}/>
@@ -164,15 +164,15 @@ export function ImportCentre({state,rights,save}:{state:State;rights:Rights;save
           </button>
           {monthly&&<div className="cn-tools">
             {!!grid.length&&<button type="button" className="primary" onClick={validate}>Preview import</button>}
-            <small>{grid.length?"Review the preview, then select Commit import to save.":"One file can cover multiple months."} Dispatch dates determine the month. Invoice dates are provisional when dispatch is unknown.</small>
+            <small>Month: dispatch date · Invoice date provisional if dispatch missing</small>
           </div>}
           {!monthly&&<p>{erp
             ?<>Branch <strong>{state.settings.branch}</strong> · {canEdit(rights)
-              ?"Match by Trip No and ERP customer code. Committing fills blank CNS numbers and dates, then checks other fields in ERP reconciliation. Existing CNS details stay unchanged."
-              :"Your role can reconcile recorded CNS entries only."}</>
-            :<>Only rows with a trip in <strong>{sourceNames[source==="IMP-05"?"IMP-02":"IMP-01"]}</strong> are saved. Upload again after adding more monthly trips.</>}
-            {source==="IMP-03"||source==="IMP-04"?<> Only {source==="IMP-03"?"Bangalore (TVPB)":"Nagpur (TVPN)"} stockyard trips qualify.</>:null}
-            {" "}All original columns are kept for saved rows.</p>}
+              ?"Trip No. + ERP customer code · Fill blank CNS fields · Existing CNS preserved"
+              :"Recorded CNS reconciliation only"}</>
+            :<>Requires matching trip in <strong>{sourceNames[source==="IMP-05"?"IMP-02":"IMP-01"]}</strong>.</>}
+            {source==="IMP-03"||source==="IMP-04"?<> {source==="IMP-03"?"Bangalore (TVPB)":"Nagpur (TVPN)"} stockyard trips only.</>:null}
+            </p>}
           <details><summary>Paste portal table</summary><textarea aria-label="Portal table" rows={4} value={text} onChange={e=>paste(e.target.value)}/><button className="outline" disabled={!text} onClick={()=>read(text)}>Read table</button></details>
           {monthly&&<details><summary>Use existing dispatch VINs</summary><div className="cn-tools"><input placeholder="Exact trip number" aria-label="Existing dispatch trip" value={trip} onChange={e=>find(e.target.value)}/><button className="outline" disabled={!trip.trim()} onClick={existing}>Review dispatch rows</button></div></details>}
           {!!grid.length&&<><div className="cn-tools between"><label>Header row<input type="number" value={index+1} min="1" max={grid.length} onChange={e=>{const i=+e.target.value-1;if(grid[i])detect(grid,i);}}/></label>
@@ -185,9 +185,9 @@ export function ImportCentre({state,rights,save}:{state:State;rights:Rights;save
               {!monthly&&<div><button className="outline" onClick={validate}>Preview import</button></div>}
             </>}
           </>}
-          {preview&&<div ref={review} className="cn-stack" aria-live="polite"><h3>Review before committing</h3><Counts log={preview.log}/><div className="cn-import-quality"><strong>{preview.log.rejected||preview.log.conflicting||preview.log.held?"Review required":"No invalid, conflicting or held rows reported"}</strong><small>{preview.log.rejected} invalid · {preview.log.conflicting} conflicts · {preview.log.held??0} held. Existing validation and commit rules apply.</small></div>{monthly&&<ImportStats log={preview.log}/>}
+          {preview&&<div ref={review} className="cn-stack" aria-live="polite"><h3>Review before committing</h3><Counts log={preview.log}/><div className="cn-import-quality"><strong>{preview.log.rejected||preview.log.conflicting||preview.log.held?"Review required":"No invalid, conflicting or held rows reported"}</strong><small>{preview.log.rejected} invalid · {preview.log.conflicting} conflicts · {preview.log.held??0} held</small></div>{monthly&&<ImportStats log={preview.log}/>}
             {!!preview.proposals?.length&&<ErpPreview items={preview.proposals} log={preview.log}/>}
-            {noChanges&&<p role="status">{preview.log.held?"No changes to save. Review the held entries above.":preview.log.duplicate?"No new or changed rows to save. Existing entries are unchanged.":"No matching rows to save. Check the selected source and trip numbers."}</p>}
+            {noChanges&&<p role="status">{preview.log.held?"No changes to save · Held entries require review.":preview.log.duplicate?"No new or changed rows":"No matching rows to save"}</p>}
             <details><summary>{preview.total} changes{preview.total>100?" · Showing first 100":""}</summary><div className="cn-issues">{preview.changes.map((c,i)=><details key={i}><summary>{c.entity} · {c.key} {c.entity==="job"?(c.after as Job).status:""}</summary>
               <pre>{JSON.stringify({before:c.before,after:c.after},null,2)}</pre></details>)}</div></details>
             <div><button className="primary" disabled={noChanges||!monthly&&!!preview.log.conflicting||!!preview.log.rejected&&!erp} onClick={async()=>{

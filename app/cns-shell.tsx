@@ -220,14 +220,14 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
       <div className="page-results" id="finder-results" role="listbox" aria-label="Pages">{matches.map(({id:i,label,Icon},index)=>{
         return <button key={i} id={"finder-"+i} role="option" aria-selected={index===highlight} tabIndex={-1} onClick={e=>go(i,e.timeStamp)}><Icon size={17}/>{label}<ChevronRight size={16}/></button>;
       })}</div>
-      <small role="status">{matches.length?matches.length+" pages · ↑ ↓ to select · Enter to open":"No matching page. Try “import” or “mismatch”."}</small>
+      <small role="status">{matches.length?matches.length+" pages · ↑ ↓ to select · Enter to open":"No matching page"}</small>
     </Dialog>}
     {profile && <Dialog title="My account" close={() => setProfile(false)}>
       <div className="profile-identity"><span aria-hidden="true">{identity.slice(0,2).toUpperCase()}</span>
         <div><strong>{identity}</strong><small>{user.role} · T335</small></div></div>
       <small>Build: {process.env.NEXT_PUBLIC_BUILD_COMMIT || "unverified"}</small>
       <small>Session expires {new Date(user.expires).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"})} IST</small>
-      <div className="portal-density"><div><strong>Compact tables</strong><small>Show more rows on larger screens</small></div>
+      <div className="portal-density"><div><strong>Compact tables</strong></div>
         <button type="button" role="switch" aria-label="Compact tables" aria-checked={dense} onClick={toggleDensity}><span/></button></div>
       {user.username && <PasswordSettings logout={logout}/>}
       {user.role==="Admin" && <Accounts user={user}/>}

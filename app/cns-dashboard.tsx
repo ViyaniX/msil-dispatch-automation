@@ -142,7 +142,7 @@ function Priorities({counts,groups,open}:{counts:Counts;groups:Movements;open:Op
     </div></>:<div className="ci-empty">
       {counts.jobs.length?<CheckCircle2 size={26}/>:<Clock3 size={26}/>}
       <b>{counts.jobs.length?"No work in this queue":"No requirements selected"}</b>
-      <small>{counts.jobs.length?queue.detail+" · 0 records":"Check your dates and filters."}</small>
+      <small>{counts.jobs.length?queue.detail+" · 0 records":"No matching records"}</small>
     </div>}
     <div className="ci-queue-bottom"><span>Ready for creation · share of pending</span>
       <strong>{rate(counts.ready.length,counts.pending.length)}</strong></div>
@@ -275,7 +275,7 @@ function Summary({counts,groups,open}:{counts:Counts;groups:Movements;open:OpenR
     </tr>;
   }
   return <section className="panel flush cn-summary ci-detail">
-    <div className="between cn-tools"><h2><ChartColumn size={18}/>Productivity by movement</h2><small>Select a count to view records</small></div>
+    <div className="between cn-tools"><h2><ChartColumn size={18}/>Productivity by movement</h2></div>
     <div className="scroll cn-table" role="region" aria-label="Movement counts" tabIndex={0}>
       <table aria-label="CNS productivity summary">
         <thead><tr><th>Category</th>{columns.map(([heading])=><th key={heading}>{heading}</th>)}<th>Creation rate</th></tr></thead>
@@ -312,7 +312,7 @@ function ControlTower({counts,open,now,activitySnapshot}:{counts:Counts;open:Ope
       <div><small>Recorded within SLA</small><strong>{measured?rate(aging.onTime.length,measured):"—"}</strong><small>{measured?number(measured)+" measured last-24h records":"No measured records"}</small></div>
     </div>
     <div className="cn-aging-grid">{aging.buckets.map(b=><button key={b.label} disabled={!b.items.length} onClick={()=>open("CNS aging · "+b.label+" · Pending CNS",b.items)}><small>{b.label}</small><strong>{number(b.items.length)}</strong></button>)}</div>
-    <small>Recorded SLA uses available system audit times, not document dates. Missing eligibility times are not treated as overdue. ERP matched does not mean email delivered.</small>
+    <small>SLA: audit timestamps · Missing eligibility times excluded</small>
   </section>;
 }
 export default function Dashboard({jobs,activityJobs=jobs,open,openActivity,now,revision=0,activitySnapshot}:{jobs:Job[];activityJobs?:Job[];open:OpenRecords;openActivity:OpenActivity;now:number;revision?:number;activitySnapshot?:ActivitySnapshot}){

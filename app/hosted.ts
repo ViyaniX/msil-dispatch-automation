@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type Role, type Session } from "../lib/permissions";
+import {createSessionLock} from "../lib/session-lock";
 import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
 import {currentMonthIST,dateValid,type Job} from "../lib/cns-model";
 import {type ActivityRecord} from "../lib/cns-dashboard-metrics";
@@ -16,6 +17,9 @@ let previewFlight:PreviewFlight|undefined;
 let requirementsCache:{owner:string;data:DashboardRequirements}|undefined;
 let requirementsFlight:{owner:string;marker:object;result:Promise<DashboardRequirements>}|undefined;
 const activityFlights=new Map<string,Promise<ActivityRecord[]>>();
+const sessionGuard=createSessionLock(()=>window.sessionStorage);
+function localLock(locked:boolean){sessionGuard.set(locked);if(locked)clearSnapshot();}
+function sessionLocked(){return sessionGuard.isLocked();}
 function clearSnapshot(){snapshot=undefined;snapshotOwner="";previewFlight=undefined;workspaceFlight=undefined;requirementsCache=undefined;requirementsFlight=undefined;activityFlights.clear();}
 async function queryDashboard(owner:string,month:string,started:number):Promise<DashboardPreview>{
   const begin=performance.now();
@@ -53,21 +57,23 @@ async function session(input: Record<string,unknown>): Promise<Session> {
   const db = connect();
   const signedOut = {user:null,setup:false,localLogin:true};
   if (input.action==="logout") {
-    clearSnapshot();
+    localLock(true);
     const {error} = await db.auth.signOut({scope:"local"});
     if (error) throw new Error("Sign out failed.");
     return signedOut;
   }
   if (input.action==="password") {
-    clearSnapshot();
+    localLock(true);
     const email=hostedLoginEmail(input.username);
     if(!email || typeof input.password!=="string" || !input.password || input.password.length>256)
       throw new Error("Enter your work username and password.");
     const {error} = await db.auth.signInWithPassword({email,password:input.password});
     if(error) throw new Error("Invalid username or password. Contact your administrator if needed.");
   } else if(input.action) throw new Error("Contact your organization administrator for access.");
+  else if(sessionLocked())return signedOut;
   const {data} = await db.auth.getSession();
   if (!data.session){clearSnapshot();return signedOut;}
+  if(!data.session.expires_at||data.session.expires_at*1000<=Date.now()){localLock(true);await db.auth.signOut({scope:"local"});return signedOut;}
   // Start the authorized read in parallel with the existing account checks.
   // No preview is displayed until both account checks have succeeded.
   if((input.dashboardPrefetch===true||input.action==="password")&&data.session.expires_at&&data.session.expires_at*1000>Date.now()){
@@ -79,10 +85,12 @@ async function session(input: Record<string,unknown>): Promise<Session> {
     .eq("user_id",data.session.user.id).eq("active",true).maybeSingle()]);
   if(user&&user.id!==data.session.user.id){clearSnapshot();throw new Error("Session changed. Sign in again.");}
   if (error || !membership || !user?.email || !user.email_confirmed_at || !["Admin","Operations"].includes(membership.role)) {
-    clearSnapshot();
+    localLock(true);
     await db.auth.signOut({scope:"local"});
     throw new Error("No active membership was found for this organization.");
   }
+  if(input.action==="password")localLock(false);
+  else if(sessionLocked())return signedOut;
   const role: Role = membership.role;
   return {user:{email:user.email,username:user.email.endsWith("@transystem.co.in")?user.email.split("@")[0]:user.email,role,expires:(data.session.expires_at ?? 0)*1000},setup:false,localLogin:true};
 }
@@ -134,6 +142,7 @@ async function loadWorkspace(owner:string,fresh=false){
 export async function hostedRequest(url: string, body?: object): Promise<unknown> {
   const input = (body ?? {}) as Record<string,unknown>;
   if (url==="session") return session(input);
+  if(sessionLocked())throw new Error("Your session ended. Sign in to continue.");
   if(url==="workspace"&&input.action==="cns"&&input.op==="dashboardStart"){
     const {data:{session:active}}=await connect().auth.getSession();
     if(!active||!active.expires_at||active.expires_at*1000<=Date.now())throw new Error("Session ended.");

@@ -1,7 +1,7 @@
 name: Online CNS cutover verification
 on:
   push:
-    branches: [development/online-cns-cutover, development/roadmap-implementation, development/login-carrier-motion, development/login-photo-drive, development/cns-mail-signature, development/workspace-fast-load]
+    branches: [development/online-cns-cutover, development/roadmap-implementation, development/login-carrier-motion, development/login-photo-drive, development/cns-mail-signature, development/workspace-fast-load, development/security-ux-hardening]
 permissions:
   contents: read
 jobs:

@@ -29,7 +29,7 @@ if(process.argv[2]==="headers"){
   if(!scripts.size||csp.length>1950)throw new Error("Review the static script hashes and Pages header size.");
   writeFileSync("out/_headers",[
     "/*","  Content-Security-Policy: "+csp,"  X-Frame-Options: DENY","  X-Content-Type-Options: nosniff",
-    "  Referrer-Policy: no-referrer","  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()",
+    "  Referrer-Policy: no-referrer","  Cross-Origin-Opener-Policy: same-origin","  Cross-Origin-Resource-Policy: same-origin","  X-Permitted-Cross-Domain-Policies: none","  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()",
     "  Strict-Transport-Security: max-age=31536000","  X-Robots-Tag: noindex, nofollow",""
   ].join("\n"));
   writeFileSync("out/_routes.json",JSON.stringify({version:1,include:["/api/*"],exclude:[]}));

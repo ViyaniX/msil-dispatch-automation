@@ -29,6 +29,7 @@ import "./cns.css";
 import type {DashboardRequirements} from "../lib/cns-paged-read";
 import {parseCnsDrafts,mismatchFieldCounts} from "../lib/cns-workflow-insights";
 
+import {WorkspaceStatus} from "./workspace-status";
 import {CnsShell,type SessionProps} from "./cns-shell";
 import {logoPath} from "./company-logo";
 const auditValue=(v:unknown)=>v&&typeof v==="object"?JSON.stringify(v):String(v??"-");
@@ -147,6 +148,7 @@ export default function CnsManagement(session:SessionProps){
   const [batchPaste,setBatchPaste]=useState("");
   const [pasteMessage,setPasteMessage]=useState("");
   const [refreshing,setRefreshing]=useState(false);
+  const [verifiedAt,setVerifiedAt]=useState(0),[refreshFailed,setRefreshFailed]=useState(false);
   const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
   const [now,clock]=useState(()=>Date.now()),[refresh,reload]=useState(0),[busy,wait]=useState(false);
   const [q,search]=useState(""),[range,setRange]=useState<{from:string;to:string}>(),[chosenBasis,date]=useState(heads.indexOf("Dispatch Date"));
@@ -211,7 +213,7 @@ export default function CnsManagement(session:SessionProps){
       if(!live||document.hidden){loading=false;return;}
       try{
         const workspace=await request<Workspace>({op:"read"});
-        if(live){set(previous=>previous??workspace);fail("");clock(Date.now());}
+        if(live){set(previous=>previous??workspace);setVerifiedAt(Date.now());setRefreshFailed(false);fail("");clock(Date.now());}
       }catch{/* The dashboard remains usable. Explicit navigation or refresh retries the full read. */}
       finally{loading=false;}
     }
@@ -242,9 +244,9 @@ export default function CnsManagement(session:SessionProps){
       try{
         v=await request<Workspace>({op:"read"});
       }
-      catch(e){if(live){fail(message(e));setRefreshing(false);}return;}
+      catch(e){if(live){fail(message(e));setRefreshFailed(true);setRefreshing(false);}return;}
       if(!live)return;
-      if(live){set(v);clock(Date.now());setRefreshing(false);}
+      if(live){set(v);setVerifiedAt(Date.now());setRefreshFailed(false);clock(Date.now());setRefreshing(false);}
     }
     void load();
     return ()=>{live=false;};
@@ -371,6 +373,7 @@ export default function CnsManagement(session:SessionProps){
     </CnsShell>;
   const {state,rights}=data,s=state.settings;
   const save=async(cmd:Command)=>{
+    if(!navigator.onLine)throw new Error("You are offline. Reconnect and refresh before saving.");
     if(refreshing)throw new Error("Workspace is refreshing. Please retry shortly.");
     const result=await request<Workspace>({version:state.version,...cmd});
     if(cmd.op==="manual"||cmd.op==="correct")edit(previous=>{
@@ -379,7 +382,7 @@ export default function CnsManagement(session:SessionProps){
       return remaining;
     });
     const log=result.state.logs[0];
-    set(result);clock(Date.parse(log.at));
+    set(result);setVerifiedAt(Date.now());setRefreshFailed(false);clock(Date.parse(log.at));
     const summary=cmd.op==="repairSecondaryDates"?log.updated+" dispatch dates corrected · "+log.ignored+" protected or unmatched records skipped":cmd.op==="approveMismatchField"?log.updated+" field approvals · "+log.matched+" ERP matched · "+log.unmatched+" still have differences":cmd.op==="review"?(log.matched?"Review saved. ERP matched.":"Review saved. Differences remain.") :cmd.source==="IMP-06"&&log.filled!==undefined
       ?"ERP reconciliation complete · "+log.filled+" filled · "+log.held+" held for review"
       :cmd.op==="export"?"Prepared "+cmd.file:cmd.op==="verify"?"Reconciliation complete":log.status==="Review"?"Saved with issues to review":"Saved";
@@ -497,6 +500,7 @@ export default function CnsManagement(session:SessionProps){
       }}>Re-run reconciliation</button>}
       {tab<5&&tab!==1&&<button className="outline" aria-label="Export" title="Export" onClick={()=>{navigate(5);if(update){setMovement(category);choose(stage==="Pending CNS"?7:stage==="CNS Created"?9:secondaryView?6:category==="1069"?5:category==="1070"?4:3);}else choose(exceptions?13:2);}}><Download size={15}/>Export</button>}</div>
     }><div className="cn cn-stack">
+    <WorkspaceStatus verifiedAt={verifiedAt} now={now} expires={session.user.expires} refreshing={refreshing} refreshFailed={refreshFailed}/>
     {!!edited&&<div className="draft-notice" role="status">
       <span>{edited} unsaved CNS {edited===1?"entry":"entries"}</span>
       {!update&&<button className="link" onClick={()=>navigate(2)}>Return to edits</button>}
@@ -513,7 +517,9 @@ export default function CnsManagement(session:SessionProps){
           const items=list.filter(j=>matchedForBilling(j)&&(period==="Monthly"?j.created.startsWith(month):fiscal(j.created.slice(0,7))===year));
           const {workbook,download}=await import("../lib/cns-export");
           const file=await (await workbook(sharedCnsSheets(items,reportEvidence(Object.values(state.rows),state.settings.branch)),now,true)).xlsx.writeBuffer();
-          download(new Blob([file],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"MSIL_CNS_"+(period==="Monthly"?month:"FY_"+year+"-"+(year+1))+".xlsx");
+          const filename="MSIL_CNS_"+(period==="Monthly"?month:"FY_"+year+"-"+(year+1))+".xlsx";
+          await save({op:"export",file:filename,reason:"Billing "+period+" · "+items.length+" matched requirements"});
+          download(new Blob([file],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),filename);
         }catch(e){fail(message(e));}finally{wait(false);}
       }}><FileSpreadsheet size={16}/>Download {period} Excel</button>)}</div></div>
       {rights.role==="Admin"?<Outlook revision={state.version} notify={notify}/>:<p>Only administrators can configure Outlook delivery.</p>}

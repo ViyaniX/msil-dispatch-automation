@@ -1,4 +1,5 @@
 import {Buffer} from "node:buffer";
+import {readWorkspaceBody} from "../../../lib/cns-limits.ts";
 import {type Job,type Evidence} from "../../../lib/cns-model.ts";
 import {matchedForBilling,sharedCnsSheets,reportEvidence} from "../../../lib/cns-reports.ts";
 import {workbook} from "../../../lib/cns-export.ts";
@@ -70,13 +71,15 @@ Deno.serve(async req=>{
     if(req.method!=="POST")return reply({error:"POST required."},405);
     const auth=req.headers.get("authorization");
     if(!auth||!/^Bearer [^\s]+$/.test(auth))return reply({error:"Sign in first."},401);
+    if(req.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json")return reply({error:"JSON required."},415);
+    if(Number(req.headers.get("content-length"))>8192)return reply({error:"Request too large."},413);
     const membership=await fetch(url+"/rest/v1/rpc/cns_rights",{method:"POST",redirect:"error",
       headers:{apikey:anon,Authorization:auth,"Content-Type":"application/json"},body:JSON.stringify({organization})});
     if(!membership.ok)return reply({error:"Access denied."},403);
     const rights=await membership.json();
     if(rights?.role!=="Admin"||!uuid.test(rights.actor))return reply({error:"Access denied."},403);
-    const body=await req.text();
-    if(body.length>8192)return reply({error:"Request too large."},413);
+    const body=await readWorkspaceBody(req,8192);
+    if(body===null)return reply({error:"Request too large."},413);
     const input=JSON.parse(body),op=input?.op;
     if(!["outlookRead","outlookSave","outlookSend"].includes(op))return reply({error:"Invalid mail request."},400);
     const view=(r:object)=>({...r,subject:mailSubject,sender,ready:ready(),cloudQueue:true,autoReady:ready()});
@@ -94,7 +97,8 @@ Deno.serve(async req=>{
     if(!to||!cc||typeof input.enabled!=="boolean"||to.length+cc.length>30||![...to,...cc].every(x=>email.test(x))||(input.enabled&&!to.length))
       return reply({error:"Enter valid billing recipients (up to 30)."},400);
     return reply(view(await rpc({op:"save",actor:rights.actor,version:input.version,enabled:input.enabled,to:to.join(";"),cc:cc.filter(x=>!to.includes(x)).join(";")})));
-  }catch{
+  }catch(error){
+    if(error instanceof SyntaxError)return reply({error:"Invalid mail request."},400);
     // Ordinary logs contain no data or URL capabilities.
     console.warn("Online CNS mail bridge request failed.");
     return reply({error:"Mail bridge request failed. Check flow and settings before retrying."},503);

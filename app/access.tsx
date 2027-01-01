@@ -13,6 +13,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
   const [help,showHelp]=useState(false);
   const [dark,toggleTheme]=usePreference("tli-theme","dark","light");
   const generation=useRef(0);
+  const signingOut=useRef(false);
   const user = session?.user;
   const entranceVisible=!user&&!(hosted&&!session&&!error);
   const entranceRef=useRef<HTMLDivElement>(null);
@@ -24,6 +25,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
     generation.current++;
     if (next.user && (!Number.isFinite(next.user.expires) || next.user.expires<=Date.now())) {
       setSession({...next,user:null});
+      if(hosted)void api("session",{action:"logout"}).catch(()=>{});
       fail("Your session ended. Sign in to continue.");
       return;
     }
@@ -33,12 +35,15 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
   useEffect(() => {
     let active = true;
     const expire = () => {
-      if (!active) return;
+      if (!active||signingOut.current) return;
       generation.current++;
       setSession(previous=>({...previous,user:null,setup:false}));
+      if(hosted)void api("session",{action:"logout"}).catch(()=>{});
       fail("Your session ended. Sign in to continue.");
     };
     const sync = async () => {
+      if(signingOut.current)return;
+      if(user&&user.expires<=Date.now()){expire();return;}
       const check=++generation.current;
       try {
         const next = await api<Session>("session",hosted&&!user?{dashboardPrefetch:true}:undefined);
@@ -47,6 +52,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
         if (!user || user.expires !== next.user?.expires || user.email !== next.user.email || user.role !== next.user.role) accept(next);
       } catch (err) {
         if (active && check===generation.current) {
+          if(hosted&&user)void api("session",{action:"logout"}).catch(()=>{});
           setSession(undefined);
           fail(err instanceof TypeError?"Can’t reach the sign-in service. Check your connection.":message(err));
         }
@@ -59,6 +65,10 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
     if (channel) channel.onmessage=expire;
     const timeout = window.setTimeout(expire, Math.max(0,user.expires - Date.now()));
     const poll = window.setInterval(sync,60000);
+    const visible=()=>{if(!document.hidden)void sync();};
+    const restored=(e:PageTransitionEvent)=>{if(e.persisted)void sync();};
+    document.addEventListener("visibilitychange",visible);
+    window.addEventListener("pageshow",restored);
     window.addEventListener("focus",sync);
     window.addEventListener("tli-expired",expire);
     return () => {
@@ -66,13 +76,21 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
       channel?.close();
       clearTimeout(timeout);
       clearInterval(poll);
+      document.removeEventListener("visibilitychange",visible);
+      window.removeEventListener("pageshow",restored);
       window.removeEventListener("focus",sync);
       window.removeEventListener("tli-expired",expire);
     };
   }, [session,user,error]);
   async function logout() {
-    const next = await api<Session>("session",{action:"logout"});
-    accept(next);
+    if(signingOut.current)return;
+    signingOut.current=true;generation.current++;
+    try{accept(await api<Session>("session",{action:"logout"}));}
+    catch(e){
+      if(!hosted)throw e;
+      accept({user:null,setup:false,localLogin:true});
+      fail("Signed out on this tab. Server revocation could not be confirmed; contact your administrator if needed.");
+    }finally{signingOut.current=false;}
     if (!hosted && typeof BroadcastChannel!=="undefined") {
       const channel=new BroadcastChannel("tli-signout");
       channel.postMessage("signed-out");
@@ -130,6 +148,7 @@ function LocalLogin({setup,onLogin}:{setup:boolean;onLogin:(s:Session)=>void}) {
   const [busy,wait]=useState(false);
   const [error,fail]=useState("");
   const errorRef=useMotionRef<HTMLParagraphElement>(error,"notice",!!error);
+  useEffect(()=>{const hide=()=>{if(document.hidden)reveal(false);};document.addEventListener("visibilitychange",hide);return ()=>document.removeEventListener("visibilitychange",hide);},[]);
   async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (setup || busy) return;
@@ -154,7 +173,7 @@ function LocalLogin({setup,onLogin}:{setup:boolean;onLogin:(s:Session)=>void}) {
         <input id="work-password" name="password" enterKeyHint="go"
           onKeyDown={e=>setCaps(e.getModifierState("CapsLock"))} onKeyUp={e=>setCaps(e.getModifierState("CapsLock"))}
           onBlur={()=>setCaps(false)} aria-describedby={caps?"caps-warning":undefined} type={visible?"text":"password"} required autoComplete="current-password" maxLength={256} placeholder="Enter your password" />
-        <button type="button" className="icon" disabled={busy} onClick={()=>reveal(!visible)} aria-label={visible?"Hide password":"Show password"}>
+        <button type="button" className="icon" disabled={busy} onClick={()=>reveal(!visible)} aria-label={visible?"Hide password":"Show password"} aria-pressed={visible}>
           {visible?<EyeOff size={17}/>:<Eye size={17}/>}
         </button>
       </span>
@@ -258,7 +277,7 @@ const descriptions = {
 
 export function Accounts({user}:{user:User}) {
   const local=!!user.username;
-  const availableRoles=local ? roles.filter(r=>r==="Admin"||r==="Operations") : roles;
+  const availableRoles=hosted||local ? roles.filter(r=>r==="Admin"||r==="Operations") : roles;
   const [accounts,setAccounts] = useState<Account[]>();
   const [editing,edit] = useState<Account>();
   const [role,choose] = useState<Account["role"] | "">("Operations");
@@ -286,10 +305,11 @@ export function Accounts({user}:{user:User}) {
       {<form method="post" key={editing?.email ?? accounts?.length} onSubmit={e=>{
         e.preventDefault();
         const form = new FormData(e.currentTarget);
-        void save({action:editing ? "assign" : "add",email:form.get("email"),role,...(local ? {password:form.get("password") || undefined,username:form.get("username") || undefined} : {phone:normalizePhone(String(form.get("phone")))})});
+        if(hosted&&(!editing||editing.role!==role)&&role==="Admin"&&!window.confirm("Grant administrator access to "+String(form.get("email"))+"? Administrators can manage accounts and email settings."))return;
+        void save({action:editing ? "assign" : "add",email:form.get("email"),role,...(hosted ? (!editing?{password:form.get("password")}: {}) : local ? {password:form.get("password") || undefined,username:form.get("username") || undefined} : {phone:normalizePhone(String(form.get("phone")))})});
       }}>
-        <label>{hosted ? "Account" : "Work email"}<input type={hosted ? "text" : "email"} required name="email" readOnly={!!editing} defaultValue={editing?.email}/></label>
-        {local ? <><label>Username<input name="username" required={!editing?.username} readOnly={!!editing?.username} defaultValue={editing?.username ?? ""} minLength={3} maxLength={254} pattern="[a-zA-Z0-9][a-zA-Z0-9._@\\-]*" autoComplete="off" placeholder="e.g. billing01"/></label><label>{editing?.username ? "Reset password (optional)" : "Initial password"}
+        <label>Work email<input type="email" required name="email" readOnly={!!editing} defaultValue={editing?.email} maxLength={254} autoComplete="off"/></label>
+        {hosted ? (!editing&&<label>Initial password<input type="password" name="password" autoComplete="new-password" required minLength={12} maxLength={256} placeholder="At least 12 characters"/></label>) : local ? <><label>Username<input name="username" required={!editing?.username} readOnly={!!editing?.username} defaultValue={editing?.username ?? ""} minLength={3} maxLength={254} pattern="[a-zA-Z0-9][a-zA-Z0-9._@\\-]*" autoComplete="off" placeholder="e.g. billing01"/></label><label>{editing?.username ? "Reset password (optional)" : "Initial password"}
           <input type="password" name="password" autoComplete="new-password" required={!editing?.username} minLength={12} maxLength={256} placeholder="At least 12 characters"/>
         </label></> : <label>Team member mobile<input type="tel" name="phone" placeholder="+91  00000 00000" maxLength={22}
           required readOnly={hosted} defaultValue={editing?.phone ?? ""}/></label>}
@@ -304,7 +324,7 @@ export function Accounts({user}:{user:User}) {
       </form>}
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {local && accounts && accounts.some(a=>a.email!==user.email) && <button type="button" className="outline" disabled={busy} onClick={()=>{
+      {local && !hosted && accounts && accounts.some(a=>a.email!==user.email) && <button type="button" className="outline" disabled={busy} onClick={()=>{
         if(window.prompt("Permanently remove every other account and its login access? CNS data and audit history remain. Type RESET USERS to confirm.")==="RESET USERS") void save({action:"reset-users",confirm:"RESET USERS"});
       }}>Reset all other users</button>}
       {accounts?.map(a=><div key={a.email} className="between role-row">

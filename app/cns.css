@@ -593,3 +593,16 @@ dialog:has(.cn-bulk-review){width:min(820px,94vw);max-width:94vw}
 .cn-import-quality button{align-self:flex-start}
 .cn-quality-warning{font-weight:600;color:#a96516}
 .cn-table:focus-visible,.cn-insight-buttons button:focus-visible,.cn-batch-paste summary:focus-visible{outline:2px solid #007b9b;outline-offset:2px}
+
+/* Compact, readable workspace state; no extra database requests. */
+.workspace-state{display:grid;gap:6px}
+.workspace-sync{display:flex;align-items:center;gap:8px;min-height:34px;padding:7px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--muted);font-size:12px}
+.workspace-sync>svg{flex:none;color:#087d78}
+.workspace-sync>span{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.workspace-sync>time{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.workspace-sync[data-state=warning]{border-color:#c68b3d}
+.workspace-sync[data-state=warning]>svg{color:#b67519}
+.workspace-session-warning{display:flex;gap:7px;align-items:center;margin:0;padding:8px 11px;border:1px solid #c68b3d;border-radius:9px;color:var(--ink);font-size:12px;background:var(--panel)}
+.workspace-session-warning>svg{flex:none;color:#b67519}
+@media(max-width:560px){.workspace-sync{flex-wrap:wrap;gap:5px 8px}.workspace-sync>time{margin-left:24px;flex:1 1 calc(100% - 24px)}}
+@media print{.workspace-state{display:none}}

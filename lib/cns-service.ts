@@ -1,6 +1,6 @@
 import {readHostedWorkspace,readWorkspaceMeta,sameRights} from "./cns-paged-read.ts";
 import {hashInput,monthlyRequest} from "./monthly-command.ts";
-import {readWorkspaceBody,requestTooLarge} from "./cns-limits.ts";
+import {limits,readWorkspaceBody,requestTooLarge} from "./cns-limits.ts";
 import {initial,type State} from "./cns-model.ts";
 import {allowed,Invalid,runCns,type Rights} from "./cns-command.ts";
 import type {DispatchRecord} from "./types.ts";
@@ -15,7 +15,7 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
   const {origin,organization,url,publicKey}=config;
   const secret=config.secret?.trim();
   const headers=new Headers({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff",
-    "Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'","Vary":"Origin"});
+    "Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Vary":"Origin"});
   const reply=(body:unknown,status=200)=>Response.json(body,{status,headers});
   if(!origin||!/^https:\/\/[a-z0-9.-]+$/i.test(origin)||!organization||!uuid.test(organization)||
     !url||!/^https:\/\/[a-z0-9.-]+$/i.test(url)||!publicKey||!secret||secret===publicKey)
@@ -30,6 +30,7 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
   if(!auth||!/^Bearer [^\s]+$/i.test(auth))return reply({error:"Sign in first."},401);
   if(req.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json")
     return reply({error:"JSON required."},415);
+  if(Number(req.headers.get("content-length"))>limits.requestBytes)return reply({error:requestTooLarge},413);
   let stage="membership", upstreamStatus:number|undefined;
   try{
     // Only a caller-scoped RPC may establish the organization role. Never forward

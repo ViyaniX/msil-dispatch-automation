@@ -64,3 +64,13 @@ describe("hosted password and account security",()=>{
     expect(calls).toHaveLength(3);
   });
 });
+
+it("rejects an oversized declared account request before upstream authentication",async()=>{
+  const {send,calls}=mock();
+  const oversized=request();
+  oversized.headers.set("content-length","8193");
+  const response=await hostedAccountRequest(oversized,config,send);
+  expect(response.status).toBe(413);
+  expect(calls).toHaveLength(0);
+  expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+});

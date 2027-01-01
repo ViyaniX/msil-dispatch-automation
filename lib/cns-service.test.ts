@@ -135,3 +135,13 @@ it("rejects retired modules before any privileged data access",async()=>{
     expect(send).toHaveBeenCalledTimes(1);
   }
 });
+
+it("rejects declared oversized workspace bodies without contacting Supabase",async()=>{
+  const send=vi.fn<typeof fetch>();
+  const req=call("commit");
+  req.headers.set("content-length",String(40*1024*1024+1));
+  const response=await workspaceRequest(req,config,send);
+  expect(response.status).toBe(413);
+  expect(send).not.toHaveBeenCalled();
+  expect(response.headers.get("x-frame-options")).toBe("DENY");
+});

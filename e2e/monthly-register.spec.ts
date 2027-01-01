@@ -17,6 +17,11 @@ test("six CNS sections remain accessible and retired sections do not request dat
     return route.fulfill({json:{state,rights}});
   });
   await page.setViewportSize({width:1440,height:900});await page.goto("/");
+  await expect(page.getByText("Workspace verified",{exact:true})).toBeVisible();
+  await page.context().setOffline(true);
+  await expect(page.getByText("Offline · reconnect before saving",{exact:true})).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(page.getByText("Workspace verified",{exact:true})).toBeVisible();
   const navigation=page.getByRole("navigation",{name:"Main navigation"});
   const pages=["CNS Productivity Dashboard","CNS Created Data Update","Mismatch Report","Reports & Export","CNS Email Reporting","CNS Data Import"];
   await expect(navigation.getByRole("group",{name:"CNS Management"}).getByRole("button")).toHaveCount(6);

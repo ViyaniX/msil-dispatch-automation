@@ -587,12 +587,10 @@ dialog:has(.cn-bulk-review){width:min(820px,94vw);max-width:94vw}
 /* Compact enterprise controls; retain existing palette and navigation. */
 .cn-insight-buttons{display:flex;flex-wrap:wrap;gap:.5rem}
 .cn-insight-buttons button{display:flex;align-items:center;gap:.75rem;text-align:left}
-.cn-batch-paste summary{font-weight:600;cursor:pointer}
-.cn-batch-paste textarea{width:100%;min-height:100px;resize:vertical;font:inherit}
 .cn-import-quality{display:flex;flex-direction:column;gap:.35rem;padding:.85rem;border:1px solid var(--line,#d6e0e6);border-radius:8px}
 .cn-import-quality button{align-self:flex-start}
 .cn-quality-warning{font-weight:600;color:#a96516}
-.cn-table:focus-visible,.cn-insight-buttons button:focus-visible,.cn-batch-paste summary:focus-visible{outline:2px solid #007b9b;outline-offset:2px}
+.cn-table:focus-visible,.cn-insight-buttons button:focus-visible{outline:2px solid #007b9b;outline-offset:2px}
 
 /* Compact, readable workspace state; no extra database requests. */
 .workspace-state{display:grid;gap:6px}

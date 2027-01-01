@@ -28,6 +28,17 @@ test("six CNS sections remain accessible and retired sections do not request dat
   for(const name of pages){
     await navigation.getByRole("button",{name,exact:true}).click();
     await expect(page.getByRole("heading",{name,level:1,exact:true})).toBeVisible();
+    await expect(page.getByText("Paste CNS entries from Excel",{exact:true})).toHaveCount(0);
+    await expect(page.getByLabel("Excel CNS entries")).toHaveCount(0);
+    if(name==="CNS Created Data Update"){
+      const movements=page.getByRole("group",{name:"CNS movement"});
+      await expect(movements.getByRole("button")).toHaveCount(4);
+      for(const movement of await movements.getByRole("button").all()){
+        await movement.click();
+        await expect(page.getByText("Paste CNS entries from Excel",{exact:true})).toHaveCount(0);
+        await expect(page.getByRole("button",{name:/Save All Edited Records/})).toBeVisible();
+      }
+    }
   }
   await expect(page.getByLabel("Import source").getByRole("option")).toHaveCount(6);
   await expect(page.getByLabel("Import source").getByRole("option",{name:/SOB/})).toHaveCount(0);

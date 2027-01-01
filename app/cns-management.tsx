@@ -27,7 +27,7 @@ import {CnsDate} from "./cns-date";
 import {Outlook} from "./cns-outlook";
 import "./cns.css";
 import type {DashboardRequirements} from "../lib/cns-paged-read";
-import {parseCnsDrafts,mismatchFieldCounts} from "../lib/cns-workflow-insights";
+import {mismatchFieldCounts} from "../lib/cns-workflow-insights";
 
 import {WorkspaceStatus} from "./workspace-status";
 import {CnsShell,type SessionProps} from "./cns-shell";
@@ -145,8 +145,6 @@ export default function CnsManagement(session:SessionProps){
   const [startup,setStartup]=useState<{jobs:Job[];month:string;queryMs:number;readyMs:number}>();
   const [needFull,setNeedFull]=useState(!hosted);
   const [dashboardData,setDashboardData]=useState<DashboardRequirements>();
-  const [batchPaste,setBatchPaste]=useState("");
-  const [pasteMessage,setPasteMessage]=useState("");
   const [refreshing,setRefreshing]=useState(false);
   const [verifiedAt,setVerifiedAt]=useState(0),[refreshFailed,setRefreshFailed]=useState(false);
   const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
@@ -531,7 +529,6 @@ export default function CnsManagement(session:SessionProps){
           <strong>{title}</strong><span>{route}</span>
         </button>)}
       </div>}
-      {update&&canWrite&&<details className="panel cn-stack cn-batch-paste"><summary>Paste CNS entries from Excel</summary><p>Copy three columns: Trip No., CNS Number, CNS Date (DD-MMM-YYYY or YYYY-MM-DD). Paste only records in the current movement and filters. Entries become drafts; Save all still requires confirmation.</p><textarea rows={4} aria-label="Excel CNS entries" placeholder={"Trip No.\tCNS Number\tCNS Date"} value={batchPaste} onChange={event=>{setBatchPaste(event.target.value);setPasteMessage("");}}/><div className="cn-tools"><button className="outline" disabled={busy||!batchPaste.trim()} onClick={()=>{const result=parseCnsDrafts(batchPaste,ordered,drafts,istDay(now));if(result.errors.length){setPasteMessage(result.errors.join(" · "));return;}edit(previous=>({...previous,...result.drafts}));setBatchPaste("");setPasteMessage(Object.keys(result.drafts).length+" validated entries added to drafts.");}}>Apply to drafts</button><small role="status">{pasteMessage}</small></div></details>}
       {secondaryView&&<SecondaryTools compact {...data} save={save} locked={busy||!!Object.keys(drafts).length}/>}
       {tab===5&&mode==="All"?<div className="report-scope" role="status">Showing all active records for this report. <button className="link" onClick={()=>{scope("Filtered");go(0);}}>Restore filters</button></div>:<>
       {filterBar(true)}

@@ -1,5 +1,5 @@
-import {businessKey,enteredDate,type Fields,type Job,type Log} from "./cns-model.ts";
-import {canRecordCns,isCnsEligible} from "./cns-engine.ts";
+import {businessKey,type Job,type Log} from "./cns-model.ts";
+import {isCnsEligible} from "./cns-engine.ts";
 import {recordedInstant,type ActivityRecord} from "./cns-dashboard-metrics.ts";
 
 const HOUR=3600000;
@@ -36,32 +36,6 @@ export function cnsAging(jobs:Job[],now:number,records:ActivityRecord[]=[]){
   return {buckets,held,within,overdue,onTime,late};
 }
 
-// All-or-nothing staging. The existing manual command still validates and
-// commits every row, and the operator must explicitly save the drafts.
-export function parseCnsDrafts(input:string,jobs:Job[],existing:Record<string,Fields>,today:string){
-  const drafts:Record<string,Fields>=Object.create(null),errors:string[]=[];
-  const lines=input.split(/\r?\n/).filter(line=>line.trim());
-  if(lines.length>500||input.length>100000)return {drafts,errors:["Maximum 500 pasted rows per batch."]};
-  const byTrip=new Map<string,Job[]>();
-  for(const job of jobs){
-    const key=job.trip.trim().toUpperCase();
-    const items=byTrip.get(key)??[];items.push(job);byTrip.set(key,items);
-  }
-  for(const [i,line] of lines.entries()){
-    const columns=line.split("\t").map(v=>v.trim());
-    if(i===0&&/^trip(\s*(no\.?|number))?$/i.test(columns[0]))continue;
-    const [trip,cns,date]=columns;
-    const created=enteredDate(date??"");
-    const matches=byTrip.get((trip??"").toUpperCase())??[];
-    if(columns.length!==3||!trip||!cns||cns.length>90||!created||created>today){errors.push("Row "+(i+1)+": enter trip, CNS number and valid date.");continue;}
-    if(matches.length!==1||!canRecordCns(matches[0])){errors.push("Row "+(i+1)+": trip not uniquely editable in this selection ("+trip+").");continue;}
-    const j=matches[0],key=businessKey(j.trip,j.code);
-    if(drafts[key]||existing[key]){errors.push("Row "+(i+1)+": duplicate trip or unsaved draft ("+trip+").");continue;}
-    drafts[key]={trip:j.trip,code:j.code,cns,created};
-  }
-  if(!Object.keys(drafts).length&&!errors.length)errors.push("No data rows found.");
-  return {drafts:errors.length?{}:drafts,errors:errors.length>10?[...errors.slice(0,10),"+ "+(errors.length-10)+" more rows to correct"]:errors};
-}
 export function mismatchFieldCounts(jobs:Job[]){
   const counts=new Map<string,Set<string>>();
   for(const j of jobs)for(const field of new Set((j.differences??[]).map(d=>d.field))){

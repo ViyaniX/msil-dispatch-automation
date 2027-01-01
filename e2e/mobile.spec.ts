@@ -23,6 +23,12 @@ test("phone navigation, CNS reporting and import controls fit at 360, 390 and 76
       await page.getByRole("dialog",{name:"Workspace navigation"}).getByRole("button",{name,exact:true}).click();
     };
     await widthCheck();
+    await navigate("CNS Created Data Update");
+    await expect(page.getByRole("heading",{name:"CNS Created Data Update",level:1})).toBeVisible();
+    await expect(page.getByText("Paste CNS entries from Excel",{exact:true})).toHaveCount(0);
+    await expect(page.getByLabel("Excel CNS entries")).toHaveCount(0);
+    await expect(page.getByRole("button",{name:/Save All Edited Records/})).toBeVisible();
+    await widthCheck();
     await navigate("CNS Email Reporting");
     await expect(page.getByRole("heading",{name:/Outlook email setup/})).toBeVisible();
     await expect(page.getByRole("button",{name:"Save Outlook settings"})).toBeVisible();

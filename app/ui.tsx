@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Moon, Sun, X } from "lucide-react";
 import {useMotionCue} from "./ui-motion";
 
@@ -50,20 +50,22 @@ export function ThemeButton({dark,toggle}:{dark:boolean;toggle:()=>void}) {
 export function message(e: unknown) {
   return e instanceof Error ? e.message : "Request failed. Please try again.";
 }
-export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Dialog({ title, close, children, size="standard" }: { title: string; close: () => void; children: ReactNode; size?: "compact"|"standard"|"wide" }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     return () => dialog.close();
   }, []);
   useMotionCue(ref,title,"dialog");
-  return <dialog ref={ref} aria-label={title} onCancel={close} onClick={e => {
-    if (e.target === e.currentTarget) close();
-  }}>
+  return <dialog ref={ref} className="portal-dialog" data-dialog-size={size} aria-labelledby={titleId}
+    onCancel={e=>{e.preventDefault();close();}} onClick={e => {
+      if (e.target === e.currentTarget) close();
+    }}>
     <div className="dialog-content">
-      <div className="between"><h2>{title}</h2><button type="button" className="icon" aria-label="Close" onClick={close}><X size={18}/></button></div>
-      {children}
+      <div className="dialog-heading"><h2 id={titleId}>{title}</h2><button type="button" className="icon dialog-close" aria-label="Close" onClick={close}><X size={20}/></button></div>
+      <div className="dialog-body">{children}</div>
     </div>
   </dialog>;
 }

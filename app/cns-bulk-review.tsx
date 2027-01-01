@@ -39,7 +39,7 @@ export function BulkMismatchReview({candidates,version,save,close}:{candidates:C
       close();
     }catch(e){setError(message(e));}finally{setBusy(false);}
   }
-  return <Dialog title="Bulk approve mismatch field" close={()=>{if(!busy)close();}}>
+  return <Dialog size="wide" title="Bulk approve mismatch field" close={()=>{if(!busy)close();}}>
     <form className="cn-stack cn-bulk-review" onSubmit={e=>{e.preventDefault();void approve();}}>
       <p>Equivalent consignee names or addresses · All filtered pages</p>
       <label>Mismatch field<select disabled={busy} value={field} onChange={e=>{choose(e.target.value);select(new Set());setError("");}}>

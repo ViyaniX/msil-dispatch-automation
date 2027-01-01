@@ -132,7 +132,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
       </div>
       <small className="login-footer"><ShieldCheck size={16}/>Authorized access only</small>
     </section>
-    {help&&<Dialog title="Sign-in help" close={()=>showHelp(false)}>
+    {help&&<Dialog size="compact" title="Sign-in help" close={()=>showHelp(false)}>
       {!session?<p>Check your connection, then retry. Contact your administrator if the sign-in service remains unavailable.</p>:
         (hosted||session.localLogin)?<p>Use your assigned username or work email. If you forgot your password or need an account, contact your administrator.</p>:
         <p>Use the mobile number registered by your administrator. If your code hasn’t arrived, check the number and request a new code when the timer ends.</p>}

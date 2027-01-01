@@ -23,6 +23,21 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
     await expect(page.getByRole("heading",{name:"CNS Productivity Dashboard",level:1,exact:true})).toBeVisible();
     await expect(page.getByLabel("Dashboard month")).toBeVisible();
     await page.getByRole("button",{name:"My account"}).click();
+    const account=page.getByRole("dialog",{name:"My account"});
+    await expect(account).toBeVisible();
+    for(const width of [320,390,1280]){
+      await page.setViewportSize({width,height:600});
+      const box=await account.boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x+box!.width).toBeLessThanOrEqual(width+1);
+      expect(box!.height).toBeLessThanOrEqual(600);
+      await expect(account.getByRole("button",{name:"Close",exact:true})).toBeVisible();
+      const body=account.locator(".dialog-body");
+      expect(await body.evaluate(el=>getComputedStyle(el).overflowY)).toBe("auto");
+      await body.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+      await expect(account.getByRole("button",{name:"Close",exact:true})).toBeInViewport();
+    }
+    await page.setViewportSize({width:390,height:850});
     const density=page.getByRole("switch",{name:"Compact tables"});
     await density.click();
     await expect(page.locator(".shell")).toHaveAttribute("data-density","compact");
@@ -89,10 +104,23 @@ test("password access fits phones and desktops without sending credentials",asyn
   await expect(password).toHaveAttribute("type","text");
   await page.getByRole("button",{name:"Hide password"}).click();
   await expect(password).toHaveAttribute("type","password");
+  const help=page.getByRole("button",{name:"Sign-in help"});
   for(const width of [320,390,768,900,901,1280,1920]){
     await page.setViewportSize({width,height:800});
     await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeEnabled();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+    if([320,390,1280].includes(width)){
+      await help.click();
+      const dialog=page.getByRole("dialog",{name:"Sign-in help"});
+      await expect(dialog).toBeVisible();
+      const box=await dialog.boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x+box!.width).toBeLessThanOrEqual(width+1);
+      await expect(dialog.getByRole("heading",{name:"Sign-in help"})).toBeInViewport();
+      await expect(dialog.getByRole("button",{name:"Back to sign in"})).toBeInViewport();
+      await dialog.getByRole("button",{name:"Close",exact:true}).click();
+      await expect(dialog).toHaveCount(0);
+    }
   }
 });
 

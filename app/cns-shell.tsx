@@ -203,7 +203,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
         </button>
       </nav>
     </div>
-    {finder&&<Dialog title="Find a page" close={()=>setFinder(false)}>
+    {finder&&<Dialog size="compact" title="Find a page" close={()=>setFinder(false)}>
       <input autoFocus aria-label="Search pages" type="text" placeholder="Search pages" value={query}
         role="combobox" aria-autocomplete="list" aria-expanded={true} aria-controls="finder-results"
         aria-activedescendant={matches.length?"finder-"+matches[highlight].id:undefined}

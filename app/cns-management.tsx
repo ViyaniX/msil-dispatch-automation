@@ -67,7 +67,7 @@ function Trip({j,workspace,save,close,now,suggested,draft,quickUpdate=false}:{j:
   const podDate=useMemo(()=>j.code==="1069"?primaryPodDates(workspace.state):undefined,[j.code,workspace.state]);
   const data=values(j,workspace.state.settings,0,podDate);
   const title="Trip "+j.trip+" · "+(j.code||(j.origin==="TVPB"?"Secondary":"Review"));
-  return <Dialog title={quickUpdate?"Update CNS · "+title:title} close={close}>
+  return <Dialog size="wide" title={quickUpdate?"Update CNS · "+title:title} close={close}>
     <div className="cn-stack"><p><b>{j.status}</b> · {j.quantity} CBUs</p>
       {j.code==="1069"&&<p>Second-leg load · <b>{data[13]||"Awaiting SEC_LOAD_NO"}</b> · Carrier · <b>{data[15]||"Awaiting SEC_REG_NO"}</b></p>}
       {data[dependenciesColumn]&&<p className="cn-alert">{data[dependenciesColumn]}</p>}

@@ -10,17 +10,19 @@ import {canRecordCns,evidenceKey,pendingDirectTrips,prepare,repairSecondaryDates
 import {transporterList,secondaryReasons,secondaryEvidence} from "./cns-secondary.ts";
 import type {DispatchRecord} from "./types.ts";
 
-export type Rights={role:string;actor:string;create:boolean;update:boolean};
+import {featureEnabled,canReconcile,permitsOperation,type FeatureFlags} from "./feature-access.ts";
+export type Rights={role:string;actor:string;create:boolean;update:boolean;features?:FeatureFlags};
 export type Change={entity:string;key:string;before:unknown;after:unknown};
 export type ReviewAction={field:string;action:"Approve"|"Reject"|"Update";value?:string};
 export type FieldApprovalItem={trip:string;code:string;cns:string;system:string;erp:string};
 export type Command=Action&{op:string; dispatchFill?:{key:string;values:{key:string;value:string}[]};fieldApproval?:{field:string;items:FieldApprovalItem[]};dispatchCns?:CnsChange&{action:"Submit"|"Approve"|"Reject"};review?:{trip:string;code:string;actions:ReviewAction[]};headers?:string[];source?:Source;rows?:Input[];version?:number;file?:string;reason?:string;settings?:Settings;mapping?:Settings["customers"][number]};
 export const allowed=(r:Rights)=>["Admin","Operations","Management","Billing","Accounting"].includes(r.role);
 export function canImport(r:Rights,source:Source){
+  if(source==="IMP-06"&&r.role==="Operations")return canReconcile(r);
   return r.role==="Admin"||r.role==="Operations"&&(r.create||r.update)||
     (r.role==="Billing"||r.role==="Accounting")&&source==="IMP-06";
 }
-export function canEdit(r:Rights){return ["Admin","Billing","Operations"].includes(r.role);}
+export function canEdit(r:Rights){return ["Admin","Billing","Operations"].includes(r.role)&&featureEnabled(r,"editCns");}
 export class Invalid extends Error{}
 function requireValid(value:unknown,msg:string):asserts value{if(!value)throw new Invalid(msg);}
 function clean(s:string,max:number=limits.cellChars){
@@ -275,7 +277,7 @@ function reviewDispatchCns(s:State,cmd:Command,r:Rights,log:Log,now:number,histo
 }
 
 export function runCns(state:State,cmd:Command,r:Rights,now:number,history:DispatchRecord[]=[],hash?:string,archive:ArchiveRow[]=[]){
-  requireValid(allowed(r),"Access denied.");
+  requireValid(allowed(r)&&permitsOperation(r,cmd.op,cmd.source),"Access denied.");
   requireValid(cmd.version===state.version,"Data changed. Refresh and preview again.");
   const s=structuredClone(state),correction=cmd.op==="correct",manual=cmd.op==="manual"||cmd.op==="note"||correction;
   const source=manual?"BULK":cmd.source;
@@ -486,7 +488,7 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
     }else{
       if(source==="IMP-06"&&r.role==="Operations")requireValid(r.update,"Update permission required.");
       let importRows=rows;
-      if(source==="IMP-06"&&canEdit(r)){
+      if(source==="IMP-06"&&["Admin","Billing","Operations"].includes(r.role)){
         const plan=planErpEntries(s,rows,history,f=>validateErp(f,now)||
           validate({trip:f.trip,code:f.code,cns:f.cns,created:f.created,time:f.time},now));
         proposals=plan.proposals;

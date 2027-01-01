@@ -4,6 +4,7 @@ import {CompanyLogo} from "./company-logo";
 import Image from "next/image";
 import carrier from "./carrier.png";
 import { normalizePhone, roles, type Account, type Session, type User } from "../lib/permissions";
+import { FeatureAccess } from "./feature-access";
 import { api, Dialog, hosted, message, ThemeButton, usePreference } from "./ui";
 import {useMotionRef,useMotionPress} from "./ui-motion";
 
@@ -49,7 +50,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
         const next = await api<Session>("session",hosted&&!user?{dashboardPrefetch:true}:undefined);
         if (!active || check!==generation.current) return;
         if (user && !next.user) return expire();
-        if (!user || user.expires !== next.user?.expires || user.email !== next.user.email || user.role !== next.user.role) accept(next);
+        if (!user || user.expires !== next.user?.expires || user.email !== next.user.email || user.role !== next.user.role || user.accessKey!==next.user.accessKey) accept(next);
       } catch (err) {
         if (active && check===generation.current) {
           if(hosted&&user)void api("session",{action:"logout"}).catch(()=>{});
@@ -97,7 +98,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
       channel.close();
     }
   }
-  if (user) return <Workspace key={user.email+"|"+user.role+"|"+user.expires} user={user} logout={logout}/>;
+  if (user) return <Workspace key={user.email+"|"+user.role+"|"+user.expires+"|"+(user.accessKey??"")} user={user} logout={logout}/>;
   if(hosted&&!session&&!error)return <div className="loading" role="status" aria-label="Checking access"><div/><div/></div>;
   return <div ref={entranceRef} className="shell entrance" data-theme={dark?"dark":"light"}>
     <section className="welcome" aria-label="TLI MSIL Digital">
@@ -270,7 +271,7 @@ const directory = () => api<{accounts:Account[]}>("workspace",{action:"accounts"
 const descriptions = {
   Admin:"Manage CNS requirements, corrections, masters, users and import permissions.",
   Management:"View and export CNS reports.",
-  Operations:"Record CNS details. Import permissions are assigned in Masters & Settings.",
+  Operations:"Access depends on assigned feature permissions.",
   Billing:"Record CNS details and import ERP and completed CNS reports.",
   Accounting:"Review CNS and billing status and import ERP reconciliation reports.",
 };
@@ -284,6 +285,7 @@ export function Accounts({user}:{user:User}) {
   const [error,fail] = useState("");
   const [notice,notify] = useState("");
   const [busy,wait] = useState(false);
+  const [revision,revise]=useState(0);
   useEffect(()=>{directory().then(d=>setAccounts(d.accounts)).catch(e=>fail(message(e)));},[]);
   function select(account?:Account) {
     edit(account);
@@ -296,6 +298,7 @@ export function Accounts({user}:{user:User}) {
     try {
       await api("workspace",body);
       setAccounts((await directory()).accounts);
+      revise(n=>n+1);
       select(); notify(body.action==="reset-users" ? "User reset complete. Only your administrator account remains." : body.action==="disable" ? "Account disabled." : "Role saved.");
     } catch (e) {fail(message(e));} finally {wait(false);}
   }
@@ -336,6 +339,7 @@ export function Accounts({user}:{user:User}) {
           }}>Disable</button>}
         </div>}
       </div>)}
+      <FeatureAccess key={revision}/>
     </div>
   </details>;
 }

@@ -156,3 +156,25 @@ body:has(dialog[open]) { overflow:hidden }
 
 aside nav { flex:1; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent }
 nav button { white-space:nowrap }
+
+/* Per-user feature access in account management. */
+.feature-access{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.feature-access h3{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink)}
+.feature-access h3 svg{color:var(--blue)}
+.feature-access label{display:grid;gap:6px;min-width:0}
+.feature-access select{width:100%}
+.feature-access form{gap:12px}
+.feature-switches{min-width:0;display:grid;padding:0;border:0;margin:0;gap:6px}
+.feature-switches legend{font-size:12px;color:var(--muted);font-weight:650;padding:0 0 6px}
+.feature-access .feature-switch{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 12px;background:var(--soft);border:1px solid var(--line);border-radius:9px;min-height:44px}
+.feature-switch span{flex:1;overflow-wrap:anywhere}
+.feature-switch input[type=checkbox]{appearance:none;width:40px;height:24px;flex:none;position:relative;border:1px solid var(--line);border-radius:20px;background:var(--muted)}
+.feature-switch input[type=checkbox]::after{content:"";position:absolute;width:16px;height:16px;top:3px;left:3px;border-radius:50%;background:#fff}
+.feature-switch input[type=checkbox]:checked{background:var(--action);border-color:var(--action)}
+.feature-switch input[type=checkbox]:checked::after{left:19px}
+
+.feature-switch .feature-toggle{display:flex;align-items:center;gap:8px;flex:none}
+.feature-switch .feature-toggle-status{font-size:11px;font-weight:700;min-width:25px;color:var(--muted)}
+.feature-toggle-status::after{content:"OFF"}
+.feature-toggle input:checked+.feature-toggle-status{color:var(--good)}
+.feature-toggle input:checked+.feature-toggle-status::after{content:"ON"}

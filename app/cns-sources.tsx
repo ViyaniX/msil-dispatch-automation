@@ -4,7 +4,7 @@ import {sourceSheets} from "../lib/cns-reports";
 import type {Save} from "./cns-import";
 import {message} from "./ui";
 
-export function SourceData({state,save,source}:{state:State;save:Save;source:Source}){
+export function SourceData({state,save,source,exportEnabled=true}:{state:State;save:Save;source:Source;exportEnabled?:boolean}){
   const [q,search]=useState(""),[page,go]=useState(0),[scope,change]=useState("All");
   const [busy,wait]=useState(false),[err,fail]=useState("");
   const rows=useMemo(()=>Object.entries(state.rows).filter(([,r])=>r.source===source&&!r.meta?.removed),[state,source]);
@@ -27,7 +27,7 @@ export function SourceData({state,save,source}:{state:State;save:Save;source:Sou
     {!rows.length?<small>No records imported.</small>:<>
       <div className="cn-tools"><input aria-label="Search source" placeholder="Search original values" type="search" value={q} onChange={e=>{search(e.target.value);go(0);}}/>
       <select aria-label="Source scope" value={scope} onChange={e=>change(e.target.value)}><option>All</option><option>Filtered</option></select>
-      <button className="outline" disabled={!subset.length||busy} onClick={exportRows}>Export source Excel ({subset.length})</button></div>
+      <button className="outline" disabled={!exportEnabled||!subset.length||busy} onClick={exportRows}>Export source Excel ({subset.length})</button></div>
       {err&&<p role="alert" className="error">{err}</p>}
       {chunk.some(([,r])=>!r.raw)&&<p>Original columns unavailable for some records.</p>}
       <div className="scroll cn-table"><table>{chunk.map(([key,r],i)=>{

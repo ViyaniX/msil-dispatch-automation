@@ -232,3 +232,23 @@ it("links one origin and trip without exposing raw history or modifying the lega
   expect(result.body.matches).toMatchObject([{id:1,values:["VEH"]}]);
   expect(readFileSync(join(root,"operations.json"),"utf8")).toBe(before);
 });
+
+it("only Admins can assign individual features; revocation blocks the existing session immediately",()=>{
+  vi.stubEnv("TLI_LOCAL_LOGIN","password");
+  provisionLocal(root);
+  const [first,other]=Array.from(readFileSync(join(root,"local-logins.txt"),"utf8").matchAll(/Password: (\S+)/g),m=>m[1]);
+  const admin=call("password","",{username:"admin",password:first}).token!;
+  const operator=call("password","",{username:"user",password:other}).token!;
+  const member="user@local.invalid";
+  const grant={action:"cns",op:"featureGrant",member,rights:{create:false,update:false,editCns:false,reconcileErp:false,exportReports:true}};
+  const exportFile={action:"cns",op:"export",version:0,file:"synthetic.xlsx"};
+  expect(call("workspace",operator,{action:"cns",op:"featureTeam"}).status).toBe(403);
+  expect(call("workspace",operator,grant).status).toBe(403);
+  expect(call("workspace",operator,exportFile).status).toBe(403);
+  expect(call("workspace",admin,{...grant,rights:{...grant.rights,exportReports:"true"}}).status).toBe(400);
+  expect(call("workspace",admin,grant).body.operators).toMatchObject([{member,exportReports:true,editCns:false}]);
+  expect(call("workspace",operator,exportFile).status).toBe(200);
+  expect(call("workspace",admin,{...grant,rights:{...grant.rights,exportReports:false}}).status).toBe(200);
+  expect(call("workspace",operator,{...exportFile,version:1}).status).toBe(403);
+  expect(call("workspace",operator,{action:"cns",op:"read"}).status).toBe(200);
+},20000);

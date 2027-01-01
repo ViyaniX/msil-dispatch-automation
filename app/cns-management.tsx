@@ -11,7 +11,8 @@ import {searchTermsFor,matchesSearch,compareCells} from "../lib/cns-search";
 import {workspaceIndex,workspaceSearch,workspaceDateSuggestions} from "../lib/cns-view-cache";
 import {RefreshCw,SlidersHorizontal,ChevronRight,Columns3,Download,Search,Save as SaveIcon,X,FileUp,FileSpreadsheet,Printer} from "lucide-react";
 import {businessKey,sourceNames,displayTime,type Source,type Fields,type Job,type Log} from "../lib/cns-model";
-import {canImport,canEdit,type Command} from "../lib/cns-command";
+import {canExport,canReconcile} from "../lib/feature-access";
+import {canEdit,type Command} from "../lib/cns-command";
 import {canRecordCns,primaryPodDates,pendingDirectTrips} from "../lib/cns-engine";
 import {mismatch,mismatchHeaders,heads,podHeads,keyOf,values,reportNames,pick,dashboardReport,reportEvidence,exportSheets,matchedForBilling,sharedCnsSheets,inr,ready,type Sheet} from "../lib/cns-reports";
 import type {DispatchRecord} from "../lib/types";
@@ -386,7 +387,8 @@ export default function CnsManagement(session:SessionProps){
       :cmd.op==="export"?"Prepared "+cmd.file:cmd.op==="verify"?"Reconciliation complete":log.status==="Review"?"Saved with issues to review":"Saved";
     notify([summary,cmd.source==="IMP-06"||cmd.op==="verify"?log.matched+" matched · "+log.unmatched+" unmatched · "+log.rejected+" rejected":cmd.op==="commit"?log.inserted+" added, "+log.updated+" updated, "+log.ignored+" skipped":"",result.mailNotice].filter(Boolean).join(" · "));
   };
-  const verifyAllowed=canImport(rights,"IMP-06")&&(rights.role!=="Operations"||rights.update);
+  const verifyAllowed=canReconcile(rights);
+  const canDownload=canExport(rights);
   const canWrite=canEdit(rights);
   function clearFilters(){
     search("");setRange({from:"",to:""});filter({});focus(undefined);setMovement("");go(0);
@@ -496,7 +498,7 @@ export default function CnsManagement(session:SessionProps){
         if(!confirm("Recheck saved CNS against stored ERP data? Enabled Outlook automation may submit newly matched records."))return;
         wait(true);fail("");try{await save({op:"verify"});}catch(e){fail(message(e));}finally{wait(false);}
       }}>Re-run reconciliation</button>}
-      {tab<5&&tab!==1&&<button className="outline" aria-label="Export" title="Export" onClick={()=>{navigate(5);if(update){setMovement(category);choose(stage==="Pending CNS"?7:stage==="CNS Created"?9:secondaryView?6:category==="1069"?5:category==="1070"?4:3);}else choose(exceptions?13:2);}}><Download size={15}/>Export</button>}</div>
+      {canDownload&&tab<5&&tab!==1&&<button className="outline" aria-label="Export" title="Export" onClick={()=>{navigate(5);if(update){setMovement(category);choose(stage==="Pending CNS"?7:stage==="CNS Created"?9:secondaryView?6:category==="1069"?5:category==="1070"?4:3);}else choose(exceptions?13:2);}}><Download size={15}/>Export</button>}</div>
     }><div className="cn cn-stack">
     <WorkspaceStatus verifiedAt={verifiedAt} now={now} expires={session.user.expires} refreshing={refreshing} refreshFailed={refreshFailed}/>
     {!!edited&&<div className="draft-notice" role="status">
@@ -509,7 +511,7 @@ export default function CnsManagement(session:SessionProps){
     {tab===7?<section className="cn-stack">
       <div className="panel cn-stack billing-reports"><h2>Billing reports</h2><small>New ERP-matched CNS in email · Consolidated attachments without freight</small>
       <div className="cn-tools"><strong>{list.filter(matchedForBilling).length} ERP-matched CNS</strong></div>
-      <div className="cn-tools">{["Monthly","Financial Year"].map(period=><button key={period} className="outline" disabled={busy} onClick={async()=>{
+      <div className="cn-tools">{["Monthly","Financial Year"].map(period=><button key={period} className="outline" disabled={busy||!canDownload} onClick={async()=>{
         wait(true);fail("");try{
           const month=istDay(now).slice(0,7),year=fiscal(month);
           const items=list.filter(j=>matchedForBilling(j)&&(period==="Monthly"?j.created.startsWith(month):fiscal(j.created.slice(0,7))===year));
@@ -521,7 +523,7 @@ export default function CnsManagement(session:SessionProps){
         }catch(e){fail(message(e));}finally{wait(false);}
       }}><FileSpreadsheet size={16}/>Download {period} Excel</button>)}</div></div>
       {rights.role==="Admin"?<Outlook revision={state.version} notify={notify}/>:<p>Only administrators can configure Outlook delivery.</p>}
-    </section>:tab===1?<><ImportCentre {...data} save={save}/>{(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&directPending>0&&<div className="panel cn-stack"><strong>Direct dealer classification review</strong><p>{directPending} unassigned BID trips with direct-dealer evidence</p><button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Assign qualifying unassigned direct-dealer trips to 1068? Existing CNS entries will be retained."))return;wait(true);try{await save({op:"directDealers"});}catch(e){fail(message(e));}finally{wait(false);}}}>Classify eligible direct-dealer trips</button></div>}<SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details></>:<>
+    </section>:tab===1?<><ImportCentre {...data} save={save}/>{(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&directPending>0&&<div className="panel cn-stack"><strong>Direct dealer classification review</strong><p>{directPending} unassigned BID trips with direct-dealer evidence</p><button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Assign qualifying unassigned direct-dealer trips to 1068? Existing CNS entries will be retained."))return;wait(true);try{await save({op:"directDealers"});}catch(e){fail(message(e));}finally{wait(false);}}}>Classify eligible direct-dealer trips</button></div>}<SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters & addresses</summary><Masters key={state.version} {...data} save={save}/></details></>:<>
       {update&&<div className="cn-movements" role="group" aria-label="CNS movement">
         {movements.map(({key,title,route})=><button key={key} aria-pressed={category===key}
           aria-label={title+" - "+route} className={category===key?"primary":"outline"}
@@ -540,7 +542,7 @@ export default function CnsManagement(session:SessionProps){
         <button key={JSON.stringify([key,value])} aria-label={"Remove "+key+" "+value}
           onClick={()=>{filter({...active,[key]:values.filter(v=>v!==value)});go(0);}}>
           {key} · {value||"Blank"}<X size={13}/></button>))}</div>}
-      {drill&&mode==="Filtered"&&<div className="cn-tools"><strong>{drill.name}</strong>{drill.name==="Non Eligible CNS"&&(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&<button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Recalculate freight for all existing requirements from stored source reports? CNS numbers and dates will be retained."))return;wait(true);fail("");try{await save({op:"reprocessFreight"});focus(undefined);choose(20);}catch(e){fail(message(e));}finally{wait(false);}}}>Reprocess stored freight</button>}{drill.name==="Non Eligible CNS"&&<button className="outline" disabled={busy||!ordered.length} onClick={()=>generate("xlsx",20,ordered,"Filtered")}>Download non-eligible Excel</button>}<button className="link" onClick={()=>focus(undefined)}>Remove selection</button></div>}
+      {drill&&mode==="Filtered"&&<div className="cn-tools"><strong>{drill.name}</strong>{drill.name==="Non Eligible CNS"&&(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&<button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Recalculate freight for all existing requirements from stored source reports? CNS numbers and dates will be retained."))return;wait(true);fail("");try{await save({op:"reprocessFreight"});focus(undefined);choose(20);}catch(e){fail(message(e));}finally{wait(false);}}}>Reprocess stored freight</button>}{drill.name==="Non Eligible CNS"&&<button className="outline" disabled={!canDownload||busy||!ordered.length} onClick={()=>generate("xlsx",20,ordered,"Filtered")}>Download non-eligible Excel</button>}<button className="link" onClick={()=>focus(undefined)}>Remove selection</button></div>}
       </>}
       {tab===0?<>{!list.length?<section className="panel cn-start"><FileUp size={24}/><div><h3>No CNS requirements yet</h3>
         </div>
@@ -565,12 +567,12 @@ export default function CnsManagement(session:SessionProps){
             <div className="cn-tools">
               <label>Report<select value={report} onChange={e=>selectReport(+e.target.value)}>{reportOptions.map(i=><option key={i} value={i}>{reportNames[i]}</option>)}</select></label>
               <label>Scope<select value={mode} onChange={e=>{scope(e.target.value);go(0);}}><option>Filtered</option><option>All</option></select></label>
-              {["xlsx","csv","pdf"].map((f,i)=><button key={f} className={i?"outline":"primary"} disabled={busy||!exportList.length} onClick={()=>generate(f)}>{i===0?<FileSpreadsheet size={16}/>:i===2?<Printer size={16}/>:<Download size={16}/>}{["Download Excel","CSV · first sheet","Print / save PDF"][i]}</button>)}
+              {["xlsx","csv","pdf"].map((f,i)=><button key={f} className={i?"outline":"primary"} disabled={!canDownload||busy||!exportList.length} onClick={()=>generate(f)}>{i===0?<FileSpreadsheet size={16}/>:i===2?<Printer size={16}/>:<Download size={16}/>}{["Download Excel","CSV · first sheet","Print / save PDF"][i]}</button>)}
             </div>
           </section>
           <details><summary>Source exports</summary>
             <select aria-label="Export source" value={source} onChange={e=>pickSource(e.target.value as Source)}>{Object.entries(sourceNames).filter(([k])=>k!=="BULK").map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
-            <SourceData key={source} source={source} state={state} save={save}/></details>
+            <SourceData key={source} source={source} state={state} save={save} exportEnabled={canDownload}/></details>
         </>}
         {exceptions&&fieldCounts.length>0&&<section className="panel cn-stack"><h3>Mismatch field priorities</h3><div className="cn-insight-buttons">{fieldCounts.map(({field,count})=><button key={field} className="outline" onClick={()=>{filter({...active,"Mismatch Field":[field]});setField("Mismatch Field");go(0);}}>{field} <strong>{count}</strong></button>)}{active["Mismatch Field"]?.length>0&&<button className="link" onClick={()=>{filter({...active,"Mismatch Field":[]});go(0);}}>Clear field selection</button>}</div></section>}
         <div className="panel flush cn-register">
@@ -579,10 +581,10 @@ export default function CnsManagement(session:SessionProps){
           {exceptions&&<span className="cn-branch">{s.branch}</span>}
           {update&&<>
             {canWrite&&<button className="primary" aria-label={"Save All Edited Records ("+edited+")"} disabled={busy||!edited} onClick={()=>submit(Object.keys(drafts))}><SaveIcon size={15}/>Save all{edited?" ("+edited+")":""}</button>}
-            <button className="outline" disabled={busy||!ordered.some(pending)} onClick={()=>generate("xlsx",7,ordered.filter(pending),"Filtered")}><Download size={15}/>Export pending Excel</button>
+            <button className="outline" disabled={!canDownload||busy||!ordered.some(pending)} onClick={()=>generate("xlsx",7,ordered.filter(pending),"Filtered")}><Download size={15}/>Export pending Excel</button>
           </>}
           {exceptions&&rights.role==="Admin"&&<button className="primary" disabled={busy||!!edited||!approvable.length} onClick={()=>setBulkOpen(true)}>Bulk approve field</button>}
-          {exceptions&&<button className="outline" disabled={busy||!ordered.length} onClick={()=>generate("xlsx",13,ordered,"Filtered")}>Export mismatches</button>}
+          {exceptions&&<button className="outline" disabled={!canDownload||busy||!ordered.length} onClick={()=>generate("xlsx",13,ordered,"Filtered")}>Export mismatches</button>}
           {!exceptions&&<button className="outline" aria-expanded={showColumns} aria-controls="cn-column-fields" onClick={()=>{findColumn("");toggleColumns(!showColumns);}}><Columns3 size={15}/>Columns</button>}
         </div>
         {!exceptions&&showColumns&&<div id="cn-column-fields">

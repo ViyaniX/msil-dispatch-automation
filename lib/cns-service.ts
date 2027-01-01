@@ -3,6 +3,7 @@ import {hashInput,monthlyRequest} from "./monthly-command.ts";
 import {limits,readWorkspaceBody,requestTooLarge} from "./cns-limits.ts";
 import {initial,type State} from "./cns-model.ts";
 import {allowed,Invalid,runCns,type Rights} from "./cns-command.ts";
+import {permitsOperation} from "./feature-access.ts";
 import type {DispatchRecord} from "./types.ts";
 
 type ServiceConfig={
@@ -50,7 +51,7 @@ export async function workspaceRequest(req:Request,config:ServiceConfig,send:typ
     const request=body?.request;
     if(body?.organization!==organization||!operations.has(request?.op)||request.action!=="cns")
       return reply({error:"Invalid workspace request."},400);
-    if((rights.role==="Management"&&!["history","read","export"].includes(request.op))||
+    if(!permitsOperation(rights,request.op,request.source)||(rights.role==="Management"&&!["history","read","export"].includes(request.op))||
        (["config","correct","review","approveMismatchField","mapPrimaryTpt"].includes(request.op)&&rights.role!=="Admin"))
       return reply({error:"Access denied."},403);
     async function rpc(name:"cns_load"|"cns_save"|"cns_command_links",args:object){

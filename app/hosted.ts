@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {accessFingerprint} from "../lib/feature-access";
 import { type Role, type Session } from "../lib/permissions";
 import {createSessionLock} from "../lib/session-lock";
 import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
@@ -81,10 +82,9 @@ async function session(input: Record<string,unknown>): Promise<Session> {
     previewFlight={owner:data.session.user.id,expiry:data.session.expires_at,month,started,
       result:queryDashboard(data.session.user.id,month,started).catch(()=>undefined)};
   }
-  const [{data:{user}},{data:membership,error}]=await Promise.all([db.auth.getUser(),db.from("memberships").select("role").eq("org_id",organization)
-    .eq("user_id",data.session.user.id).eq("active",true).maybeSingle()]);
+  const [{data:{user}},{data:membership,error}]=await Promise.all([db.auth.getUser(),db.rpc("cns_rights",{organization})]);
   if(user&&user.id!==data.session.user.id){clearSnapshot();throw new Error("Session changed. Sign in again.");}
-  if (error || !membership || !user?.email || !user.email_confirmed_at || !["Admin","Operations"].includes(membership.role)) {
+  if (error || !membership || membership.actor!==data.session.user.id || !user?.email || !user.email_confirmed_at || !["Admin","Operations"].includes(membership.role)) {
     localLock(true);
     await db.auth.signOut({scope:"local"});
     throw new Error("No active membership was found for this organization.");
@@ -92,7 +92,7 @@ async function session(input: Record<string,unknown>): Promise<Session> {
   if(input.action==="password")localLock(false);
   else if(sessionLocked())return signedOut;
   const role: Role = membership.role;
-  return {user:{email:user.email,username:user.email.endsWith("@transystem.co.in")?user.email.split("@")[0]:user.email,role,expires:(data.session.expires_at ?? 0)*1000},setup:false,localLogin:true};
+  return {user:{email:user.email,username:user.email.endsWith("@transystem.co.in")?user.email.split("@")[0]:user.email,role,accessKey:accessFingerprint(membership),expires:(data.session.expires_at ?? 0)*1000},setup:false,localLogin:true};
 }
 
 // The paged RPC verifies the authenticated caller's active membership on
@@ -268,6 +268,12 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
         const detail=await error.context?.json?.().catch(()=>null);
         throw new Error(detail?.error||"Online mail bridge is not yet activated.");
       }
+      return data;
+    }
+    if(input.op==="featureTeam"||input.op==="featureGrant"){
+      if(user.role!=="Admin")throw new Error("Administrator access required.");
+      const {data,error}=await connect().rpc("team_feature_access",{organization,request:input});
+      if(error)throw new Error("Feature permissions unavailable. Check your administrator access and migration.");
       return data;
     }
     if(input.op==="team"||input.op==="grant"||input.op==="links"){

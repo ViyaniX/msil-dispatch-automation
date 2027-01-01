@@ -8,6 +8,7 @@ import {join} from "node:path";
 import {allowed,Invalid,runCns,type Command} from "./cns-command.ts";
 import {businessKey,dateValid,initial,type Job} from "./cns-model.ts";
 import type {DispatchRecord,TripLinks} from "./types.ts";
+import {accessFingerprint,legacyFeatures,validAccessFlags,type FeatureFlags} from "./feature-access.ts";
 import type {User} from "./permissions.ts";
 
 // Additive pilot migration 20261218140000, run inside the existing access database.
@@ -15,6 +16,16 @@ export const cnsSchema=String.raw`
 ${outlookSchema}
 create table if not exists msil_grants(
  email text primary key references accounts(email), can_create integer not null, can_update integer not null);
+create table if not exists user_feature_access(
+ email text primary key references accounts(email) on delete cascade, edit_cns integer not null check(edit_cns in (0,1)),
+ reconcile_erp integer not null check(reconcile_erp in (0,1)), export_reports integer not null check(export_reports in (0,1)));
+create trigger if not exists feature_defaults_on_account after insert on accounts when new.role='Operations'
+begin insert or ignore into user_feature_access values(new.email,0,0,0); end;
+create trigger if not exists feature_defaults_on_role after update of role on accounts when new.role='Operations' and old.role<>'Operations'
+begin
+ delete from msil_grants where email=new.email;
+ insert into user_feature_access values(new.email,0,0,0) on conflict(email) do update set edit_cns=0,reconcile_erp=0,export_reports=0;
+end;
 create table if not exists cns_batches(
  version integer primary key, actor text not null references accounts(email), at text not null, log text not null);
 create table if not exists cns_changes(
@@ -85,15 +96,41 @@ function history(db:DatabaseSync,root:string,python:boolean){
   }
   return data;
 }
+function localFeatures(db:DatabaseSync,email:string):FeatureFlags{
+  const row=db.prepare("select edit_cns,reconcile_erp,export_reports from user_feature_access where email=?").get(email);
+  return row?{editCns:row.edit_cns===1,reconcileErp:row.reconcile_erp===1,exportReports:row.export_reports===1}:legacyFeatures;
+}
+export function localRights(db:DatabaseSync,user:Pick<User,"email"|"role">){
+  const grants=db.prepare("select can_create,can_update from msil_grants where email=?").get(user.email);
+  return {role:user.role,actor:user.email,create:!!grants?.can_create,update:!!grants?.can_update,features:user.role==="Operations"?localFeatures(db,user.email):legacyFeatures};
+}
+export function localAccessKey(db:DatabaseSync,user:Pick<User,"email"|"role">){return accessFingerprint(localRights(db,user));}
 export function cnsAction(db:DatabaseSync,user:User,input:Record<string,unknown>,now:number,root:string,python:boolean){
   if(["historyRead","historyFile","historyAdd","historyRemove"].includes(String(input.op)))return historyAction(db,user,input,root,now);
-  const grants=db.prepare("select can_create,can_update from msil_grants where email=?").get(user.email);
   if(input.op==="outlookRead"||input.op==="outlookSave"||input.op==="outlookSend"){
     if(user.role!=="Admin")return {status:403,body:{error:"Administrator access required."}};
     return outlookSettings(db,input,user.email,now);
   }
-  const rights={role:user.role,actor:user.email,create:!!grants?.can_create,update:!!grants?.can_update};
+  const rights=localRights(db,user);
   if(!allowed(rights))return {status:403,body:{error:"Access denied."}};
+  if(input.op==="featureTeam"||input.op==="featureGrant"){
+    if(user.role!=="Admin")return {status:403,body:{error:"Administrator access required."}};
+    const operators=()=>db.prepare("select email as member,coalesce(username,email) as name from accounts left join local_logins using(email) where role='Operations' and disabled=0 order by name").all().map(row=>{
+      const member=String(row.member),r=localRights(db,{email:member,role:"Operations"});
+      return {member,name:String(row.name),create:r.create,update:r.update,...r.features};
+    });
+    if(input.op==="featureGrant"){
+      const member=input.member,flags=input.rights;
+      if(typeof member!=="string"||!validAccessFlags(flags)||!db.prepare("select 1 from accounts where email=? and role='Operations' and disabled=0").get(member))
+        return {status:400,body:{error:"Choose an active Operations user and valid switches."}};
+      const before=localRights(db,{email:member,role:"Operations"});
+      db.prepare("insert into msil_grants values(?,?,?) on conflict(email) do update set can_create=excluded.can_create,can_update=excluded.can_update").run(member,Number(flags.create),Number(flags.update));
+      db.prepare("insert into user_feature_access values(?,?,?,?) on conflict(email) do update set edit_cns=excluded.edit_cns,reconcile_erp=excluded.reconcile_erp,export_reports=excluded.export_reports")
+        .run(member,Number(flags.editCns),Number(flags.reconcileErp),Number(flags.exportReports));
+      db.prepare("insert into events values(?,?,?,?)").run(now,user.email,"User feature access",JSON.stringify({member,before,after:flags}));
+    }
+    return {status:200,body:{operators:operators()}};
+  }
   if(input.op==="team"||input.op==="grant"){
     if(user.role!=="Admin")return {status:403,body:{error:"Administrator access required."}};
     if(input.op==="grant"){

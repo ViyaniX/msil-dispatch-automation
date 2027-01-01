@@ -1,4 +1,4 @@
-import {cnsAction,cnsSchema} from "./cns-local.ts";
+import {cnsAction,cnsSchema,localAccessKey} from "./cns-local.ts";
 // Local pilots only. Both launchers use this module and the same account database.
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
@@ -116,6 +116,7 @@ export function access(command: Command, token: string, input: unknown = {}, pil
     db.prepare("delete from sessions where expires <= ?").run(now);
     const current = db.prepare(`select a.email,a.role,s.expires from sessions s join accounts a using(email)
       where s.key=? and s.pilot=? and a.disabled=0`).get(key,pilot) as User | undefined;
+    if(current)current.accessKey=localAccessKey(db,current);
     if (local && current) current.username = db.prepare("select username from local_logins where email=?").get(current.email)?.username as string;
     const setup = local ? !db.prepare("select 1 from local_logins").get() : !db.prepare("select 1 from accounts join mobiles using(email) where role='Admin' and disabled=0").get();
     function run(): Result {
@@ -151,7 +152,7 @@ export function access(command: Command, token: string, input: unknown = {}, pil
         if (!account || !roles.includes(account.role as User["role"])) return denied;
         const {token:next,expires}=issueSession(db,String(account.email),pilot,now,token);
         event(String(account.email),"Local sign-in",pilot);
-        return ok({user:{email:account.email,role:account.role,username,expires},setup:false,localLogin:true},next);
+        return ok({user:{email:account.email,role:account.role,username,expires,accessKey:localAccessKey(db,{email:String(account.email),role:account.role as User["role"]})},setup:false,localLogin:true},next);
       }
       if (!current || !roles.includes(current.role)) return error(401,"Your session ended. Sign in again.");
       if (command !== "workspace" || !input || typeof input !== "object") return invalid;
@@ -181,6 +182,7 @@ export function access(command: Command, token: string, input: unknown = {}, pil
         for(const account of others){
           const address=String(account.email);
           db.prepare("delete from msil_grants where email=?").run(address);
+          db.prepare("delete from user_feature_access where email=?").run(address);
           db.prepare("delete from sessions where email=?").run(address);
           db.prepare("delete from challenges where phone in (select phone from mobiles where email=?)").run(address);
           db.prepare("delete from attempts where email=? or email=?").run(address,"password:"+digest(String(account.username??"")));
@@ -196,6 +198,7 @@ export function access(command: Command, token: string, input: unknown = {}, pil
       const address = target.data;
       const revoke = () => {
         if(body.action==="disable" || body.role!=="Operations") db.prepare("delete from msil_grants where email=?").run(address);
+        if(body.action==="disable")db.prepare("insert into user_feature_access values(?,0,0,0) on conflict(email) do update set edit_cns=0,reconcile_erp=0,export_reports=0").run(address);
         db.prepare("delete from sessions where email=?").run(address);
         db.prepare("delete from challenges where phone in (select phone from mobiles where email=?)").run(address);
       };

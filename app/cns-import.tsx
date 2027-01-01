@@ -6,11 +6,11 @@ import {ImportStats} from "./monthly-forms";
 import {limits} from "../lib/cns-limits";
 import {dataRows,readPortalFile} from "../lib/msil-file";
 import {displayCell,displayDate,fields,mapping,sourceNames,type Source,type State,type Settings,type Log,type Job} from "../lib/cns-model";
-import {canEdit,canImport,type Rights,type Change,type Command} from "../lib/cns-command";
+import {canExport} from "../lib/feature-access";
+import {canImport,type Rights,type Change,type Command} from "../lib/cns-command";
 import type {ErpProposal} from "../lib/cns-verify";
 import {api,message} from "./ui";
 import type {TripLinks} from "../lib/types";
-type Operator={member:string;name:string;create:boolean;update:boolean};
 export type Workspace={mailNotice?:string;state:State;rights:Rights};
 export type Save=(c:Command)=>Promise<void>;
 export const request=<T,>(c:object)=>api<T>("workspace",{action:"cns",...c});
@@ -167,7 +167,7 @@ export function ImportCentre({state,rights,save}:{state:State;rights:Rights;save
             <small>Month: dispatch date · Invoice date provisional if dispatch missing</small>
           </div>}
           {!monthly&&<p>{erp
-            ?<>Branch <strong>{state.settings.branch}</strong> · {canEdit(rights)
+            ?<>Branch <strong>{state.settings.branch}</strong> · {["Admin","Operations","Billing"].includes(rights.role)
               ?"Trip No. + ERP customer code · Fill blank CNS fields · Existing CNS preserved"
               :"Recorded CNS reconciliation only"}</>
             :<>Requires matching trip in <strong>{sourceNames[source==="IMP-05"?"IMP-02":"IMP-01"]}</strong>.</>}
@@ -199,44 +199,13 @@ export function ImportCentre({state,rights,save}:{state:State;rights:Rights;save
       {busy&&<div role="status"><progress/> {busy}</div>}
       {error&&<p role="alert" className="error">{error}</p>}
     </section>
-    <SourceData key={source} state={state} save={save} source={source}/>
+    <SourceData key={source} state={state} save={save} source={source} exportEnabled={canExport(rights)}/>
   </>;
 }
-function Grants(){
-  const [team,setTeam]=useState<Operator[]>();
-  const [busy,wait]=useState(false);
-  const [error,fail]=useState("");
-  const [notice,notify]=useState("");
-  useEffect(()=>{request<{operators:Operator[]}>({op:"team"}).then(d=>setTeam(d.operators)).catch(e=>fail(message(e)));},[]);
-  async function save(form:HTMLFormElement,user:Operator){
-    const data=new FormData(form);
-    const rights={create:data.has("create"),update:data.has("update")};
-    if(!window.confirm("Save CNS permissions for "+user.name+"? Import "+(rights.create?"on":"off")+", update "+(rights.update?"on":"off")+"."))return;
-    wait(true);fail("");notify("");
-    try{
-      const result=await request<{operators:Operator[]}>({op:"grant",member:user.member,rights});
-      setTeam(result.operators);notify("Permissions saved for "+user.name+".");
-    }catch(err){fail(message(err));}finally{wait(false);}
-  }
-  return <div className="cn-stack">
-    <h3>Operations permissions</h3>
-    {team?.map(user=><form key={user.member+user.create+user.update} className="cn-permission" onSubmit={e=>{e.preventDefault();void save(e.currentTarget,user);}}>
-      <b>{user.name}</b>
-      <label className="cn-check"><input type="checkbox" name="create" defaultChecked={user.create}/>Import</label>
-      <label className="cn-check"><input type="checkbox" name="update" defaultChecked={user.update}/>Update</label>
-      <button className="outline" disabled={busy}>Save permissions</button>
-    </form>)}
-    {team?.length===0 && <p>No active Operations users.</p>}
-    {!team&&!error&&<p role="status">Loading team…</p>}
-    {error&&<p role="alert" className="error">{error}</p>}
-    {notice&&<p role="status" className="prod-saved">{notice}</p>}
-  </div>;
-}
-
 export function Masters({state,save,rights}:Workspace&{save:Save}){
   const [cfg,set]=useState<Settings>(state.settings),[error,fail]=useState(""),[reason,why]=useState("");
   const change=(p:Partial<Settings>)=>set({...cfg,...p});
-  return <section className="panel cn-stack">{rights.role==="Admin"&&<Grants/>}<h3>Preparation rules</h3>
+  return <section className="panel cn-stack"><h3>Preparation rules</h3>
     <fieldset className="cn-stack" disabled={rights.role!=="Admin"}>
       <div className="cn-fields">{(["TVPB","TVPN"] as const).map(k=><label key={k}>{k} address<input value={cfg.addresses[k]} onChange={e=>change({addresses:{...cfg.addresses,[k]:e.target.value}})}/></label>)}
         <label>ERP branch<input value={cfg.branch} onChange={e=>change({branch:e.target.value})}/></label>

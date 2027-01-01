@@ -1,4 +1,5 @@
 import {initial,type State} from "./cns-model.ts";
+import {accessFingerprint} from "./feature-access.ts";
 import type {Rights} from "./cns-command.ts";
 
 const sections=["jobs","rows","work"] as const;
@@ -9,7 +10,7 @@ type Page={version:number;data:Record<string,unknown>};
 type Rpc=(params:{section:"meta"|Section;page_offset?:number;expected_version?:number})=>Promise<unknown>;
 
 export type HostedWorkspace={state:State;rights:Rights};
-export const sameRights=(a:Rights,b:Rights)=>a.actor===b.actor&&a.role===b.role&&a.create===b.create&&a.update===b.update;
+export const sameRights=(a:Rights,b:Rights)=>a.actor===b.actor&&accessFingerprint(a)===accessFingerprint(b);
 
 export async function readWorkspaceMeta(rpc:Rpc):Promise<Meta>{
   const meta=await rpc({section:"meta"}) as Meta;

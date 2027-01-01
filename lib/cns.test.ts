@@ -595,7 +595,7 @@ it("uses CNS write permissions on ERP import and keeps accounting reconciliation
   }
   expect(runCns(st,cmd,{...admin,role:"Accounting"},now).changes).toEqual([]);
   expect(()=>runCns(st,cmd,{...admin,role:"Management"},now)).toThrow(/Access denied/);
-  expect(()=>runCns(st,cmd,{...admin,role:"Operations",create:true},now)).toThrow(/Update permission required/);
+  expect(()=>runCns(st,cmd,{...admin,role:"Operations",create:true},now)).toThrow(/Access denied/);
 });
 it("preserves historical evidence, rejects changed revisions, denies role escalation",()=>{
   const cmd=command("IMP-01",[direct]);

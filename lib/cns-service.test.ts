@@ -145,3 +145,13 @@ it("rejects declared oversized workspace bodies without contacting Supabase",asy
   expect(send).not.toHaveBeenCalled();
   expect(response.headers.get("x-frame-options")).toBe("DENY");
 });
+
+it("rejects disabled feature actions before privileged reads even with forged client permissions",async()=>{
+  const operator={...rights,role:"Operations",create:false,update:true,features:{editCns:false,reconcileErp:false,exportReports:false}};
+  const send=vi.fn(async()=>Response.json(operator));
+  for(const op of ["manual","note","verify","export"]){
+    expect((await workspaceRequest(call(op),config,send)).status).toBe(403);
+  }
+  expect(send).toHaveBeenCalledTimes(4);
+  for(const [url] of send.mock.calls as unknown as [string][])expect(url).toContain("cns_rights");
+});

@@ -382,7 +382,7 @@ export default function CnsManagement(session:SessionProps){
       return remaining;
     });
     const log=result.state.logs[0];
-    set(result);setVerifiedAt(Date.now());setRefreshFailed(false);clock(Date.parse(log.at));
+    set(result);setVerifiedAt(Date.parse(log.at));setRefreshFailed(false);clock(Date.parse(log.at));
     const summary=cmd.op==="repairSecondaryDates"?log.updated+" dispatch dates corrected · "+log.ignored+" protected or unmatched records skipped":cmd.op==="approveMismatchField"?log.updated+" field approvals · "+log.matched+" ERP matched · "+log.unmatched+" still have differences":cmd.op==="review"?(log.matched?"Review saved. ERP matched.":"Review saved. Differences remain.") :cmd.source==="IMP-06"&&log.filled!==undefined
       ?"ERP reconciliation complete · "+log.filled+" filled · "+log.held+" held for review"
       :cmd.op==="export"?"Prepared "+cmd.file:cmd.op==="verify"?"Reconciliation complete":log.status==="Review"?"Saved with issues to review":"Saved";

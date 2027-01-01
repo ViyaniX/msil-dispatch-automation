@@ -688,3 +688,7 @@ Two new standalone regression checks validated CNS grouping/denominators, date/o
 ### 31 Dec 2026 — Derived-view speed and local navigation timing
 - Cache immutable CNS value/search/date-suggestion indexes and monthly dispatch columns/rows/search for each verified snapshot. Warm the indexes in idle time after the dashboard is ready. Memoize source header mapping and layout instead of re-normalizing it for every row. Synthetic parity benchmark with 5117 monthly records: 2113 ms before, 139 ms after on the same runtime; columns and rows deep-equal. Existing deduplication, missing field checks, report rules and raw payload exclusion unchanged.
 - Email status reads use the existing Admin-authorized Edge read path without redundant browser auth/membership round trips; save/send unchanged. Local DOM attributes report click-to-ready-render timing without transmitting telemetry. All changes are read-only presentation/request-flow optimizations; no database changes or email operations.
+
+## 2027-01-01 — Retire Dispatch Data and Target vs Achievement
+
+Removed their navigation, page components, SOB import selector, SOB client reads/prefetch, and Dispatch Data idle processing/polling. The six CNS sections retain existing trip/VIN evidence, freight evidence, ERP matches, reports and email. Dedicated target and dispatch data must be inspected separately before database deletion; shared source records and immutable audits are not disposable. Regression tests cover six-section navigation and absent retired requests.

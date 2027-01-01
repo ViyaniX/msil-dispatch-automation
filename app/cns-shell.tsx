@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
-import {ChevronRight,FileDown,FileUp,FolderKanban,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Search,Table2,Mail,LogOut,Menu,PanelLeft,Truck,UserRound,TriangleAlert,X} from "lucide-react";
+import {ChevronRight,FileDown,FileUp,FolderKanban,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Search,Mail,LogOut,Menu,PanelLeft,Truck,UserRound,TriangleAlert,X} from "lucide-react";
 
 import {CompanyLogo} from "./company-logo";
 import {Dialog,ThemeButton,usePreference} from "./ui";
@@ -14,8 +14,6 @@ const cnsPages=[
   {id:5,label:"Reports & Export",Icon:FileDown},
   {id:7,label:"CNS Email Reporting",Icon:Mail},
   {id:1,label:"CNS Data Import",Icon:FileUp},
-  {id:6,label:"Dispatch Data",Icon:Table2},
-  {id:8,label:"Target vs Achievement",Icon:ChartNoAxesCombined},
 ];
 export type SessionProps={user:User;logout:()=>Promise<void>};
 export function CnsShell({user,logout,page,navigate,actions,children}:SessionProps&{page:number;navigate:(page:number)=>void;actions?:ReactNode;children:ReactNode}){
@@ -43,7 +41,7 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
     const main=root.querySelector("main");
     if(!main)return;
     const ready=()=>{
-      if(main.querySelector('.loading[role="status"],[aria-label="Loading SOB reports"]'))return;
+      if(main.querySelector('.loading[role="status"]'))return;
       if(page===7&&main.querySelector(".cn-mail-settings")&&!main.querySelector(".cn-mail-settings form")&&!main.querySelector(".cn-mail-settings [role=alert]"))return;
       observer?.disconnect();
       frame=requestAnimationFrame(()=>{
@@ -127,7 +125,6 @@ export function CnsShell({user,logout,page,navigate,actions,children}:SessionPro
       {[
         {id:0,label:"Home",Icon:LayoutDashboard},
         {id:1,label:"Import",Icon:FileUp},
-        {id:6,label:"Dispatch",Icon:Table2},
         {id:2,label:"CNS",Icon:ClipboardCheck},
         {id:5,label:"Reports",Icon:ChartNoAxesCombined},
         {id:7,label:"Email",Icon:Mail},

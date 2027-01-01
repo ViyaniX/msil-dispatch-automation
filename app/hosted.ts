@@ -2,8 +2,6 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type Role, type Session } from "../lib/permissions";
 import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
 import {currentMonthIST,dateValid,type Job} from "../lib/cns-model";
-import type {Snapshot} from "../lib/monthly";
-import {mergeSobRead,sobRevision} from "../lib/sob-cache";
 import {type ActivityRecord} from "../lib/cns-dashboard-metrics";
 import {readHostedWorkspace,readHostedRequirements,readWorkspaceMeta,sameRights,applyExportAudit,type HostedWorkspace,type DashboardRequirements} from "../lib/cns-paged-read";
 
@@ -18,11 +16,7 @@ let previewFlight:PreviewFlight|undefined;
 let requirementsCache:{owner:string;data:DashboardRequirements}|undefined;
 let requirementsFlight:{owner:string;marker:object;result:Promise<DashboardRequirements>}|undefined;
 const activityFlights=new Map<string,Promise<ActivityRecord[]>>();
-type SobCache={owner:string;rows:Snapshot[];checked:number;fullAt:number};
-let sobCache:SobCache|undefined;
-let sobFlight:{owner:string;force:boolean;marker:object;result:Promise<Snapshot[]>}|undefined;
-function clearSob(){sobCache=undefined;sobFlight=undefined;}
-function clearSnapshot(){snapshot=undefined;snapshotOwner="";previewFlight=undefined;workspaceFlight=undefined;requirementsCache=undefined;requirementsFlight=undefined;activityFlights.clear();clearSob();}
+function clearSnapshot(){snapshot=undefined;snapshotOwner="";previewFlight=undefined;workspaceFlight=undefined;requirementsCache=undefined;requirementsFlight=undefined;activityFlights.clear();}
 async function queryDashboard(owner:string,month:string,started:number):Promise<DashboardPreview>{
   const begin=performance.now();
   // Activity is a separate view; do not delay the first dashboard paint for it.
@@ -231,40 +225,6 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
       throw new Error("Activity changed during loading. Retry.");
     return rows;
   }
-  if(url==="workspace"&&input.action==="cns"&&input.op==="sobRead"){
-    const {data:{session:active}}=await connect().auth.getSession();
-    if(!active||!active.expires_at||active.expires_at*1000<=Date.now()){
-      clearSnapshot();window.dispatchEvent(new Event("tli-expired"));throw new Error("Session ended.");
-    }
-    const owner=active.user.id+"|"+active.expires_at;
-    if(sobCache&&sobCache.owner!==owner)clearSob();
-    const force=input.force===true;
-    const cached=sobCache?.owner===owner?sobCache:undefined;
-    // A brief reuse window avoids duplicated calls from dashboard prefetch
-    // and immediate navigation. All network reads reauthorize membership.
-    if(!force&&cached&&Date.now()-cached.checked<15000)return cached.rows;
-    if(sobFlight?.owner===owner&&(!force||sobFlight.force))return sobFlight.result;
-    const previous=!force&&cached&&Date.now()-cached.fullAt<300000?cached:undefined;
-    const since=previous?sobRevision(previous.rows):undefined;
-    const marker={};
-    const result:Promise<Snapshot[]>=(async()=>{
-      const response=await fetch("/api/cns",{method:"POST",redirect:"error",cache:"no-store",credentials:"omit",
-        headers:{"Content-Type":"application/json",Authorization:"Bearer "+active.access_token},
-        body:JSON.stringify({organization,request:{action:"cns",op:"sobRead",...(since!==undefined?{sinceVersion:since}:{})}})});
-      if(response.status===401)window.dispatchEvent(new Event("tli-expired"));
-      const data=await response.json();
-      if(!response.ok)throw new Error(data.error||"SOB reports unavailable. Retry.");
-      if(data.rights?.actor!==active.user.id||!["Admin","Operations"].includes(data.rights.role)||!Array.isArray(data.snapshots))
-        throw new Error("Invalid SOB response. Sign in again.");
-      const rows=mergeSobRead(previous?.rows,data.snapshots,data.delta===true);
-      if(sobFlight?.marker===marker)sobCache={owner,rows,checked:Date.now(),fullAt:data.delta===true&&previous?previous.fullAt:Date.now()};
-      return rows;
-    })();
-    sobFlight={owner,force,marker,result};
-    try{return await result;}
-    catch(error){if(sobFlight?.marker===marker)sobCache=undefined;throw error;}
-    finally{if(sobFlight?.marker===marker)sobFlight=undefined;}
-  }
   if(url==="workspace"&&input.action==="cns"&&input.op==="read"){
     const {data:{session:active}}=await connect().auth.getSession();
     return loadWorkspace(active?.user.email||"");
@@ -306,7 +266,7 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
       if(error)throw new Error("Check your CNS permissions and database migration.");
       return data;
     }
-    if(input.op==="sob"||input.op==="dispatchFill"||process.env.NEXT_PUBLIC_CNS_BACKEND==="cloudflare" && input.op==="history"){
+    if(process.env.NEXT_PUBLIC_CNS_BACKEND==="cloudflare" && input.op==="history"){
       const {data:{session:active}}=await connect().auth.getSession();
       if(!active)throw new Error("Session ended.");
       const response=await fetch("/api/cns",{
@@ -319,7 +279,6 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
         throw new Error("Cloudflare workspace unavailable. Check the Pages Function deployment.");
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||"Workspace request failed.");
-      if(input.op==="sob")clearSob();
       if(result.refresh){try{return {...await loadState(),log:result.log};}catch{throw new Error("Changes saved. Refresh the workspace before submitting again.");}}
       return result;
     }

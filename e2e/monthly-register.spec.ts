@@ -1,40 +1,32 @@
 import {expect,test} from "@playwright/test";
 import {initial,type Evidence} from "../lib/cns-model";
-import {runCns} from "../lib/cns-command";
-import {readFileSync} from "node:fs";
-import * as XLSX from "xlsx";
 
-test("monthly dispatch report shows original fields, fills historical blanks and exports without CNS columns",async({page})=>{
-  test.setTimeout(90000);
+test("six CNS sections remain accessible and retired sections do not request data",async({page})=>{
   const rights={role:"Admin",actor:"test",create:true,update:true};
-  const sample=(source:Evidence["source"],trip:string,invoice:string):Evidence=>({source,file:"synthetic.csv",line:2,at:"",fields:{trip,vin:"VIN"+trip,invoice,group:"GUJ",dealer:"Synthetic"},raw:{headers:["Trip No","VIN Number","Invoice Date","Dealer Name","DUIC NO","Extra","CNS Number"],values:[trip,"VIN"+trip,invoice,"Synthetic","","Extra value","PRIVATE-CNS"]}});
-  let state=initial();state.rows={a:sample("IMP-01","0001","2026-04-01"),b:sample("IMP-02","0002","2026-11-01"),c:sample("IMP-01","0003","2026-12-01"),d:sample("IMP-03","0004","2026-04-01")};
+  const state=initial();
+  const evidence:Evidence={source:"IMP-01",file:"synthetic.csv",line:2,at:"",fields:{trip:"0001",vin:"VIN0001",invoice:"2026-04-01",group:"GUJ",dealer:"Synthetic"}};
+  state.rows={a:evidence};
   const user={username:"admin",email:"admin@example.test",role:"Admin",expires:Date.now()+3600000};
-  const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
+  const calls:string[]=[];
   await page.route("**/api/**",route=>{
     const req=route.request(),path=req.url().split("/").pop(),body=req.postDataJSON()||{};
     if(path==="session")return route.fulfill({json:{user,setup:false,localLogin:true}});
+    if(body.op)calls.push(body.op);
     if(body.op==="recordedActivity"||body.op==="creationActivity")return route.fulfill({json:[]});
-    if(body.op==="dispatchFill"||body.op==="export")state=runCns(state,body,rights,Date.parse("2026-12-31")).state;
+    if(body.op==="outlookRead")return route.fulfill({json:{}});
     return route.fulfill({json:{state,rights}});
   });
   await page.setViewportSize({width:1440,height:900});await page.goto("/");
-  await page.getByRole("button",{name:"Dispatch Data",exact:true}).click({timeout:15000});
-  const table=page.getByRole("table",{name:"Monthly trip dispatch data"});
-  await expect(table).toContainText("0001");await expect(table).toContainText("0002");await expect(table).not.toContainText("0004");await expect(table).not.toContainText("PRIVATE-CNS");
-  await expect(page.getByLabel("April–November 2026")).toHaveCount(0);await expect(page.getByLabel("December 2026 onwards")).toHaveCount(0);await expect(table).toContainText("0003");
-  await page.getByRole("button",{name:"Primary · BID",exact:true}).click();await expect(table).not.toContainText("0002");
-  await table.getByRole("row").filter({hasText:"0001"}).getByRole("button",{name:"Update fields"}).click();
-  const dialog=page.getByRole("dialog",{name:"Complete missing dispatch fields"});
-  await dialog.getByLabel("DUIC NO",{exact:true}).fill("00009");await dialog.getByLabel("Source / review note").fill("Verified synthetic report");
-  await dialog.getByRole("button",{name:"Save 1 missing fields"}).click();
-  await expect(dialog).toHaveCount(0);
-  expect(state.rows.a.raw?.values[4]).toBe("");expect(state.rows.a.fields.trip).toBe("0001");expect(state.jobs).toEqual({});
-  await page.getByRole("button",{name:"Both movements",exact:true}).click();
-  const downloaded=page.waitForEvent("download");await page.getByRole("button",{name:"Export Excel",exact:true}).click();
-  const book=XLSX.read(readFileSync(await (await downloaded).path()),{type:"buffer"});
-  expect(book.SheetNames).toEqual(["Primary","Secondary"]);
-  const primary=XLSX.utils.sheet_to_json<string[]>(book.Sheets.Primary,{header:1,defval:""});
-  expect(primary[0]).toContain("DUIC NO");expect(primary[0]).toContain("Extra");expect(primary[0]).not.toContain("CNS Number");expect(primary[1][15]).toBe("00009");expect(primary).toHaveLength(3);
-  await page.setViewportSize({width:390,height:850});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);expect(errors).toEqual([]);
+  const navigation=page.getByRole("navigation",{name:"Main navigation"});
+  const pages=["CNS Productivity Dashboard","CNS Created Data Update","Mismatch Report","Reports & Export","CNS Email Reporting","CNS Data Import"];
+  await expect(navigation.getByRole("group",{name:"CNS Management"}).getByRole("button")).toHaveCount(6);
+  for(const name of pages){
+    await navigation.getByRole("button",{name,exact:true}).click();
+    await expect(page.getByRole("heading",{name,level:1,exact:true})).toBeVisible();
+  }
+  await expect(page.getByLabel("Import source").getByRole("option")).toHaveCount(6);
+  await expect(page.getByLabel("Import source").getByRole("option",{name:/SOB/})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Go to Dispatch"})).toHaveCount(0);
+  await expect(page.getByText("Historical operational reconciliation",{exact:true})).toHaveCount(0);
+  expect(calls.filter(op=>["sobRead","sob","dispatchFill","dispatchArchive"].includes(op))).toEqual([]);
 });

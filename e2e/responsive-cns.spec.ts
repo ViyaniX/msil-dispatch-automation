@@ -30,9 +30,9 @@ test("responsive workspace, mobile shortcuts and accessible drawer",async({page}
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+k");
     const finder=page.getByLabel("Search pages");
-    await expect(page.getByRole("listbox",{name:"Pages"}).getByRole("option")).toHaveCount(8);
-    await expect(page.getByRole("option",{name:"Dispatch Data"})).toBeVisible();
-    await expect(page.getByRole("option",{name:"Target vs Achievement"})).toBeVisible();
+    await expect(page.getByRole("listbox",{name:"Pages"}).getByRole("option")).toHaveCount(6);
+    await expect(page.getByRole("option",{name:"Dispatch Data"})).toHaveCount(0);
+    await expect(page.getByRole("option",{name:"Target vs Achievement"})).toHaveCount(0);
     await finder.fill("fleet");
     await expect(page.getByRole("listbox",{name:"Pages"}).getByRole("option")).toHaveCount(0);
     await finder.fill("CNS");

@@ -1,18 +1,12 @@
 "use client";
-import {HistoryImport} from "./history-import";
-import {HistoricalDispatch} from "./historical-dispatch";
 import {hosted} from "./ui";
 
-import {SobDashboard} from "./sob-workspace";
-import {DispatchRegister,prepareDispatchRegister} from "./dispatch-register";
-import {MonthlyWorkspace} from "./monthly-workspace";
-import {BatchList} from "./monthly-forms";
 
 import {MismatchReview} from "./cns-review";
 import {BulkMismatchReview,bulkCandidates} from "./cns-bulk-review";
 import {FieldFilters,filterData,reviewRows,type Filters} from "./cns-field-filters";
 import {DateFields,OriginShortcuts,PeriodShortcuts} from "./quick-filters";
-import {useState,useEffect,useMemo,useRef} from "react";
+import {useState,useEffect,useMemo} from "react";
 import {searchTermsFor,matchesSearch,compareCells} from "../lib/cns-search";
 import {workspaceIndex,workspaceSearch,workspaceDateSuggestions} from "../lib/cns-view-cache";
 import {RefreshCw,SlidersHorizontal,ChevronRight,Columns3,Download,Search,Save as SaveIcon,X,FileUp,FileSpreadsheet,Printer} from "lucide-react";
@@ -28,7 +22,7 @@ import {SecondaryTools} from "./cns-secondary";
 import Dashboard from "./cns-dashboard";
 import type {ActivityRecord} from "../lib/cns-dashboard-metrics";
 import {currentMonthIST,displayCell,displayDate,enteredDate,istDay,monthRange,monthLabel,selectedMonth} from "../lib/cns-model";
-import {fiscal,fyMonths,fyName,type Snapshot} from "../lib/monthly";
+import {fiscal,fyMonths,fyName} from "../lib/monthly";
 import {CnsDate} from "./cns-date";
 import {Outlook} from "./cns-outlook";
 import "./cns.css";
@@ -147,10 +141,6 @@ async function printReports(list:Sheet[],at:number){
   document.body.append(el);try{window.print();}finally{el.remove();}
 }
 export default function CnsManagement(session:SessionProps){
-  const [dispatchView,setDispatchView]=useState(8);
-  const [legacyDispatch,setLegacyDispatch]=useState<number>();
-  const [sobImport,setSobImport]=useState(false);
-  const [staging,setStaging]=useState<"import"|"results"|null>(null);
   const [startup,setStartup]=useState<{jobs:Job[];month:string;queryMs:number;readyMs:number}>();
   const [needFull,setNeedFull]=useState(!hosted);
   const [dashboardData,setDashboardData]=useState<DashboardRequirements>();
@@ -158,32 +148,6 @@ export default function CnsManagement(session:SessionProps){
   const [pasteMessage,setPasteMessage]=useState("");
   const [refreshing,setRefreshing]=useState(false);
   const [data,set]=useState<Workspace>(),[tab,view]=useState(0),[error,fail]=useState(""),[notice,notify]=useState("");
-  const [sobSnapshots,setSobSnapshots]=useState<Snapshot[]>();
-  const [sobBusy,setSobBusy]=useState(false),[sobError,setSobError]=useState("");
-  const [sobRefresh,refreshSob]=useState(0);
-  const sobActive=tab===8;
-  const lastSobRefresh=useRef(0);
-  // Cache only in this signed-in workspace instance. Revalidate on each visit,
-  // explicit refresh and after writes; never use persistent browser storage.
-  useEffect(()=>{
-    if(!hosted||!sobActive)return;
-    let live=true;
-    async function load(){
-      await Promise.resolve();
-      if(!live)return;
-      setSobBusy(true);setSobError("");
-      try{
-        const force=sobRefresh!==lastSobRefresh.current;
-        lastSobRefresh.current=sobRefresh;
-        const rows=await request<Snapshot[]>({op:"sobRead",force});
-        if(live)setSobSnapshots(rows);
-      }catch(e){if(live){setSobSnapshots(undefined);setSobError(message(e));}}
-      finally{if(live)setSobBusy(false);}
-    }
-    void load();
-    return ()=>{live=false;};
-  },[sobActive,sobRefresh]);
-  const localSob=useMemo(()=>!hosted&&data?Object.values(data.state.work||{}).filter((v):v is Snapshot=>v.kind==="sob"&&v.approved):undefined,[data]);
   const [now,clock]=useState(()=>Date.now()),[refresh,reload]=useState(0),[busy,wait]=useState(false);
   const [q,search]=useState(""),[range,setRange]=useState<{from:string;to:string}>(),[chosenBasis,date]=useState(heads.indexOf("Dispatch Date"));
   const [secondaryBasis,setSecondaryBasis]=useState(4);
@@ -224,18 +188,18 @@ export default function CnsManagement(session:SessionProps){
   // First paint uses a small current-month payload; prepare the rest after paint.
   const monthStart=currentMonthIST(now).from;
   useEffect(()=>{
-    if(!hosted||needFull||data||sobActive)return;
+    if(!hosted||needFull||data)return;
     let live=true;
     request<{jobs:Job[];month:string;queryMs:number;readyMs:number}>({op:"dashboardStart",monthStart})
       .then(preview=>{if(live){setStartup(preview);clock(Date.now());}})
       .catch(()=>{if(live)setNeedFull(true);});
     return ()=>{live=false;};
-  },[refresh,monthStart,needFull,data,sobActive]);
+  },[refresh,monthStart,needFull,data]);
   // Prepare all sections once the initial dashboard is visible. The full read
   // reuses the verified requirements projection at the same DB revision.
   // If the operator navigates early, the foreground request joins that flight.
   useEffect(()=>{
-    if(!hosted||!startup||needFull||data||sobActive)return;
+    if(!hosted||!startup||needFull||data)return;
     let live=true,loading=false;
     async function warm(){
       if(document.hidden||loading)return;
@@ -255,17 +219,7 @@ export default function CnsManagement(session:SessionProps){
     const visible=()=>void warm();
     document.addEventListener("visibilitychange",visible);
     return ()=>{live=false;clearTimeout(timer);document.removeEventListener("visibilitychange",visible);};
-  },[startup,needFull,data,sobActive]);
-  // Warm SOB after the main dashboard's first paint. Entering SOB while the
-  // request is running reuses the same authenticated flight, not another query.
-  const sobWarmReady=hosted&&tab===0&&!!(startup||data)&&!refreshing;
-  useEffect(()=>{
-    if(!sobWarmReady)return;
-    const timer=setTimeout(()=>{
-      if(!document.hidden)void request<Snapshot[]>({op:"sobRead"}).catch(()=>{});
-    },700);
-    return ()=>clearTimeout(timer);
-  },[sobWarmReady]);
+  },[startup,needFull,data]);
   // Fetch the spreadsheet module without blocking page or report rendering.
   const exportReady=!!data;
   useEffect(()=>{
@@ -295,37 +249,20 @@ export default function CnsManagement(session:SessionProps){
     void load();
     return ()=>{live=false;};
   },[refresh,needFull]);
-  // Prepare the dispatch grid during idle time, never before the first dashboard paint.
+  // Prepare the shared CNS reporting index after the dashboard paints.
   useEffect(()=>{
     if(!data||!hosted)return;
     const state=data.state;
     const warmCns=()=>{if(!document.hidden)workspaceSearch(workspaceIndex(state,false));};
-    const warmDispatch=()=>{if(!document.hidden)prepareDispatchRegister(state.rows);};
     if(typeof window.requestIdleCallback==="function"){
       const cns=window.requestIdleCallback(warmCns,{timeout:2000});
-      const dispatch=window.requestIdleCallback(warmDispatch,{timeout:3000});
-      return ()=>{window.cancelIdleCallback(cns);window.cancelIdleCallback(dispatch);};
+      return ()=>window.cancelIdleCallback(cns);
     }
-    const cns=setTimeout(warmCns,700),dispatch=setTimeout(warmDispatch,1500);
-    return ()=>{clearTimeout(cns);clearTimeout(dispatch);};
+    const cns=setTimeout(warmCns,700);
+    return ()=>clearTimeout(cns);
   },[data]);
-  const hasWorkspace=!!data;
-  useEffect(()=>{
-    if(!hasWorkspace||tab!==6||edited)return;
-    let live=true;
-    async function sync(){
-      if(document.hidden)return;
-      try{
-        const next=await request<Workspace>({op:"read"});
-        if(live)set(previous=>previous&&next.state.version>previous.state.version?next:previous);
-      }catch(e){if(live)fail(message(e));}
-    }
-    void sync();
-    const timer=setInterval(sync,60000);
-    return ()=>{live=false;clearInterval(timer);};
-  },[tab,edited,hasWorkspace]);
   const cnsView=tab===0||tab===2||tab===4||tab===5;
-  const jobs=sobActive?undefined:data?.state.jobs??(tab===0?dashboardData?.jobs:undefined);
+  const jobs=data?.state.jobs??(tab===0?dashboardData?.jobs:undefined);
   const dashboardSettings=data?.state.settings??dashboardData?.settings;
   const list=useMemo(()=>jobs?Object.values(jobs).filter(j=>j.active):[],[jobs]);
   const suggest=useMemo(()=>data&&(tab===2||!!opened)?workspaceDateSuggestions(data.state):()=>"",[data,tab,opened]);
@@ -380,7 +317,7 @@ export default function CnsManagement(session:SessionProps){
     search("");filter({});setMovement("");date(heads.indexOf("CNS Date"));
     setRange({from:dates[0]||"",to:dates.at(-1)||""});go(0);
     choose(9);scope("Filtered");focus({name,keys:new Set(items.map(j=>businessKey(j.trip,j.code)))});
-    setBulkOpen(false);setStaging(null);toggleFilters(false);toggleColumns(false);view(5);setNeedFull(true);
+    setBulkOpen(false);toggleFilters(false);toggleColumns(false);view(5);setNeedFull(true);
   }
   const count=Object.values(active).flat().length;
   function filterBar(complete:boolean){
@@ -419,26 +356,8 @@ export default function CnsManagement(session:SessionProps){
       {!complete&&error&&<button className="link" onClick={()=>{fail("");setNeedFull(true);reload(n=>n+1);}}>Retry full filters</button>}
       </section>;
   }
-  if(sobActive&&(hosted||data)){
-    const snapshots=hosted?sobSnapshots:localSob;
-    const sobNavigate=(i:number)=>{
-      if(data){navigate(i);return;}
-      view(i);focus(undefined);setSobImport(false);
-      if(i!==0&&i!==8)setNeedFull(true);
-      fail("");
-    };
-    return <CnsShell {...session} page={tab} navigate={sobNavigate} actions={<button className="icon" aria-label="Refresh SOB" title="Refresh SOB" disabled={hosted?sobBusy:refreshing} onClick={()=>{
-      if(hosted)refreshSob(n=>n+1);else reload(n=>n+1);
-    }}><RefreshCw size={15}/></button>}>
-      <div className="cn cn-stack">
-        {!!edited&&<div role="status" className="draft-notice">{edited} unsaved CNS entries <button className="link" onClick={()=>sobNavigate(2)}>Return to edits</button></div>}
-        {sobError?<p className="error" role="alert">{sobError} <button className="link" onClick={()=>refreshSob(n=>n+1)}>Retry</button></p>:null}
-        {snapshots?<><SobDashboard snapshots={snapshots} today={istDay(now)} goImport={()=>{sobNavigate(1);setSobImport(true);}}/>{sobBusy&&<small role="status">Refreshing SOB reports…</small>}</>:!sobError&&<div className="loading" role="status" aria-label="Loading SOB reports"><div/><div/></div>}
-      </div>
-    </CnsShell>;
-  }
   if(!data)return <CnsShell {...session} page={tab} navigate={i=>{
-    view(i);focus(undefined);if(i!==0&&i!==8){setNeedFull(true);if(error){fail("");reload(n=>n+1);}}
+    view(i);focus(undefined);if(i!==0){setNeedFull(true);if(error){fail("");reload(n=>n+1);}}
   }} actions={<div className="cn-actions">
     <button className="icon" aria-label="Reload CNS" title="Refresh" disabled={refreshing} onClick={()=>{fail("");if(!startup)setNeedFull(true);reload(n=>n+1);}}><RefreshCw size={15}/></button>
     {tab===0&&<button className="outline" onClick={()=>{choose(2);scope("Filtered");focus(undefined);view(5);setNeedFull(true);}}><Download size={15}/>Export</button>}
@@ -461,7 +380,6 @@ export default function CnsManagement(session:SessionProps){
     });
     const log=result.state.logs[0];
     set(result);clock(Date.parse(log.at));
-    if(cmd.op==="sob"){setSobSnapshots(undefined);refreshSob(n=>n+1);}
     const summary=cmd.op==="repairSecondaryDates"?log.updated+" dispatch dates corrected · "+log.ignored+" protected or unmatched records skipped":cmd.op==="approveMismatchField"?log.updated+" field approvals · "+log.matched+" ERP matched · "+log.unmatched+" still have differences":cmd.op==="review"?(log.matched?"Review saved. ERP matched.":"Review saved. Differences remain.") :cmd.source==="IMP-06"&&log.filled!==undefined
       ?"ERP reconciliation complete · "+log.filled+" filled · "+log.held+" held for review"
       :cmd.op==="export"?"Prepared "+cmd.file:cmd.op==="verify"?"Reconciliation complete":log.status==="Review"?"Saved with issues to review":"Saved";
@@ -476,7 +394,7 @@ export default function CnsManagement(session:SessionProps){
   function navigate(i:number){
     // A complete verified snapshot is already present; switching tabs is local.
     if(i===0&&drill?.name.startsWith("CNS Created · ")){date(heads.indexOf("Dispatch Date"));setRange(undefined);}
-    setSobImport(false);setBulkOpen(false);setStaging(null);setDispatchView(8);setLegacyDispatch(undefined);setMovement("");
+    setBulkOpen(false);setMovement("");
     focus(undefined);view(i);go(0);notify("");fail("");toggleFilters(false);toggleColumns(false);
     if(i===5){choose(exceptions?13:reportOptions[0]);scope("Filtered");}
   }
@@ -599,13 +517,7 @@ export default function CnsManagement(session:SessionProps){
         }catch(e){fail(message(e));}finally{wait(false);}
       }}><FileSpreadsheet size={16}/>Download {period} Excel</button>)}</div></div>
       {rights.role==="Admin"?<Outlook revision={state.version} notify={notify}/>:<p>Only administrators can configure Outlook delivery.</p>}
-    </section>:tab===6?<>{dispatchView!==8&&<div className="cn-tools"><button className="link" onClick={()=>{setStaging(null);setDispatchView(8);}}>Back to Dispatch Data</button></div>}
-      {dispatchView===7?<>{!hosted&&rights.role==="Admin"&&<div className="cn-tools">
-      {staging?<button className="outline" onClick={()=>setStaging(null)}>Return to monthly import</button>:<>
-        <button className="outline" onClick={()=>setStaging("results")}>Reconcile staged files</button>
-        <button className="outline" onClick={()=>setStaging("import")}>Add comparison files</button></>}
-      <small>Comparison files stay separate until you preview and commit monthly rows.</small></div>}
-      {staging==="import"?<HistoryImport results={()=>setStaging("results")}/>:staging==="results"?<HistoricalDispatch state={state} imports={()=>setStaging("import")}/>:<><ImportCentre {...data} save={save} monthlyOnly/><BatchList {...data} save={save}/></>}</>:<DispatchRegister {...data} save={save} imports={()=>setDispatchView(7)}/>}</>:tab===1?legacyDispatch!==undefined?<><div className="cn-tools"><button className="link" onClick={()=>setLegacyDispatch(undefined)}>Back to CNS Data Import</button><strong>Historical operational reconciliation</strong></div><MonthlyWorkspace {...data} tab={legacyDispatch} navigate={i=>i===7?setLegacyDispatch(undefined):setLegacyDispatch(i)} save={save} today={istDay(now)}/></>:<><ImportCentre {...data} save={save} initialSob={sobImport}/>{(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&directPending>0&&<div className="panel cn-stack"><strong>Direct dealer classification review</strong><p>{directPending} unassigned BID trips have direct-dealer evidence. Review source reports before assigning 1068.</p><button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Assign qualifying unassigned direct-dealer trips to 1068? Existing CNS entries will be retained."))return;wait(true);try{await save({op:"directDealers"});}catch(e){fail(message(e));}finally{wait(false);}}}>Classify eligible direct-dealer trips</button></div>}<SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details><button className="outline" onClick={()=>setLegacyDispatch(8)}>Historical operational reconciliation</button></>:<>
+    </section>:tab===1?<><ImportCentre {...data} save={save}/>{(rights.role==="Admin"||rights.role==="Operations"&&rights.update)&&directPending>0&&<div className="panel cn-stack"><strong>Direct dealer classification review</strong><p>{directPending} unassigned BID trips have direct-dealer evidence. Review source reports before assigning 1068.</p><button className="outline" disabled={busy||!!edited} onClick={async()=>{if(!confirm("Assign qualifying unassigned direct-dealer trips to 1068? Existing CNS entries will be retained."))return;wait(true);try{await save({op:"directDealers"});}catch(e){fail(message(e));}finally{wait(false);}}}>Classify eligible direct-dealer trips</button></div>}<SecondaryTools {...data} save={save} locked={busy||!!Object.keys(drafts).length}/><details className="cn-setup"><summary><SlidersHorizontal size={17}/>Masters, addresses & import permissions</summary><Masters key={state.version} {...data} save={save}/></details></>:<>
       {update&&<div className="cn-movements" role="group" aria-label="CNS movement">
         {movements.map(({key,title,route})=><button key={key} aria-pressed={category===key}
           aria-label={title+" - "+route} className={category===key?"primary":"outline"}

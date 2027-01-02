@@ -24,7 +24,7 @@ export function accessFingerprint(rights:CapabilityRights){
   return JSON.stringify([rights.role,rights.create,rights.update,...featureKeys.map(key=>featureEnabled(rights,key))]);
 }
 export function canReconcile(rights:CapabilityRights){
-  return rights.role==="Admin"||rights.role==="Operations"&&rights.update&&featureEnabled(rights,"reconcileErp")||
+  return rights.role==="Admin"||rights.role==="Operations"&&(rights.features===undefined?rights.update:featureEnabled(rights,"reconcileErp"))||
     ["Billing","Accounting"].includes(rights.role);
 }
 export function canExport(rights:CapabilityRights){return featureEnabled(rights,"exportReports");}

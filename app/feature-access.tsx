@@ -30,7 +30,7 @@ export function FeatureAccess(){
           <span>{featureLabels[key]}</span><span className="feature-toggle"><input type="checkbox" role="switch" name={key} defaultChecked={user[key]} aria-label={featureLabels[key]}/><span aria-hidden="true" className="feature-toggle-status"/></span>
         </label>)}
       </fieldset>
-      <small>ERP reconciliation also requires imported-record update access. ERP import can fill blank CNS entries.</small>
+      <small>ERP access is independent of dispatch import permissions. ERP import can fill blank CNS entries.</small>
       <button className="primary" disabled={busy}>{busy?"Saving…":"Save feature access"}</button>
     </form>}</>}
     {error&&<p role="alert" className="error">{error}</p>}

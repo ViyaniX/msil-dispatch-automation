@@ -201,7 +201,7 @@ function ingest(s:State,cmd:Command,source:Source,rows:Input[],log:Log,r:Rights,
       log.conflicting++;log.errors.push("Row "+line+" · Conflicting source rows for the same identifier. Review before committing.");continue;
     }
     seen.add(key);
-    if(r.role==="Operations")requireValid(erp||old?r.update:r.create,"Import or update permission required.");
+    if(r.role==="Operations")requireValid(erp?canReconcile(r):old?r.update:r.create,"Import or update permission required.");
     if(old)log.updated++;else log.inserted++;
     const item:Evidence={source,line,fields:merged,at:log.at,file:log.file,raw};
     s.rows[key]=item;
@@ -457,7 +457,7 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
     prepare(s,at,history);
     if(Object.values(s.rows).some(e=>e.source==="IMP-06"))verify(s);
   }else if(cmd.op==="verify"){
-    requireValid(canImport(r,"IMP-06")&&(r.role!=="Operations"||r.update),"Access denied.");
+    requireValid(canReconcile(r),"Access denied.");
     requireValid(Object.values(s.rows).some(e=>e.source==="IMP-06"),"Import ERP Query Details first.");
     verify(s);
   }else if(cmd.op==="export"){
@@ -486,7 +486,6 @@ export function runCns(state:State,cmd:Command,r:Rights,now:number,history:Dispa
         if(queried.size)verify(s,j=>queried.has(j.trip));
       }
     }else{
-      if(source==="IMP-06"&&r.role==="Operations")requireValid(r.update,"Update permission required.");
       let importRows=rows;
       if(source==="IMP-06"&&["Admin","Billing","Operations"].includes(r.role)){
         const plan=planErpEntries(s,rows,history,f=>validateErp(f,now)||

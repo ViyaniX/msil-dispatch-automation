@@ -1104,3 +1104,22 @@ it("requires real corrections for carrier differences and preserves source evide
   expect(first(changed)).toMatchObject({erp:"Mismatch Found",vehicle:"XX03"});
 });
 
+
+// An ERP-only operator must be able to preview, commit and re-run verification,
+// without acquiring dispatch import, manual editing or Admin approval rights.
+it("enforces the independent ERP switch through actual imports and reconciliation",()=>{
+  const st=base(),now=t+48*hour;
+  const operator={actor:"erp-only",role:"Operations",create:false,update:false,features:{editCns:false,reconcileErp:true,exportReports:false}};
+  const cmd={...command("IMP-06",[erp],st.version),op:"preview"};
+  const preview=runCns(st,cmd,operator,now);
+  expect(preview.log).toMatchObject({filled:1,held:0,inserted:1,matched:1});
+  const result=runCns(st,{...cmd,op:"commit"},operator,now);
+  expect(result.changes).toEqual(preview.changes);
+  expect(first(result.state).erp).toBe("Matched");
+  expect(runCns(result.state,{op:"verify",version:result.state.version},operator,now).log.matched).toBe(1);
+  const denied={...operator,create:true,update:true,features:{...operator.features,reconcileErp:false}};
+  for(const op of ["preview","commit"])expect(()=>runCns(st,{...cmd,op},denied,now)).toThrow("Access denied.");
+  expect(()=>runCns(result.state,{op:"verify",version:result.state.version},denied,now)).toThrow("Access denied.");
+  expect(()=>runCns(st,command("IMP-01",[direct],st.version),operator,now)).toThrow("Access denied.");
+  expect(()=>runCns(st,{op:"review",version:st.version},operator,now)).toThrow("Access denied.");
+});

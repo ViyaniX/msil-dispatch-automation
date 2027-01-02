@@ -28,7 +28,11 @@ describe("per-user feature switches",()=>{
     expect(canEdit(on)).toBe(false);
     expect(canImport({...off,create:true},"IMP-01")).toBe(true);
     expect(canImport({...off,update:true},"IMP-06")).toBe(false);
-    expect(permitsOperation({...off,features:{...noFeatures,reconcileErp:true}},"verify")).toBe(false);
+    const erpOnly={...off,features:{...noFeatures,reconcileErp:true}};
+    expect(canReconcile(erpOnly)).toBe(true);expect(canImport(erpOnly,"IMP-06")).toBe(true);
+    expect(canImport(erpOnly,"IMP-01")).toBe(false);expect(canEdit(erpOnly)).toBe(false);expect(canExport(erpOnly)).toBe(false);
+    for(const op of ["preview","commit","verify"])expect(permitsOperation(erpOnly,op,"IMP-06")).toBe(true);
+    expect(canReconcile({...off,features:undefined})).toBe(false);
     expect(permitsOperation({...off,update:true,features:{...noFeatures,reconcileErp:true}},"verify")).toBe(true);
   });
 });

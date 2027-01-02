@@ -83,12 +83,12 @@ test("session recovery always shows the sign-in form and the specific error",asy
     return route.fulfill({status:401,json:{error:"Synthetic unauthorized request"}});
   });
   await page.goto("/");
-  await expect(page.getByRole("alert")).toContainText("temporarily unavailable");
+  await expect(page.getByRole("region",{name:"Account access"}).getByRole("alert")).toContainText("temporarily unavailable");
   await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeEnabled();
   await page.getByLabel("Username").fill("synthetic");
   await page.getByLabel("Password",{exact:true}).fill("synthetic-password");
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
-  await expect(page.getByRole("alert")).toContainText("Your session ended");
+  await expect(page.getByRole("region",{name:"Account access"}).getByRole("alert")).toContainText("Your session ended");
   await expect(page.getByLabel("Password",{exact:true})).toHaveValue("");
   await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeEnabled();
   await expect(page.getByRole("button",{name:"Retry",exact:true})).toHaveCount(0);

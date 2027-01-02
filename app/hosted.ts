@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {accessFingerprint} from "../lib/feature-access";
 import { type Role, type Session } from "../lib/permissions";
 import {createSessionLock} from "../lib/session-lock";
+import {authIssue,loginIssue,membershipIssue,sessionIsExpired,sessionMessages,verifyWithRetry,createSessionCoordinator,type SessionIssue} from "../lib/hosted-session";
 import { hostedLoginEmail, validHostedPassword } from "../lib/hosted-login";
 import {currentMonthIST,dateValid,type Job} from "../lib/cns-model";
 import {type ActivityRecord} from "../lib/cns-dashboard-metrics";
@@ -53,46 +54,97 @@ function connect() {
   }});
 }
 
-async function session(input: Record<string,unknown>): Promise<Session> {
-  const started=performance.now();
-  const db = connect();
-  const signedOut = {user:null,setup:false,localLogin:true};
-  if (input.action==="logout") {
+const signedOut:Session={user:null,setup:false,localLogin:true};
+async function checkSession(input:Record<string,unknown>,current:()=>boolean):Promise<Session>{
+  if(!current())return signedOut;
+  const started=performance.now(),db=connect();
+  const password=input.action==="password";
+  const close=async(issue?:SessionIssue):Promise<Session>=>{
+    if(!current())return signedOut;
     localLock(true);
-    const {error} = await db.auth.signOut({scope:"local"});
-    if (error) throw new Error("Sign out failed.");
+    // A rejected or unavailable logout must not reopen local access or
+    // replace the original reason for ending this browser session.
+    try{await db.auth.signOut({scope:"local"});}catch{/* local lock is authoritative in this tab */}
+    return {...signedOut,notice:issue?sessionMessages[issue]:undefined};
+  };
+  if(input.action==="logout"){
+    localLock(true);
+    const {error}=await db.auth.signOut({scope:"local"});
+    if(error)throw new Error("Sign out failed.");
     return signedOut;
   }
-  if (input.action==="password") {
-    localLock(true);
+  if(password){
     const email=hostedLoginEmail(input.username);
-    if(!email || typeof input.password!=="string" || !input.password || input.password.length>256)
+    if(!email||typeof input.password!=="string"||!input.password||input.password.length>256)
       throw new Error("Enter your work username and password.");
-    const {error} = await db.auth.signInWithPassword({email,password:input.password});
-    if(error) throw new Error("Invalid username or password. Contact your administrator if needed.");
-  } else if(input.action) throw new Error("Contact your organization administrator for access.");
+    try{
+      const {error}=await db.auth.signInWithPassword({email,password:input.password});
+      if(error)throw new Error(sessionMessages[loginIssue(error)]);
+    }catch(e){
+      if(e instanceof Error&&Object.values(sessionMessages).some(msg=>msg===e.message))throw e;
+      throw new Error(sessionMessages.unavailable);
+    }
+  }else if(input.action)throw new Error("Contact your organization administrator for access.");
   else if(sessionLocked())return signedOut;
-  const {data} = await db.auth.getSession();
-  if (!data.session){clearSnapshot();return signedOut;}
-  if(!data.session.expires_at||data.session.expires_at*1000<=Date.now()){localLock(true);await db.auth.signOut({scope:"local"});return signedOut;}
-  // Start the authorized read in parallel with the existing account checks.
-  // No preview is displayed until both account checks have succeeded.
-  if((input.dashboardPrefetch===true||input.action==="password")&&data.session.expires_at&&data.session.expires_at*1000>Date.now()){
+  if(!current())return signedOut;
+  const read=async()=>{
+    try{
+      const result=await db.auth.getSession();
+      return {value:result.data.session,issue:result.error?authIssue(result.error):undefined};
+    }catch(e){return {value:null,issue:authIssue(e)};}
+  };
+  const initial=await verifyWithRetry(read);
+  if(!current())return signedOut;
+  if(initial.issue)return close(initial.issue);
+  const active=initial.value;
+  if(!active){localLock(true);return password?{...signedOut,notice:sessionMessages.expired}:signedOut;}
+  if(sessionIsExpired(active.expires_at))return close("expired");
+  // Keep the first dashboard read parallel; it is never displayed before
+  // both server-side authorization checks have succeeded.
+  if(input.dashboardPrefetch===true||password){
     const month=currentMonthIST(Date.now()).from;
-    previewFlight={owner:data.session.user.id,expiry:data.session.expires_at,month,started,
-      result:queryDashboard(data.session.user.id,month,started).catch(()=>undefined)};
+    previewFlight={owner:active.user.id,expiry:active.expires_at!,month,started,
+      result:queryDashboard(active.user.id,month,started).catch(()=>undefined)};
   }
-  const [{data:{user}},{data:membership,error}]=await Promise.all([db.auth.getUser(),db.rpc("cns_rights",{organization})]);
-  if(user&&user.id!==data.session.user.id){clearSnapshot();throw new Error("Session changed. Sign in again.");}
-  if (error || !membership || membership.actor!==data.session.user.id || !user?.email || !user.email_confirmed_at || !["Admin","Operations"].includes(membership.role)) {
-    localLock(true);
-    await db.auth.signOut({scope:"local"});
-    throw new Error("No active membership was found for this organization.");
-  }
-  if(input.action==="password")localLock(false);
+  const checked=await verifyWithRetry(async()=>{
+    if(!current()||sessionIsExpired(active.expires_at))return {value:null,issue:"expired" as const};
+    try{
+      const [identity,rights]=await Promise.all([db.auth.getUser(),db.rpc("cns_rights",{organization})]);
+      const issue=membershipIssue(active.user.id,identity.data.user,identity.error,rights.data,rights.error,rights.status);
+      return {value:{user:identity.data.user,membership:rights.data},issue};
+    }catch(e){return {value:null,issue:authIssue(e)};}
+  });
+  if(!current())return signedOut;
+  if(sessionIsExpired(active.expires_at))return close("expired");
+  if(checked.issue||!checked.value)return close(checked.issue??"unavailable");
+  const {user,membership}=checked.value;
+  if(!user?.email||!membership)return close("unavailable");
+  if(password)localLock(false);
   else if(sessionLocked())return signedOut;
-  const role: Role = membership.role;
-  return {user:{email:user.email,username:user.email.endsWith("@transystem.co.in")?user.email.split("@")[0]:user.email,role,accessKey:accessFingerprint(membership),expires:(data.session.expires_at ?? 0)*1000},setup:false,localLogin:true};
+  const role:Role=membership.role;
+  return {user:{email:user.email,username:user.email.endsWith("@transystem.co.in")?user.email.split("@")[0]:user.email,role,accessKey:accessFingerprint(membership),expires:active.expires_at!*1000},setup:false,localLogin:true};
+}
+const session=createSessionCoordinator(checkSession,()=>localLock(true));
+function endBrowserSession(notice=sessionMessages.expired as string){
+  localLock(true);
+  window.dispatchEvent(new CustomEvent("tli-expired",{detail:notice}));
+}
+async function requireActiveSession(){
+  const result=await connect().auth.getSession().catch(e=>{
+    const issue=authIssue(e);if(issue==="expired")endBrowserSession();
+    throw new Error(sessionMessages[issue]);
+  });
+  if(result.error){
+    const issue=authIssue(result.error);
+    if(issue==="expired")endBrowserSession();
+    throw new Error(sessionMessages[issue]);
+  }
+  const active=result.data.session;
+  if(!active||sessionLocked()||sessionIsExpired(active.expires_at)){
+    endBrowserSession();
+    throw new Error(sessionMessages.expired);
+  }
+  return active;
 }
 
 // The paged RPC verifies the authenticated caller's active membership on
@@ -100,13 +152,13 @@ async function session(input: Record<string,unknown>): Promise<Session> {
 // refreshes; writes and account management retain their existing checks.
 async function loadWorkspace(owner:string,fresh=false){
   if(snapshotOwner!==owner){if(snapshotOwner)clearSnapshot();snapshotOwner=owner;}
-  const {data:{session:active}}=await connect().auth.getSession();
-  if(!active||!active.user.email||active.user.email!==owner||!active.expires_at||active.expires_at*1000<=Date.now()){
-    clearSnapshot();window.dispatchEvent(new Event("tli-expired"));throw new Error("Session ended.");
+  const active=await requireActiveSession();
+  if(!active.user.email||active.user.email!==owner||sessionLocked()){
+    endBrowserSession(sessionMessages.changed);throw new Error(sessionMessages.changed);
   }
   if(!fresh&&workspaceFlight?.owner===owner&&workspaceFlight.actor===active.user.id&&workspaceFlight.expiry===active.expires_at)
     return workspaceFlight.result;
-  const actor=active.user.id,expiry=active.expires_at;
+  const actor=active.user.id,expiry=active.expires_at!;
   const missingFast=new Error("Fast read is not deployed.");
   const read=async(fast:boolean,params:{section:"meta"|"jobs"|"rows"|"work";page_offset?:number;expected_version?:number})=>{
     for(let attempt=0;;attempt++){
@@ -142,10 +194,9 @@ async function loadWorkspace(owner:string,fresh=false){
 export async function hostedRequest(url: string, body?: object): Promise<unknown> {
   const input = (body ?? {}) as Record<string,unknown>;
   if (url==="session") return session(input);
-  if(sessionLocked())throw new Error("Your session ended. Sign in to continue.");
+  if(sessionLocked())throw new Error(sessionMessages.expired);
   if(url==="workspace"&&input.action==="cns"&&input.op==="dashboardStart"){
-    const {data:{session:active}}=await connect().auth.getSession();
-    if(!active||!active.expires_at||active.expires_at*1000<=Date.now())throw new Error("Session ended.");
+    const active=await requireActiveSession();
     if(typeof input.monthStart!=="string"||!/^\d{4}-\d{2}-01$/.test(input.monthStart))throw new Error("Invalid dashboard month.");
     const flight=previewFlight;
     previewFlight=undefined;
@@ -156,8 +207,7 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     return queryDashboard(active.user.id,input.monthStart,performance.now());
   }
   if(url==="workspace"&&input.action==="cns"&&input.op==="dashboardRead"){
-    const {data:{session:active}}=await connect().auth.getSession();
-    if(!active||!active.expires_at||active.expires_at*1000<=Date.now())throw new Error("Session ended.");
+    const active=await requireActiveSession();
     const owner=active.user.id+"|"+active.expires_at;
     if(requirementsFlight?.owner===owner)return requirementsFlight.result;
     const previous=requirementsCache?.owner===owner?requirementsCache.data:
@@ -183,16 +233,14 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     try{return await result;}finally{if(requirementsFlight?.marker===marker)requirementsFlight=undefined;}
   }
   if(url==="workspace"&&input.action==="cns"&&input.op==="recordedActivity"){
-    const {data:{session:active}}=await connect().auth.getSession();
-    if(!active||!active.expires_at||active.expires_at*1000<=Date.now())throw new Error("Session ended.");
+    const active=await requireActiveSession();
     const {from,to}=input;
     if(typeof from!=="string"||typeof to!=="string"||!dateValid(from)||!dateValid(to)||from>to||Date.parse(to)-Date.parse(from)>86400000)
       throw new Error("Invalid recorded activity dates.");
     return queryRecordedActivity(active.user.id,from,to);
   }
   if(url==="workspace"&&input.action==="cns"&&input.op==="creationActivity"){
-    const {data:{session:active}}=await connect().auth.getSession();
-    if(!active||!active.expires_at||active.expires_at*1000<=Date.now())throw new Error("Session ended.");
+    const active=await requireActiveSession();
     const {from,to}=input;
     if(typeof from!=="string"||typeof to!=="string"||!dateValid(from)||!dateValid(to)||from>to||Date.parse(to)-Date.parse(from)>370*86400000)
       throw new Error("Invalid activity dates.");
@@ -235,17 +283,14 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     return rows;
   }
   if(url==="workspace"&&input.action==="cns"&&input.op==="read"){
-    const {data:{session:active}}=await connect().auth.getSession();
-    return loadWorkspace(active?.user.email||"");
+    const active=await requireActiveSession();
+    return loadWorkspace(active.user.email||"");
   }
   // This read endpoint authenticates the caller and checks Admin membership
   // itself. Avoid two redundant auth/membership HTTP requests on Email entry.
   // The save/send paths below still run all existing account checks.
   if(url==="workspace"&&input.action==="cns"&&input.op==="outlookRead"){
-    const {data:{session:active}}=await connect().auth.getSession();
-    if(!active||!active.expires_at||active.expires_at*1000<=Date.now()){
-      clearSnapshot();window.dispatchEvent(new Event("tli-expired"));throw new Error("Session ended.");
-    }
+    await requireActiveSession();
     const {data,error}=await connect().functions.invoke("cns-online-mail",{body:input});
     if(error){
       const detail=await error.context?.json?.().catch(()=>null);
@@ -253,10 +298,10 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
     }
     return data;
   }
-  const {user} = await session({});
-  if (!user) {
-    window.dispatchEvent(new Event("tli-expired"));
-    throw new Error("Session ended.");
+  const {user,notice}=await session({});
+  if(!user){
+    endBrowserSession(notice);
+    throw new Error(notice??sessionMessages.expired);
   }
   if (url==="workspace" && input.action==="cns") {
     const owner=user.email;
@@ -282,8 +327,7 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
       return data;
     }
     if(process.env.NEXT_PUBLIC_CNS_BACKEND==="cloudflare" && input.op==="history"){
-      const {data:{session:active}}=await connect().auth.getSession();
-      if(!active)throw new Error("Session ended.");
+      const active=await requireActiveSession();
       const response=await fetch("/api/cns",{
         method:"POST",redirect:"error",cache:"no-store",credentials:"omit",
         headers:{"Content-Type":"application/json",Authorization:"Bearer "+active.access_token},
@@ -323,8 +367,7 @@ export async function hostedRequest(url: string, body?: object): Promise<unknown
   }
   if(url==="workspace" && user.role==="Admin" && input.action==="add"){
     if(process.env.NEXT_PUBLIC_CNS_BACKEND!=="cloudflare")throw new Error("Account creation requires the hosted Pages function.");
-    const {data:{session:active}}=await connect().auth.getSession();
-    if(!active)throw new Error("Session ended.");
+    const active=await requireActiveSession();
     const response=await fetch("/api/accounts",{method:"POST",redirect:"error",cache:"no-store",credentials:"omit",
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+active.access_token},
       body:JSON.stringify({organization,email:input.email,password:input.password,role:input.role})});

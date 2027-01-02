@@ -71,3 +71,25 @@ test("login Motion, password feedback, mobile layout and reduced motion preserve
   expect(attempts).toBe(1);
   expect(errors).toEqual([]);
 });
+
+
+test("session recovery always shows the sign-in form and the specific error",async({page})=>{
+  await page.route("**/api/**",route=>{
+    const request=route.request(),body=request.postDataJSON()||{};
+    if(request.url().endsWith("/session")){
+      if(body.action==="password")return route.fulfill({json:{user:null,setup:false,localLogin:true,notice:"Your session ended. Sign in to continue."}});
+      return route.fulfill({json:{user:null,setup:false,localLogin:true,notice:"The sign-in service is temporarily unavailable. Check your connection and try again."}});
+    }
+    return route.fulfill({status:401,json:{error:"Synthetic unauthorized request"}});
+  });
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("temporarily unavailable");
+  await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeEnabled();
+  await page.getByLabel("Username").fill("synthetic");
+  await page.getByLabel("Password",{exact:true}).fill("synthetic-password");
+  await page.getByRole("button",{name:"Sign in",exact:true}).click();
+  await expect(page.getByRole("alert")).toContainText("Your session ended");
+  await expect(page.getByLabel("Password",{exact:true})).toHaveValue("");
+  await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeEnabled();
+  await expect(page.getByRole("button",{name:"Retry",exact:true})).toHaveCount(0);
+});

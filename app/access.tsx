@@ -31,16 +31,16 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
       return;
     }
     setSession(next);
-    fail("");
+    fail(next.notice??"");
   }
   useEffect(() => {
     let active = true;
-    const expire = () => {
+    const expire = (event?:Event) => {
       if (!active||signingOut.current) return;
       generation.current++;
       setSession(previous=>({...previous,user:null,setup:false}));
       if(hosted)void api("session",{action:"logout"}).catch(()=>{});
-      fail("Your session ended. Sign in to continue.");
+      fail(event instanceof CustomEvent&&typeof event.detail==="string"?event.detail:"Your session ended. Sign in to continue.");
     };
     const sync = async () => {
       if(signingOut.current)return;
@@ -49,12 +49,15 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
       try {
         const next = await api<Session>("session",hosted&&!user?{dashboardPrefetch:true}:undefined);
         if (!active || check!==generation.current) return;
-        if (user && !next.user) return expire();
+        if(user&&!next.user){
+          if(hosted){accept({...next,notice:next.notice??"Your session ended. Sign in to continue."});return;}
+          return expire();
+        }
         if (!user || user.expires !== next.user?.expires || user.email !== next.user.email || user.role !== next.user.role || user.accessKey!==next.user.accessKey) accept(next);
       } catch (err) {
         if (active && check===generation.current) {
           if(hosted&&user)void api("session",{action:"logout"}).catch(()=>{});
-          setSession(undefined);
+          setSession(hosted?{user:null,setup:false,localLogin:true}:undefined);
           fail(err instanceof TypeError?"Can’t reach the sign-in service. Check your connection.":message(err));
         }
       }
@@ -128,7 +131,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
         <div className="login-brand"><CompanyLogo/><span>Transystem Logistics<br/>International Pvt. Ltd.</span></div>
         {error && <div ref={accessErrorRef} role="alert" className="error">{error} {!session&&<button className="link" onClick={()=>fail("")}>Retry</button>}</div>}
         {!session ? !error && <p className="access-progress" role="status"><LoaderCircle size={19}/>Checking access…</p> :
-          (hosted || session.localLogin) ? <LocalLogin setup={session.setup} onLogin={accept}/> :
+          (hosted || session.localLogin) ? <LocalLogin setup={session.setup} onLogin={accept} onAttempt={()=>fail("")}/> :
           <Login key={String(session.setup)} ready={session.smsReady !== false} onLogin={accept}/>}
       </div>
       <small className="login-footer"><ShieldCheck size={16}/>Authorized access only</small>
@@ -143,7 +146,7 @@ export function Access({ Workspace }: { Workspace: ComponentType<{user: User; lo
   </div>;
 }
 
-function LocalLogin({setup,onLogin}:{setup:boolean;onLogin:(s:Session)=>void}) {
+function LocalLogin({setup,onLogin,onAttempt}:{setup:boolean;onLogin:(s:Session)=>void;onAttempt:()=>void}) {
   const [visible,reveal]=useState(false);
   const [caps,setCaps]=useState(false);
   const [busy,wait]=useState(false);
@@ -155,8 +158,12 @@ function LocalLogin({setup,onLogin}:{setup:boolean;onLogin:(s:Session)=>void}) {
     if (setup || busy) return;
     const form=e.currentTarget;
     const values=new FormData(form);
-    wait(true); fail(""); reveal(false);
-    try { onLogin(await api<Session>("session",{action:"password",username:values.get("username"),password:values.get("password")})); }
+    onAttempt();wait(true); fail(""); reveal(false);
+    try {
+      const next=await api<Session>("session",{action:"password",username:values.get("username"),password:values.get("password")});
+      if(!next.user){const password=form.querySelector<HTMLInputElement>("#work-password");if(password){password.value="";password.focus();}}
+      onLogin(next);
+    }
     catch(err) {
       const password=form.querySelector<HTMLInputElement>("#work-password");
       if (password) { password.value=""; password.focus(); }
